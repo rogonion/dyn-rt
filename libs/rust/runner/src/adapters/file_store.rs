@@ -1,18 +1,24 @@
 //! `FileStoreLocator` (ADR 0011): the reference `Locator` over a directory of
 //! raw nbformat v4 `.ipynb` files.
 //!
-//! - File boundary (load): the JSON is parsed and STRICTLY validated against
-//!   the nbformat v4 structure (required keys, types, enum values per cell and
-//!   output type) — invalid documents never enter memory and come back as
-//!   [`LocatorError::InvalidNotebook`].
-//! - In memory: the resolved cell is an open [`EntityMap`], not JSON-limited.
+//! - File boundary (load): the JSON is parsed and validated against the
+//!   OFFICIAL nbformat v4 JSON Schema — checked in, versioned, `$ref`s intact,
+//!   at `assets/nbformat.v4.schema.json` (upstream provenance in
+//!   `assets/nbformat.v4.schema.json.source`). Invalid documents never enter
+//!   memory and come back as [`LocatorError::InvalidNotebook`].
+//! - The same validator also runs on IN-MEMORY reflected structures:
+//!   [`validate_notebook`] converts any `&dyn Reflect` document to JSON
+//!   (values that are not JSON-representable, e.g. `Native` payloads, are an
+//!   explicit error — never silently dropped) and validates that.
+//! - In memory, the resolved cell is an open [`EntityMap`], not JSON-limited.
 //!
-//! `serde_json` is imported ONLY in this file (ADR 0002), behind the
-//! `file-store` feature (ADR 0003).
+//! `serde_json` and `jsonschema` are imported ONLY in this file (ADR 0002),
+//! behind the `file-store` feature (ADR 0003).
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
-use dyn_rt_reflect::Reflect;
+use dyn_rt_reflect::{Reflect, as_sequence};
 use serde_json::{Map, Value as Json};
 
 use crate::domain::nbformat::{
@@ -20,6 +26,50 @@ use crate::domain::nbformat::{
     REF_NOTEBOOK,
 };
 use crate::domain::{BoxFuture, EntityMap, Locator, LocatorError, box_reflect};
+
+/// The official nbformat v4 JSON Schema (draft-04, with `$ref`s), checked in
+/// and versioned — see `assets/nbformat.v4.schema.json.source` for upstream
+/// provenance.
+pub const NBFORMAT_V4_SCHEMA_JSON: &str = include_str!("../../assets/nbformat.v4.schema.json");
+
+/// The compiled official nbformat v4 validator, built once.
+fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> {
+    static VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
+    VALIDATOR
+        .get_or_init(|| {
+            let schema: Json =
+                serde_json::from_str(NBFORMAT_V4_SCHEMA_JSON).map_err(|err| err.to_string())?;
+            jsonschema::validator_for(&schema).map_err(|err| err.to_string())
+        })
+        .as_ref()
+        .map_err(|err| {
+            LocatorError::InvalidNotebook(format!("nbformat schema asset is broken: {err}"))
+        })
+}
+
+/// Validate a parsed notebook JSON document against the official nbformat v4
+/// schema (the serde/JSON side of the boundary).
+pub fn validate_notebook_json(json: &Json) -> Result<(), LocatorError> {
+    let validator = nbformat_validator()?;
+    let errors: Vec<String> = validator
+        .iter_errors(json)
+        .map(|err| err.to_string())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(LocatorError::InvalidNotebook(errors.join("; ")))
+    }
+}
+
+/// Validate an in-memory reflected notebook document (e.g. an [`EntityMap`])
+/// against the same official schema — the document is first converted to
+/// JSON; values that cannot cross the wire (e.g. `Native` payloads) are an
+/// explicit error, never silently dropped.
+pub fn validate_notebook(doc: &dyn Reflect) -> Result<(), LocatorError> {
+    let json = reflect_to_json(doc).map_err(LocatorError::InvalidNotebook)?;
+    validate_notebook_json(&json)
+}
 
 /// A `Locator` backed by a root directory of `.ipynb` files. References are
 /// relative paths inside the root: `{notebook: "sub/nb.ipynb", cell: …}`.
@@ -65,7 +115,7 @@ impl Locator for FileStoreLocator {
                 .map_err(|err| LocatorError::NotFound(format!("{}: {err}", path.display())))?;
             let json: Json = serde_json::from_str(&text)
                 .map_err(|err| LocatorError::InvalidNotebook(err.to_string()))?;
-            validate_nbformat(&json).map_err(LocatorError::InvalidNotebook)?;
+            validate_notebook_json(&json)?;
 
             let cells = json.get("cells").and_then(Json::as_array).ok_or_else(|| {
                 LocatorError::InvalidNotebook("validated doc has no cells array".to_string())
@@ -163,117 +213,56 @@ fn json_to_reflect(value: &Json) -> Box<dyn Reflect> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Strict nbformat v4 structural validation (file boundary)
-// ---------------------------------------------------------------------------
-
-/// Validate the nbformat v4 structure: required keys, value types, and enum
-/// values for the top level, each cell, and each output. Returns a
-/// human-readable problem on the first violation.
-fn validate_nbformat(json: &Json) -> Result<(), String> {
-    let root = expect_object(json, "notebook root")?;
-    match root.get("nbformat") {
-        Some(Json::Number(n)) if n.as_i64() == Some(4) => {}
-        _ => return Err("nbformat must be the integer 4".to_string()),
-    }
-    match root.get("nbformat_minor") {
-        Some(Json::Number(n)) if (0..=5).contains(&n.as_i64().unwrap_or(-1)) => {}
-        _ => return Err("nbformat_minor must be an integer 0..=5".to_string()),
-    }
-    expect_object(get(root, "metadata"), "metadata")?;
-    let cells = expect_array(get(root, "cells"), "cells")?;
-    for (index, cell) in cells.iter().enumerate() {
-        validate_cell(cell, index)?;
-    }
-    Ok(())
-}
-
-fn validate_cell(cell: &Json, index: usize) -> Result<(), String> {
-    let cell = expect_object(cell, &format!("cells[{index}]"))?;
-    let cell_type = expect_str(get(cell, "cell_type"), &format!("cells[{index}].cell_type"))?;
-    match cell_type {
-        "raw" | "markdown" | "code" => {}
-        other => return Err(format!("cells[{index}].cell_type: unknown {other:?}")),
-    }
-    expect_str(get(cell, "id"), &format!("cells[{index}].id"))?;
-    source_to_string(get(cell, "source")).map_err(|e| format!("cells[{index}].source: {e}"))?;
-    expect_object(get(cell, "metadata"), &format!("cells[{index}].metadata"))?;
-    if cell_type == "code" {
-        let outputs = expect_array(get(cell, "outputs"), &format!("cells[{index}].outputs"))?;
-        for (out_index, output) in outputs.iter().enumerate() {
-            validate_output(output, index, out_index)?;
+/// Any reflected value → JSON, for validating in-memory documents at the
+/// file-boundary schema. Only JSON-representable values cross; anything else
+/// (e.g. a `Native` payload) is an explicit error.
+fn reflect_to_json(value: &dyn Reflect) -> Result<Json, String> {
+    if let Some(map) = value.reflect_as_any().downcast_ref::<EntityMap>() {
+        let mut object = Map::new();
+        for (key, val) in map.iter() {
+            object.insert(key.to_string(), reflect_to_json(val)?);
         }
-        match get(cell, "execution_count") {
-            Json::Null => {}
-            Json::Number(_) => {}
-            _ => {
-                return Err(format!(
-                    "cells[{index}].execution_count must be an integer or null"
-                ));
-            }
-        }
+        return Ok(Json::Object(object));
     }
-    Ok(())
-}
-
-fn validate_output(output: &Json, cell_index: usize, out_index: usize) -> Result<(), String> {
-    let at = format!("cells[{cell_index}].outputs[{out_index}]");
-    let output = expect_object(output, &at)?;
-    let output_type = expect_str(get(output, "output_type"), &format!("{at}.output_type"))?;
-    match output_type {
-        "stream" => {
-            match expect_str(get(output, "name"), &format!("{at}.name"))? {
-                "stdout" | "stderr" => {}
-                other => return Err(format!("{at}.name: unknown {other:?}")),
-            }
-            source_to_string(get(output, "text")).map_err(|e| format!("{at}.text: {e}"))?;
-        }
-        "error" => {
-            expect_str(get(output, "ename"), &format!("{at}.ename"))?;
-            expect_str(get(output, "evalue"), &format!("{at}.evalue"))?;
-            expect_array(get(output, "traceback"), &format!("{at}.traceback"))?;
-        }
-        "display_data" | "execute_result" => {
-            expect_object(get(output, "data"), &format!("{at}.data"))?;
-            expect_object(get(output, "metadata"), &format!("{at}.metadata"))?;
-            if output_type == "execute_result"
-                && !matches!(get(output, "execution_count"), Json::Number(_))
-            {
-                return Err(format!("{at}.execution_count must be an integer"));
-            }
-        }
-        other => return Err(format!("{at}.output_type: unknown {other:?}")),
+    if let Some(s) = value.reflect_as_any().downcast_ref::<String>() {
+        return Ok(Json::String(s.clone()));
     }
-    Ok(())
+    if let Some(i) = value.reflect_scalar_i64() {
+        return Ok(Json::Number(i.into()));
+    }
+    if let Some(f) = value.reflect_scalar_f64() {
+        return serde_json::Number::from_f64(f)
+            .map(Json::Number)
+            .ok_or_else(|| format!("non-finite number {f}"));
+    }
+    if let Some(b) = value.reflect_scalar_bool() {
+        return Ok(Json::Bool(b));
+    }
+    if value.reflect_as_any().is::<()>() {
+        return Ok(Json::Null);
+    }
+    if let Some(seq) = as_sequence(value) {
+        let mut items = Vec::new();
+        for item in seq.reflect_iter() {
+            items.push(reflect_to_json(item)?);
+        }
+        return Ok(Json::Array(items));
+    }
+    Err(format!(
+        "value of type {} is not JSON-representable at the file boundary",
+        value.reflect_type_name()
+    ))
 }
 
 // ---------------------------------------------------------------------------
 // Small explicit JSON shape helpers
 // ---------------------------------------------------------------------------
 
-/// Map lookup that yields JSON null for a missing key — validation then
-/// reports the missing key explicitly instead of panicking on the index.
+/// Map lookup that yields JSON null for a missing key (validation has
+/// already run, so a missing key here means "absent", not an error).
 fn get<'a>(map: &'a Map<String, Json>, key: &str) -> &'a Json {
     static NULL: Json = Json::Null;
     map.get(key).unwrap_or(&NULL)
-}
-
-fn expect_object<'a>(value: &'a Json, what: &str) -> Result<&'a Map<String, Json>, String> {
-    value
-        .as_object()
-        .ok_or_else(|| format!("{what} must be an object"))
-}
-
-fn expect_array<'a>(value: &'a Json, what: &str) -> Result<&'a Vec<Json>, String> {
-    value
-        .as_array()
-        .ok_or_else(|| format!("{what} must be an array"))
-}
-
-fn expect_str<'a>(value: &'a Json, what: &str) -> Result<&'a str, String> {
-    value
-        .as_str()
-        .ok_or_else(|| format!("{what} must be a string"))
 }
 
 /// nbformat `source`/`text`: a string or an array of line strings (joined

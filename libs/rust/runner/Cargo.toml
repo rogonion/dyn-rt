@@ -9,15 +9,18 @@ homepage.workspace = true
 readme = "README.md"
 
 [features]
-# FileStoreLocator adapter: reads and strictly validates raw nbformat v4
-# .ipynb files at the file boundary. serde_json is imported ONLY in
-# src/adapters/file_store.rs (ADR 0002) and only when opted in (ADR 0003).
-file-store = ["dep:serde_json"]
+# FileStoreLocator adapter: reads raw nbformat v4 .ipynb files and validates
+# them at the file boundary against the OFFICIAL nbformat v4 JSON Schema
+# (checked in at assets/nbformat.v4.schema.json, $refs intact). serde_json
+# and jsonschema are imported ONLY in src/adapters/file_store.rs (ADR 0002)
+# and only when opted in (ADR 0003).
+file-store = ["dep:serde_json", "dep:jsonschema"]
 
 [dependencies]
 # entity values are Box<dyn Reflect>; Native carries non-Reflect payloads
 dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
 # imported ONLY in src/adapters/file_store.rs behind the file-store feature
+jsonschema = { version = "0.63.2", optional = true }
 serde_json = { version = "1", optional = true }
 
 [dev-dependencies]

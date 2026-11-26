@@ -72,15 +72,22 @@ posthandle`, full stop. Each streamed output item is handed to
   without implementing `Reflect` itself; values the core must _understand_
   implement the shape traits. Bare `Any` remains the downcast mechanism
   inside `Native`.
-- **Two-boundary nbformat rule:** strict nbformat v4 (structure + field
-  keys, strict structural validation) at the **file boundary** — load and
-  persist; schema-invalid `.ipynb` ⇒ `LocatorError::InvalidNotebook`. In
-  memory, entities are open and may hold any reflected value (especially
+- **Two-boundary nbformat rule:** at the **file boundary** (load/persist),
+  documents are validated against the OFFICIAL nbformat v4 JSON Schema —
+  checked in, versioned, `$ref`s intact, at
+  `libs/rust/runner/assets/nbformat.v4.schema.json` (upstream jupyter/nbformat
+  commit pinned in `assets/nbformat.v4.schema.json.source`); evaluation uses
+  the `jsonschema` crate, imported only in the `file_store` adapter behind
+  the `file-store` feature. Schema-invalid `.ipynb` ⇒
+  `LocatorError::InvalidNotebook`. The SAME validator also runs on in-memory
+  reflected documents (`validate_notebook(&dyn Reflect)`): the doc is
+  converted to JSON first, and non-JSON-representable values (e.g. `Native`
+  payloads) are an explicit error — never silently dropped. In memory,
+  entities are open and may hold any reflected value (especially
   `metadata.dynrt` props). Wire serialization is an adapter concern:
-  representable values serialize as JSON (`shared::Value`); native values
-  via adapter encoders or explicit placeholder refs
-  (`{"kind":"dynrt.native","ref":"…"}`) — never silently dropped, never a
-  runtime type error; cross-boundary attempts surface as `guard_notes`.
+  representable values serialize as JSON; native values via adapter encoders
+  or explicit placeholder refs (`{"kind":"dynrt.native","ref":"…"}`) —
+  cross-boundary attempts surface as errors/guard notes, never silent.
 - **Directives:** an output map (`NbOutput`) with `output_type`
   `display_data`/`execute_result` whose `data` mime-bundle contains the
   reserved key `application/vnd.dynrt.directive+json` carries
