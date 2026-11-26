@@ -29,13 +29,19 @@ impl fmt::Display for LocatorError {
 impl std::error::Error for LocatorError {}
 
 /// Errors from the [`Kernel`](super::ports::Kernel) port (which is its own
-/// registry: `execute` resolves the concrete kernel for a cell first).
+/// registry: each model method resolves the concrete kernel for a cell
+/// first).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KernelError {
     /// No kernel registered / matched the cell.
     NotFound(String),
     /// A `require`-class kernel hint could not be satisfied.
     UnsatisfiedRequirement(String),
+    /// The kernel does not serve this execution model — never a silent
+    /// fallback to another model.
+    UnsupportedSignature(String),
+    /// A hook the kernel drove (begin/output/end) failed.
+    Hook(CallbackError),
     /// The kernel failed to execute the cell.
     Execute(String),
 }
@@ -47,6 +53,10 @@ impl fmt::Display for KernelError {
             KernelError::UnsatisfiedRequirement(msg) => {
                 write!(f, "unsatisfied kernel requirement: {msg}")
             }
+            KernelError::UnsupportedSignature(model) => {
+                write!(f, "unsupported execution model: {model}")
+            }
+            KernelError::Hook(err) => write!(f, "hook failed: {err}"),
             KernelError::Execute(msg) => write!(f, "kernel execution failed: {msg}"),
         }
     }
@@ -54,32 +64,33 @@ impl fmt::Display for KernelError {
 
 impl std::error::Error for KernelError {}
 
-/// Errors from the [`PostHandler`](super::ports::PostHandler) port.
+/// Errors from the [`OutputCallback`](super::ports::OutputCallback) — the
+/// collapsed post-handler passed explicitly to an execution model call.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PostError {
-    /// The handler rejected the item.
+pub enum CallbackError {
+    /// The callback rejected the item.
     Rejected(String),
-    /// The handler failed internally.
+    /// The callback failed internally.
     Failed(String),
 }
 
-impl fmt::Display for PostError {
+impl fmt::Display for CallbackError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PostError::Rejected(msg) => write!(f, "post handler rejected item: {msg}"),
-            PostError::Failed(msg) => write!(f, "post handler failed: {msg}"),
+            CallbackError::Rejected(msg) => write!(f, "output callback rejected item: {msg}"),
+            CallbackError::Failed(msg) => write!(f, "output callback failed: {msg}"),
         }
     }
 }
 
-impl std::error::Error for PostError {}
+impl std::error::Error for CallbackError {}
 
-/// The runner-level error: wraps every port error.
+/// The runner-level error: wraps every port/callback error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunnerError {
     Locator(LocatorError),
     Kernel(KernelError),
-    Post(PostError),
+    Callback(CallbackError),
 }
 
 impl fmt::Display for RunnerError {
@@ -87,7 +98,7 @@ impl fmt::Display for RunnerError {
         match self {
             RunnerError::Locator(e) => write!(f, "locator: {e}"),
             RunnerError::Kernel(e) => write!(f, "kernel: {e}"),
-            RunnerError::Post(e) => write!(f, "post: {e}"),
+            RunnerError::Callback(e) => write!(f, "callback: {e}"),
         }
     }
 }
@@ -106,8 +117,8 @@ impl From<KernelError> for RunnerError {
     }
 }
 
-impl From<PostError> for RunnerError {
-    fn from(e: PostError) -> Self {
-        RunnerError::Post(e)
+impl From<CallbackError> for RunnerError {
+    fn from(e: CallbackError) -> Self {
+        RunnerError::Callback(e)
     }
 }

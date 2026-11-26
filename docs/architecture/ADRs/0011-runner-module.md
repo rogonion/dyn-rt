@@ -16,42 +16,58 @@ that draft, so the spec and the repo's ADRs agree.
 
 - **Module name: `runner`.** Crate `dyn-rt-runner`, npm `@dyn-rt/runner`,
   façade feature `runner` / `dyn_rt::runner`. The `Runner` is the reusable
-  core (the schema module will later consume it with its own PostHandler);
+  core (the schema module will later consume the `callable` model);
   nbformat notebooks are one locator adapter (`FileStoreLocator`), not the
   module's identity. The module slots in **after** the existing modules —
   it is standalone (no imports from shape/schema modules), so build order is
   free; `path|reflect|shared|schema|manipulation|metadatamodel → runner`.
-- **Ports (domain, std-only):** exactly three — `Locator`, `Kernel` (with its
-  `OutputStream`), `PostHandler` — each with its own closed error enum;
-  `RunnerError` wraps all of them. There is deliberately **no finder port and
-  no separate connection**: `Kernel::execute(cell, args)` resolves the
-  concrete kernel for the cell as the first step of execution (hint →
-  language → default), so whoever implements `Kernel` is the registry
-  implicitly, and the returned `KernelExecution { descriptor, stream }`
-  records which kernel ran. Async via **boxed futures**
+- **Ports (domain, std-only):** exactly two — `Locator`, `Kernel` (with its
+  `OutputStream`) — each with its own closed error enum; `RunnerError` wraps
+  them plus `CallbackError` (the hooks' error). There is deliberately **no
+  finder port, no separate connection, and no PostHandler port**: each
+  `Kernel` model method resolves the concrete kernel for the cell as the
+  first step of execution (hint → language → default), so whoever implements
+  `Kernel` is the registry implicitly. Async via **boxed futures**
   (`BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>`) — **no
   `async-trait` dependency, no executor dependency**, every trait stays
   dyn-compatible. The futures are NOT `Send`: entity values are plain
   `Box<dyn Reflect>` and `Reflect` deliberately allows non-`Send` values
-  (e.g. `RefCell`), so the walker is single-task (a `Send` variant can come
+  (e.g. `RefCell`), so the runner is single-task (a `Send` variant can come
   later as an adapter). No `serde`/`regex` in domain or application
   (ADR 0002) — the JSON carrier is `shared::Value`, serde only in adapters.
-- **Dumb core:** the `Runner` is a pure middleman: `locate → execute →
-posthandle`, full stop. Each streamed output item is handed to
-  `PostHandler::handle(&item)` as it arrives (never buffered), and `handle`
-  returns `BoxFuture<Result<(), PostError>>` — handled or not. The walker
-  tracks NOTHING (no results/artifacts, no `RunContext`, no budgets) and
-  `run()` returns plain `Ok(())`/the first error. There is no `finish`, no
-  action vocabulary, no per-call port passing: a handler that needs the
-  locator or kernel wires them into itself at construction (the runner
-  composes the three ports in one class, so implementors can hold the other
-  ports directly). DAG/graph continuation, directive interpretation,
-  collection, guards and depth budgets are entirely adapter policy — the
-  stateful adapter objects (testkit fakes, a future `BoaRunner`) keep their
-  own history in interior mutability (`MockKernel::last_cell`,
-  `MockPost::seen/notes` are the pattern). `Kernel::descriptor()` and
-  `Kernel::last_cell()` (default `None`) let kernels expose identity and
-  execution history the same way.
+- **Execution models (the kernel signature family):** the `Kernel` port has
+  one method per model, named after the
+  [`ExecutionKind`](libs/rust/runner/src/domain/run.rs) variants (names chosen
+  to be non-reserved in every target language):
+  - `script` (`ExecutionKind::Script`) — foreign context: the cell's source
+    is code text (string or list of strings per nbformat) executed in a
+    runtime different from the host (python/node/wasm/… on a rust host);
+    returns `KernelExecution { descriptor, stream }`.
+  - `callable` (`ExecutionKind::Callable`) — same program: empty source,
+    metadata defines a function id/slug + expected args; returns the result
+    entity (`Ok` empty = returns nothing, `Err` = error return, empty args
+    entity = no args).
+    Unimplemented models return `KernelError::UnsupportedSignature` — never a
+    silent fallback. `ExecutionKind::of(cell)` reads the resolved cell's
+    `entry.contract` (`"fn"` ⇒ Callable, else Script).
+- **Hooks = the collapsed post-handler:** no `PostHandler` port; instead each
+  model method takes `hooks: Option<&Hooks>` — an insertion-ordered map of
+  hook key → `Hook`, where a `Hook::call(Option<&EntityMap>) ->
+Result<Option<EntityMap>, CallbackError>` covers the four forms (in→out,
+  in→void, void→out, void→void). Reserved keys `begin` (once, no input),
+  `output` (per output item, input = the item), `end` (once, no input);
+  custom keys are adapter-interpreted. The KERNEL drives the hooks inside
+  the model call; hook failures surface as `KernelError::Hook`.
+- **Dumb core:** the `Runner` is a pure middleman: `locate → dispatch on the
+cell's execution kind → call the matching model method`, returning
+  `RunOutput::{Stream, Result}`. It tracks NOTHING (no `RunContext`, no
+  budgets, no artifacts). Loop policy (directive following, grants, artifact
+  collection, depth budgets) lives in notebook-kind kernel adapters; result
+  interpretation lives in the caller. Stateful adapter objects (testkit
+  fakes, a future `BoaRunner`) keep their own history in interior mutability
+  (`MockKernel::last_cell` / `hook_calls` / `hook_results` are the pattern).
+  `Kernel::descriptor()` and `Kernel::last_cell()` (default `None`) let
+  kernels expose identity and execution history the same way.
 - **Entity = insertion-ordered open map of reflected values:**
   Rust `EntityMap(Vec<(String, Box<dyn Reflect>)>)` (insertion order,
   duplicate keys replace — same rule as `Value::Object`); TS
@@ -95,10 +111,10 @@ posthandle`, full stop. Each streamed output item is handed to
   `display_data`/`execute_result` whose `data` mime-bundle contains the
   reserved key `application/vnd.dynrt.directive+json` carries
   `{kind:"invoke", notebook, cell, args, strategy}`. A directive is a
-  request the **PostHandler adapter** interprets (the handler wires its own
-  locator+kernel at construction and can locate and execute the target cell
-  itself, applying its own strategy and depth budget); the base walker never
-  looks at directive contents.
+  request the **notebook-kind kernel adapter** interprets (it embeds its own
+  walker and can locate and execute the target cell itself, applying its own
+  strategy and depth budget); the base runner never looks at directive
+  contents.
 - **Reference adapters v1:** `FileStoreLocator`, `StaticKernelRegistry`
   (`rust-baked`/`ts-builtin` T0 native-symbol kernels, `ts-eval`),
   `ReferencePost`, `testkit` fakes. `ts-eval`: Node executes TS directly;

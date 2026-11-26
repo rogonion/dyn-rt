@@ -1,7 +1,9 @@
 //! Domain suite for the runner module (ADR 0004/0009): tests/domain.rs mirrors
 //! src/domain/. Entities and the error vocabulary.
 
-use dyn_rt_runner::{KernelError, LocatorError, PostError, RunnerError, entity_map};
+use dyn_rt_runner::{
+    CallbackError, ExecutionKind, KernelError, LocatorError, RunnerError, entity_map,
+};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -139,16 +141,24 @@ fn error_display_covers_all_variants() {
             "kernel: unsatisfied kernel requirement: gpu",
         ),
         (
+            KernelError::UnsupportedSignature("callable".into()).into(),
+            "kernel: unsupported execution model: callable",
+        ),
+        (
+            KernelError::Hook(CallbackError::Rejected("no".into())).into(),
+            "kernel: hook failed: output callback rejected item: no",
+        ),
+        (
             KernelError::Execute("boom".into()).into(),
             "kernel: kernel execution failed: boom",
         ),
         (
-            PostError::Rejected("no".into()).into(),
-            "post: post handler rejected item: no",
+            CallbackError::Rejected("no".into()).into(),
+            "callback: output callback rejected item: no",
         ),
         (
-            PostError::Failed("io".into()).into(),
-            "post: post handler failed: io",
+            CallbackError::Failed("io".into()).into(),
+            "callback: output callback failed: io",
         ),
     ];
     for (err, expected) in cases {
@@ -159,4 +169,47 @@ fn error_display_covers_all_variants() {
         LocatorError::NotFound("x".into()).to_string(),
         "reference not found: x"
     );
+}
+
+// ---------------------------------------------------------------------------
+// ExecutionKind: dispatch from the resolved cell's entry.contract
+// ---------------------------------------------------------------------------
+
+#[test]
+fn execution_kind_cases() {
+    let mut report = TestReport::new(
+        "execution_kind_cases",
+        "Domain suite for `src/domain/run.rs`: ExecutionKind::of reads entry.contract",
+    );
+
+    report.begin_case(new_test_title!(Some(
+        "entry.contract = \"fn\" dispatches to the callable model".to_string()
+    )));
+    let cell = entity_map! { "entry" => entity_map! { "contract" => "fn".to_string() } };
+    if ExecutionKind::of(&cell) != ExecutionKind::Callable {
+        report.fail_case(format!(
+            "expected Callable, got {:?}",
+            ExecutionKind::of(&cell)
+        ));
+    }
+
+    report.begin_case(new_test_title!(Some(
+        "entry.contract = \"script\" (or absent) dispatches to the script model".to_string()
+    )));
+    let script = entity_map! { "entry" => entity_map! { "contract" => "script".to_string() } };
+    let bare = entity_map! { "cell_type" => "code".to_string() };
+    if ExecutionKind::of(&script) != ExecutionKind::Script
+        || ExecutionKind::of(&bare) != ExecutionKind::Script
+    {
+        report.fail_case("expected Script for script/absent contract".to_string());
+    }
+
+    report.begin_case(new_test_title!(Some(
+        "variant names match the kernel model method names".to_string()
+    )));
+    if ExecutionKind::Script.as_str() != "script" || ExecutionKind::Callable.as_str() != "callable"
+    {
+        report.fail_case("ExecutionKind::as_str must equal the model method names".to_string());
+    }
+    report.finish();
 }
