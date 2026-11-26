@@ -24,8 +24,7 @@ that draft, so the spec and the repo's ADRs agree.
   free; `path|reflect|shared|schema|manipulation|metadatamodel → runner`.
 - **Ports (domain, std-only):** `Locator`, `KernelFinder`, `Kernel`,
   `PostHandler`, each with its own closed error enum; `RunnerError` wraps all
-  of them plus `Guard(String)`. Async via native async-fn-in-trait (edition
-  2024) with generic `Runner<L, F, P>` — **no `async-trait` dependency, no
+  of them plus `Guard(String)`. Async via native async-fn-in-trait (edition 2024) with generic `Runner<L, F, P>` — **no `async-trait` dependency, no
   executor dependency** in core; the output stream is a domain trait with
   `async fn next(&mut self) -> Option<Entity>` (std-only), TS side an async
   generator. No `serde`/`regex` in domain or application (ADR 0002) — the
@@ -47,7 +46,7 @@ that draft, so the spec and the repo's ADRs agree.
   Any
   `'static + Send + Sync` value (functions as fn pointers or
   `Arc<dyn Fn(..)>`, handles, connections) can therefore enter an entity
-  without implementing `Reflect` itself; values the core must *understand*
+  without implementing `Reflect` itself; values the core must _understand_
   implement the shape traits. Bare `Any` remains the downcast mechanism
   inside `Native`. `RunContext.vars` is an `Entity`, not JSON-limited.
 - **Two-boundary nbformat rule:** strict nbformat v4 (structure + field
