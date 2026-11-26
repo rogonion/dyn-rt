@@ -21,9 +21,9 @@ deser = [
 ]
 
 [dependencies]
-dyn-rt-shared = { path = "../shared", version = "1.0.0" }
-dyn-rt-reflect = { path = "../reflect", version = "1.0.0" }
-dyn-rt-path = { path = "../path", version = "1.0.0" }
+dyn-rt-shared = { path = "../shared", version = "1.1.0" }
+dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
+dyn-rt-path = { path = "../path", version = "1.1.0" }
 # imported ONLY in src/adapters/deser.rs behind the deser feature
 serde_json = { version = "1", optional = true }
 serde_yaml = { version = "0.9", optional = true }
