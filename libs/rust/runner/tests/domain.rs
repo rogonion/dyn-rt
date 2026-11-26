@@ -1,11 +1,7 @@
 //! Domain suite for the runner module (ADR 0004/0009): tests/domain.rs mirrors
-//! src/domain/. Entities, post actions, run context/budget, run results, and
-//! the error vocabulary.
+//! src/domain/. Entities, run results, and the error vocabulary.
 
-use dyn_rt_runner::{
-    DEFAULT_MAX_DEPTH, KernelError, LocatorError, PostAction, PostError, RunBudget, RunContext,
-    RunResult, RunnerError, entity_map,
-};
+use dyn_rt_runner::{KernelError, LocatorError, PostError, RunResult, RunnerError, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -115,107 +111,38 @@ fn entity_map_cases() {
 }
 
 // ---------------------------------------------------------------------------
-// PostAction / RunResult core vocabulary
+// RunResult core vocabulary
 // ---------------------------------------------------------------------------
 
-struct PostActionCase {
-    test_title: Option<String>,
-    make: fn() -> PostAction,
-    expected_kind: Option<&'static str>,
-}
-
 #[test]
-fn post_action_cases() {
-    let test_data: Vec<PostActionCase> = vec![
-        PostActionCase {
-            test_title: Some("emit carries the item under kind=emit".to_string()),
-            make: || PostAction::emit(entity_map! { "output_type" => "stream".to_string() }),
-            expected_kind: Some("emit"),
-        },
-        PostActionCase {
-            test_title: Some("invoke carries reference and args".to_string()),
-            make: || {
-                PostAction::invoke(
-                    entity_map! { "notebook" => "n".to_string(), "cell" => "c".to_string() },
-                    entity_map! { "x" => 1i64 },
-                )
-            },
-            expected_kind: Some("invoke"),
-        },
-        PostActionCase {
-            test_title: Some("stop".to_string()),
-            make: || PostAction::stop(),
-            expected_kind: Some("stop"),
-        },
-    ];
-
+fn run_result_cases() {
     let mut report = TestReport::new(
-        "post_action_cases",
-        "Domain suite for `src/domain/run.rs`: PostAction core vocabulary",
-    );
-    for case in &test_data {
-        let title = new_test_title!(case.test_title.clone());
-        report.begin_case(title.clone());
-        let action = (case.make)();
-        if action.kind() != case.expected_kind {
-            report.fail_case(format!(
-                "kind: expected {:?}, got {:?}",
-                case.expected_kind,
-                action.kind()
-            ));
-        }
-    }
-    report.finish();
-}
-
-#[test]
-fn run_context_and_result_cases() {
-    let mut report = TestReport::new(
-        "run_context_and_result_cases",
-        "Domain suite for `src/domain/run.rs`: RunContext root/child, RunBudget default, RunResult keys",
+        "run_result_cases",
+        "Domain suite for `src/domain/run.rs`: RunResult core keys",
     );
 
     report.begin_case(new_test_title!(Some(
-        "budget default max_depth is 64".to_string()
+        "RunResult::new has the three core keys with an empty artifacts sequence".to_string()
     )));
-    if RunBudget::default().max_depth != DEFAULT_MAX_DEPTH || DEFAULT_MAX_DEPTH != 64 {
-        report.fail_case(format!(
-            "max_depth: expected 64, got {}",
-            RunBudget::default().max_depth
-        ));
-    }
-
-    report.begin_case(new_test_title!(Some(
-        "root context depth 0, child depth+1, same run id".to_string()
-    )));
-    let root = RunContext::root();
-    let child = root.child();
-    if root.depth != 0 || child.depth != 1 || child.run_id != root.run_id {
-        report.fail_case(format!(
-            "root depth {} child depth {} ids {} / {}",
-            root.depth, child.depth, root.run_id, child.run_id
-        ));
-    }
-
-    report.begin_case(new_test_title!(Some(
-        "RunResult::new has the five core keys and guard notes append".to_string()
-    )));
-    let mut result = RunResult::new(
+    let result = RunResult::new(
         entity_map! { "notebook" => "n".to_string() },
         entity_map! { "uuid" => "k1".to_string() },
     );
-    for key in [
-        "reference",
-        "artifacts",
-        "children",
-        "guard_notes",
-        "resolved_kernel",
-    ] {
+    for key in ["reference", "resolved_kernel", "artifacts"] {
         if !result.0.contains_key(key) {
             report.fail_case(format!("missing core key {key:?}"));
         }
     }
-    result.add_guard_note("depth budget tripped".to_string());
+    let artifacts_len = result
+        .0
+        .get("artifacts")
+        .and_then(dyn_rt_reflect::as_sequence)
+        .map(|seq| seq.reflect_length());
+    if artifacts_len != Some(0) {
+        report.fail_case(format!(
+            "artifacts: expected empty sequence, got {artifacts_len:?}"
+        ));
+    }
     report.finish();
 }
 
@@ -259,7 +186,6 @@ fn error_display_covers_all_variants() {
             PostError::Failed("io".into()).into(),
             "post: post handler failed: io",
         ),
-        (RunnerError::Guard("depth".into()), "guard: depth"),
     ];
     for (err, expected) in cases {
         assert_eq!(err.to_string(), expected);

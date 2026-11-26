@@ -7,9 +7,8 @@
 ## Context
 
 The draft runner spec proposes an execution substrate: a `Runner` composing
-three ports (`Locator`, `KernelFinder`, `PostHandler`) plus a `Kernel` stream
-port, walking `locate → find → execute → post → follow invoke` with a depth
-budget. Documents are nbformat v4 notebooks with dyn-rt config namespaced
+ports over a kernel output stream, walking `locate → execute → post`.
+Documents are nbformat v4 notebooks with dyn-rt config namespaced
 under `metadata.dynrt`. This ADR records the decisions settled while reviewing
 that draft, so the spec and the repo's ADRs agree.
 
@@ -22,13 +21,37 @@ that draft, so the spec and the repo's ADRs agree.
   module's identity. The module slots in **after** the existing modules —
   it is standalone (no imports from shape/schema modules), so build order is
   free; `path|reflect|shared|schema|manipulation|metadatamodel → runner`.
-- **Ports (domain, std-only):** `Locator`, `KernelFinder`, `Kernel`,
-  `PostHandler`, each with its own closed error enum; `RunnerError` wraps all
-  of them plus `Guard(String)`. Async via native async-fn-in-trait (edition 2024) with generic `Runner<L, F, P>` — **no `async-trait` dependency, no
-  executor dependency** in core; the output stream is a domain trait with
-  `async fn next(&mut self) -> Option<Entity>` (std-only), TS side an async
-  generator. No `serde`/`regex` in domain or application (ADR 0002) — the
-  JSON carrier is `shared::Value`, serde only in adapters.
+- **Ports (domain, std-only):** exactly three — `Locator`, `Kernel` (with its
+  `OutputStream`), `PostHandler` — each with its own closed error enum;
+  `RunnerError` wraps all of them. There is deliberately **no finder port and
+  no separate connection**: `Kernel::execute(cell, args)` resolves the
+  concrete kernel for the cell as the first step of execution (hint →
+  language → default), so whoever implements `Kernel` is the registry
+  implicitly, and the returned `KernelExecution { descriptor, stream }`
+  records which kernel ran. Async via **boxed futures**
+  (`BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>`) — **no
+  `async-trait` dependency, no executor dependency**, every trait stays
+  dyn-compatible. The futures are NOT `Send`: entity values are plain
+  `Box<dyn Reflect>` and `Reflect` deliberately allows non-`Send` values
+  (e.g. `RefCell`), so the walker is single-task (a `Send` variant can come
+  later as an adapter). No `serde`/`regex` in domain or application
+  (ADR 0002) — the JSON carrier is `shared::Value`, serde only in adapters.
+- **Dumb core:** the `Runner` is `locate → execute → posthandle`, full stop.
+  Each streamed output item is handed to `PostHandler::handle` as it arrives
+  (never buffered) with exactly three entities — the resolved `cell`, the
+  `kernel_descriptor`, the output `item` — plus a `Ports { locator, kernel }`
+  struct giving access to the other two ports. `handle` returns
+  `BoxFuture<Result<EntityMap, PostError>>`: a plain result entity that the
+  walker collects into the run's `artifacts`. There is **no `finish`, no
+  action vocabulary (`invoke`/`stop`/…), no recursion, no budgets in core** —
+  DAG/graph continuation is PostHandler policy: the handler constructs the
+  next execution itself via `Ports` (resolve a reference with
+  `locator.locate`, run it with `kernel.execute`, drain its stream).
+  `Kernel::last_cell()` (default `None`) lets stateful kernels expose
+  execution history the same way. Guards, depth budgets, run tracking and
+  other "notebook features" belong to the stateful adapter objects (testkit
+  fakes, a future `BoaRunner`), which can keep their own history in interior
+  mutability — the core never needs a `RunContext`.
 - **Entity = insertion-ordered open map of reflected values:**
   Rust `EntityMap(Vec<(String, Box<dyn Reflect>)>)` (insertion order,
   duplicate keys replace — same rule as `Value::Object`); TS
@@ -48,7 +71,7 @@ that draft, so the spec and the repo's ADRs agree.
   `Arc<dyn Fn(..)>`, handles, connections) can therefore enter an entity
   without implementing `Reflect` itself; values the core must _understand_
   implement the shape traits. Bare `Any` remains the downcast mechanism
-  inside `Native`. `RunContext.vars` is an `Entity`, not JSON-limited.
+  inside `Native`.
 - **Two-boundary nbformat rule:** strict nbformat v4 (structure + field
   keys, official JSON-schema validation) at the **file boundary** — load and
   persist; schema-invalid `.ipynb` ⇒ `LocatorError::InvalidNotebook`. In
@@ -62,9 +85,9 @@ that draft, so the spec and the repo's ADRs agree.
   `display_data`/`execute_result` whose `data` mime-bundle contains the
   reserved key `application/vnd.dynrt.directive+json` carries
   `{kind:"invoke", notebook, cell, args, strategy}`. A directive is a
-  request; the base walker only executes `invoke` (depth-budgeted, default
-  64, trips recorded in `guard_notes`, never panic); strategies are
-  adapter/post-handler policy carried in open keys.
+  request the **PostHandler adapter** interprets (via `Ports` it can locate
+  and execute the target cell itself, applying its own strategy and depth
+  budget); the base walker never looks at directive contents.
 - **Reference adapters v1:** `FileStoreLocator`, `StaticKernelRegistry`
   (`rust-baked`/`ts-builtin` T0 native-symbol kernels, `ts-eval`),
   `ReferencePost`, `testkit` fakes. `ts-eval`: Node executes TS directly;

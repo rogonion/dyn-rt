@@ -231,6 +231,8 @@ impl ReflectMap for EntityMap {
 macro_rules! entity_map {
     ($($key:expr => $value:expr),* $(,)?) => {
         {
+            // zero-entry invocations (`entity_map! {}`) don't need `mut`
+            #[allow(unused_mut)]
             let mut map = $crate::domain::EntityMap::new();
             $(map.insert($key, $crate::domain::box_reflect($value));)*
             map

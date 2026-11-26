@@ -28,8 +28,8 @@ impl fmt::Display for LocatorError {
 
 impl std::error::Error for LocatorError {}
 
-/// Errors from the [`KernelFinder`](super::ports::KernelFinder) and
-/// [`Kernel`](super::ports::Kernel) ports.
+/// Errors from the [`Kernel`](super::ports::Kernel) port (which is its own
+/// registry: `execute` resolves the concrete kernel for a cell first).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KernelError {
     /// No kernel registered / matched the cell.
@@ -74,14 +74,12 @@ impl fmt::Display for PostError {
 
 impl std::error::Error for PostError {}
 
-/// The runner-level error: wraps every port error plus guard trips.
+/// The runner-level error: wraps every port error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunnerError {
     Locator(LocatorError),
     Kernel(KernelError),
     Post(PostError),
-    /// A guard tripped (e.g. depth budget) — recorded, never a panic.
-    Guard(String),
 }
 
 impl fmt::Display for RunnerError {
@@ -90,7 +88,6 @@ impl fmt::Display for RunnerError {
             RunnerError::Locator(e) => write!(f, "locator: {e}"),
             RunnerError::Kernel(e) => write!(f, "kernel: {e}"),
             RunnerError::Post(e) => write!(f, "post: {e}"),
-            RunnerError::Guard(msg) => write!(f, "guard: {msg}"),
         }
     }
 }

@@ -8,7 +8,5 @@ pub mod run;
 
 pub use entity::{EntityMap, box_reflect};
 pub use error::{KernelError, LocatorError, PostError, RunnerError};
-pub use ports::{
-    BoxFuture, Kernel, KernelConnection, KernelFinder, Locator, OutputStream, PostHandler,
-};
-pub use run::{DEFAULT_MAX_DEPTH, PostAction, RunBudget, RunContext, RunResult};
+pub use ports::{BoxFuture, Kernel, KernelExecution, Locator, OutputStream, Ports, PostHandler};
+pub use run::RunResult;
