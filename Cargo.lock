@@ -80,7 +80,9 @@ name = "dyn-rt-runner"
 version = "1.1.0"
 dependencies = [
  "dyn-rt-reflect",
+ "dyn-rt-runner",
  "dyn-rt-test-support",
+ "serde_json",
 ]
 
 [[package]]

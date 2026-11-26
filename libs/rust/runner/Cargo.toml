@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-runner"
-description = "dyn-rt runner module (ADR 0011): execution substrate — Runner composing Locator/KernelFinder/Kernel/PostHandler ports over open reflected entity maps. Domain layer first."
+description = "dyn-rt runner module (ADR 0011): execution substrate — Runner composing Locator/Kernel/PostHandler ports over open reflected entity maps."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,9 +8,19 @@ repository.workspace = true
 homepage.workspace = true
 readme = "README.md"
 
+[features]
+# FileStoreLocator adapter: reads and strictly validates raw nbformat v4
+# .ipynb files at the file boundary. serde_json is imported ONLY in
+# src/adapters/file_store.rs (ADR 0002) and only when opted in (ADR 0003).
+file-store = ["dep:serde_json"]
+
 [dependencies]
 # entity values are Box<dyn Reflect>; Native carries non-Reflect payloads
 dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
+# imported ONLY in src/adapters/file_store.rs behind the file-store feature
+serde_json = { version = "1", optional = true }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }
+# enable the adapters under test when running this crate's own tests
+dyn-rt-runner = { path = ".", features = ["file-store"] }

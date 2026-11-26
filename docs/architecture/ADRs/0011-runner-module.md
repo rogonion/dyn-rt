@@ -73,7 +73,7 @@ posthandle`, full stop. Each streamed output item is handed to
   implement the shape traits. Bare `Any` remains the downcast mechanism
   inside `Native`.
 - **Two-boundary nbformat rule:** strict nbformat v4 (structure + field
-  keys, official JSON-schema validation) at the **file boundary** — load and
+  keys, strict structural validation) at the **file boundary** — load and
   persist; schema-invalid `.ipynb` ⇒ `LocatorError::InvalidNotebook`. In
   memory, entities are open and may hold any reflected value (especially
   `metadata.dynrt` props). Wire serialization is an adapter concern:
@@ -85,9 +85,10 @@ posthandle`, full stop. Each streamed output item is handed to
   `display_data`/`execute_result` whose `data` mime-bundle contains the
   reserved key `application/vnd.dynrt.directive+json` carries
   `{kind:"invoke", notebook, cell, args, strategy}`. A directive is a
-  request the **PostHandler adapter** interprets (via `Ports` it can locate
-  and execute the target cell itself, applying its own strategy and depth
-  budget); the base walker never looks at directive contents.
+  request the **PostHandler adapter** interprets (the handler wires its own
+  locator+kernel at construction and can locate and execute the target cell
+  itself, applying its own strategy and depth budget); the base walker never
+  looks at directive contents.
 - **Reference adapters v1:** `FileStoreLocator`, `StaticKernelRegistry`
   (`rust-baked`/`ts-builtin` T0 native-symbol kernels, `ts-eval`),
   `ReferencePost`, `testkit` fakes. `ts-eval`: Node executes TS directly;
