@@ -12,6 +12,68 @@ use crate::domain::{
 };
 use crate::error::ReflectError;
 
+/// A boxed trait object delegates to the inner value (ADR 0011: entity maps
+/// hold `Box<dyn Reflect>` values). Kind routes through the inner value;
+/// the type-level `reflect_kind` cannot know the inner type, so it reports
+/// `Unknown`.
+impl Reflect for Box<dyn Reflect> {
+    fn reflect_type_name(&self) -> &'static str {
+        (**self).reflect_type_name()
+    }
+
+    fn reflect_ref(&self) -> ReflectRef<'_> {
+        (**self).reflect_ref()
+    }
+
+    fn reflect_ref_mut(&mut self) -> ReflectRefMut<'_> {
+        (**self).reflect_ref_mut()
+    }
+
+    fn reflect_clone(&self) -> Box<dyn Reflect> {
+        (**self).reflect_clone()
+    }
+
+    fn reflect_zero(&self) -> Option<Box<dyn Reflect>> {
+        (**self).reflect_zero()
+    }
+
+    fn reflect_apply(&mut self, value: &dyn Reflect) -> Result<(), ReflectError> {
+        (**self).reflect_apply(value)
+    }
+
+    fn reflect_scalar_i64(&self) -> Option<i64> {
+        (**self).reflect_scalar_i64()
+    }
+
+    fn reflect_scalar_f64(&self) -> Option<f64> {
+        (**self).reflect_scalar_f64()
+    }
+
+    fn reflect_scalar_bool(&self) -> Option<bool> {
+        (**self).reflect_scalar_bool()
+    }
+
+    fn reflect_scalar_string(&self) -> Option<String> {
+        (**self).reflect_scalar_string()
+    }
+
+    fn reflect_as_any(&self) -> &dyn Any {
+        (**self).reflect_as_any()
+    }
+
+    fn reflect_as_any_mut(&mut self) -> &mut dyn Any {
+        (**self).reflect_as_any_mut()
+    }
+
+    fn reflect_into_any(self: Box<Self>) -> Box<dyn Any> {
+        (*self).reflect_into_any()
+    }
+
+    fn reflect_kind() -> ReflectKind {
+        ReflectKind::Unknown
+    }
+}
+
 impl<T: Reflect> Reflect for Box<T> {
     fn reflect_type_name(&self) -> &'static str {
         type_name::<Self>()

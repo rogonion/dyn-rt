@@ -42,8 +42,9 @@ that draft, so the spec and the repo's ADRs agree.
 - **Unbounded values via a blanket opaque wrapper, not bare `Any` as the map
   type:** `reflect::Native(pub Arc<dyn Any + Send + Sync>)` implements base
   `Reflect` with kind `Unknown` (added to `adapters/unknown.rs`); clone via
-  `Arc`, apply = replace the arc, identity via `TypeId`/`type_name_of_val`,
-  downcast via `reflect_as_any().downcast_ref::<T>()`. Any
+  `Arc`, apply = replace the arc, identity via `TypeId`/captured
+  `type_name::<T>()`, payload downcast via `Native::downcast_ref::<T>()`.
+  Any
   `'static + Send + Sync` value (functions as fn pointers or
   `Arc<dyn Fn(..)>`, handles, connections) can therefore enter an entity
   without implementing `Reflect` itself; values the core must *understand*
