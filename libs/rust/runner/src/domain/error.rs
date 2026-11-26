@@ -40,8 +40,6 @@ pub enum KernelError {
     /// The kernel does not serve this execution model — never a silent
     /// fallback to another model.
     UnsupportedSignature(String),
-    /// A hook the kernel drove (begin/output/end) failed.
-    Hook(CallbackError),
     /// The kernel failed to execute the cell.
     Execute(String),
 }
@@ -56,7 +54,6 @@ impl fmt::Display for KernelError {
             KernelError::UnsupportedSignature(model) => {
                 write!(f, "unsupported execution model: {model}")
             }
-            KernelError::Hook(err) => write!(f, "hook failed: {err}"),
             KernelError::Execute(msg) => write!(f, "kernel execution failed: {msg}"),
         }
     }

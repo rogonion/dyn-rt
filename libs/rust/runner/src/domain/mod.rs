@@ -10,5 +10,5 @@ pub mod run;
 
 pub use entity::{EntityMap, box_reflect};
 pub use error::{CallbackError, KernelError, LocatorError, RunnerError};
-pub use ports::{BoxFuture, Hook, HookFn, Hooks, Kernel, KernelExecution, Locator, OutputStream};
+pub use ports::{BoxFuture, Kernel, KernelExecution, Locator, OutputStream};
 pub use run::{ExecutionKind, RunOutput};

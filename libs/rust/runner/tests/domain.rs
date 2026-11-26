@@ -145,10 +145,6 @@ fn error_display_covers_all_variants() {
             "kernel: unsupported execution model: callable",
         ),
         (
-            KernelError::Hook(CallbackError::Rejected("no".into())).into(),
-            "kernel: hook failed: output callback rejected item: no",
-        ),
-        (
             KernelError::Execute("boom".into()).into(),
             "kernel: kernel execution failed: boom",
         ),

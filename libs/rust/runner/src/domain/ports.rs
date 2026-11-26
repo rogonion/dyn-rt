@@ -6,10 +6,10 @@
 //! matching model method on the kernel`. There is no finder port (locating
 //! the concrete kernel for a signature happens INSIDE the adapter's model
 //! method — whoever implements `Kernel` is the registry implicitly) and no
-//! post-handler port: post-processing collapses into the model call as an
-//! explicit optional [`Hooks`] argument (notebook-kind adapters may also
-//! embed their own walker; invocation-kind callers interpret results
-//! themselves).
+//! post-handler port: the ports stay pure, and post-processing hooks
+//! (`application::hooks::Hooks`) are driven by the `Runner` around the model
+//! call (notebook-kind adapters may embed their own walker and drive hooks
+//! themselves; invocation-kind callers interpret results themselves).
 //!
 //! Async without an executor dependency and without `async-trait`: methods
 //! return boxed futures ([`BoxFuture`]), which keeps every trait
@@ -22,7 +22,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::entity::EntityMap;
-use super::error::{CallbackError, KernelError, LocatorError};
+use super::error::{KernelError, LocatorError};
 
 /// A boxed future — the async signature currency of the ports.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
@@ -35,73 +35,6 @@ pub trait Locator {
         &'a self,
         reference: &'a EntityMap,
     ) -> BoxFuture<'a, Result<EntityMap, LocatorError>>;
-}
-
-/// A hook — one of four forms, selected by whether it accepts an input
-/// entity and whether it returns one:
-/// - input `Some` → output `Some`: transform
-/// - input `Some` → output `None`: sink (void)
-/// - input `None` → output `Some`: producer
-/// - input `None` → output `None`: pure side effect
-pub trait Hook {
-    fn call<'a>(
-        &'a self,
-        input: Option<&'a EntityMap>,
-    ) -> BoxFuture<'a, Result<Option<EntityMap>, CallbackError>>;
-}
-
-/// Closure adapter for [`Hook`].
-pub struct HookFn<F>(pub F);
-
-impl<F> Hook for HookFn<F>
-where
-    F: for<'a> Fn(Option<&'a EntityMap>) -> BoxFuture<'a, Result<Option<EntityMap>, CallbackError>>,
-{
-    fn call<'a>(
-        &'a self,
-        input: Option<&'a EntityMap>,
-    ) -> BoxFuture<'a, Result<Option<EntityMap>, CallbackError>> {
-        (self.0)(input)
-    }
-}
-
-/// Hooks passed explicitly to an execution model call — the collapsed
-/// post-handler. An insertion-ordered map of hook key → hook (same ordering
-/// rule as [`EntityMap`]). Reserved keys: `begin` (called once before
-/// execution, no input), `output` (called per output item, input = the
-/// item), `end` (called once after, no input). Custom keys are allowed and
-/// adapter-interpreted.
-pub struct Hooks(pub Vec<(String, Box<dyn Hook>)>);
-
-impl Hooks {
-    pub const BEGIN: &'static str = "begin";
-    pub const OUTPUT: &'static str = "output";
-    pub const END: &'static str = "end";
-
-    pub fn new() -> Self {
-        Hooks(Vec::new())
-    }
-
-    /// Insert `hook` at `key`; a duplicate key replaces in place.
-    pub fn insert(&mut self, key: &str, hook: Box<dyn Hook>) {
-        match self.0.iter_mut().find(|(k, _)| k == key) {
-            Some((_, slot)) => *slot = hook,
-            None => self.0.push((key.to_string(), hook)),
-        }
-    }
-
-    pub fn get(&self, key: &str) -> Option<&dyn Hook> {
-        self.0
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, h)| h.as_ref())
-    }
-}
-
-impl Default for Hooks {
-    fn default() -> Self {
-        Hooks::new()
-    }
 }
 
 /// An execution backend — and, implicitly, its own registry. The kernel port
@@ -120,8 +53,9 @@ impl Default for Hooks {
 ///   empty entity = "returns nothing"; `Err` = error return; no args =
 ///   empty args entity).
 ///
-/// Both take `hooks` — the explicit post-processing callbacks the kernel
-/// drives (begin/output/end).
+/// The ports stay pure — no hooks here: post-processing hooks
+/// (`application::hooks::Hooks`) are driven by the `Runner` around the model
+/// call (or by an adapter's own embedded walker).
 pub trait Kernel {
     /// This kernel object's own descriptor entity (for a registry: the
     /// registry's identity; for a single concrete kernel: its uuid/slug/
@@ -137,31 +71,25 @@ pub trait Kernel {
     }
 
     /// Model `script` (execution kind [`ExecutionKind::Script`]): run `cell`
-    /// in a foreign context, returning the output stream. When the hooks
-    /// contain an `output` hook, the kernel drives it per item as items
-    /// arrive and the returned stream is drained; otherwise the caller
-    /// consumes the stream itself.
+    /// in a foreign context, returning the output stream.
     fn script<'a>(
         &'a self,
         cell: &'a EntityMap,
         args: &'a EntityMap,
-        hooks: Option<&'a Hooks>,
     ) -> BoxFuture<'a, Result<KernelExecution, KernelError>> {
-        let _ = (cell, args, hooks);
+        let _ = (cell, args);
         Box::pin(async { Err(KernelError::UnsupportedSignature("script".to_string())) })
     }
 
     /// Model `callable` (execution kind [`ExecutionKind::Callable`]): run
     /// `cell` as an in-program callable with `args`; return its result
-    /// entity. The CALLER is the post-processor for the returned entity
-    /// (unless an `output` hook transforms it inside the call).
+    /// entity.
     fn callable<'a>(
         &'a self,
         cell: &'a EntityMap,
         args: &'a EntityMap,
-        hooks: Option<&'a Hooks>,
     ) -> BoxFuture<'a, Result<EntityMap, KernelError>> {
-        let _ = (cell, args, hooks);
+        let _ = (cell, args);
         Box::pin(async { Err(KernelError::UnsupportedSignature("callable".to_string())) })
     }
 }

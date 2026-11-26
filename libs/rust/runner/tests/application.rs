@@ -1,13 +1,14 @@
 //! Application suite for the runner module (ADR 0004/0009):
-//! tests/application.rs mirrors src/application.rs — the `Runner` dispatcher
-//! (locate → dispatch on execution kind → call the kernel model method) over
-//! the testkit fakes. The runner tracks nothing, so cases assert only the
-//! outcome and what the ADAPTERS recorded themselves (hooks driven, last
-//! cell, hook results).
+//! tests/application.rs mirrors src/application/ — the `Runner` dispatcher
+//! (locate → dispatch on execution kind → call the kernel model method,
+//! driving the caller's hooks around the call) over the testkit fakes.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use dyn_rt_runner::adapters::block_on::block_on;
 use dyn_rt_runner::adapters::runners::testkit::{
-    MockHook, MockKernel, MockKernelEntry, MockLocator, MockStream,
+    MockHook, MockKernel, MockKernelEntry, MockLocator,
 };
 use dyn_rt_runner::{
     CallbackError, EntityMap, ExecutionKind, Hooks, Kernel, KernelError, RunOutput, Runner,
@@ -87,26 +88,37 @@ fn stream_item(name: &str) -> EntityMap {
     }
 }
 
+/// A labeled hook handle, so the outcome can report "begin:none"-style calls.
+type HookHandle = (&'static str, Rc<RefCell<Vec<String>>>);
+
 /// Build the runner from fakes, run `reference` with the given hooks, and
-/// collect the outcome plus what the kernel recorded (`Runner` fields are
-/// pub). A `stream` output is drained by the case itself.
+/// collect the outcome plus what the kernel recorded (last cell) and what
+/// the hooks recorded. A `stream` output is drained by the case itself
+/// (unless an output hook already drained it inside `run`).
 fn drive(
     locator: MockLocator,
     kernel: MockKernel,
     reference: EntityMap,
     hooks: Option<Hooks>,
+    hook_handles: Vec<HookHandle>,
 ) -> RunnerOutcome {
     let runner = Runner::new(locator, kernel);
     let args = entity_map! {};
     let outcome = block_on(runner.run(&reference, &args, hooks.as_ref()));
-    let (kind, error, stream_items, result_value, kernel_slug) = match outcome {
-        Ok(RunOutput::Stream(mut execution)) => {
+    let mut hook_calls = Vec::new();
+    for (label, handle) in &hook_handles {
+        for call in handle.borrow().iter() {
+            hook_calls.push(format!("{label}:{call}"));
+        }
+    }
+    let (kind, error, stream_items, result_value, kernel_slug, hook_results_len) = match outcome {
+        Ok(RunOutput::Stream(mut execution, hook_results)) => {
             let slug = execution.descriptor.get_str("slug").map(|s| s.to_string());
             let mut items = Vec::new();
             while let Some(item) = block_on(execution.stream.next()) {
                 items.push(item);
             }
-            (Some("stream"), None, items, None, slug)
+            (Some("stream"), None, items, None, slug, hook_results.len())
         }
         Ok(RunOutput::Result(entity)) => (
             Some("result"),
@@ -114,8 +126,9 @@ fn drive(
             Vec::new(),
             entity.get_i64("value"),
             None,
+            0,
         ),
-        Err(error) => (None, Some(error), Vec::new(), None, None),
+        Err(error) => (None, Some(error), Vec::new(), None, None, 0),
     };
     RunnerOutcome {
         kind,
@@ -127,8 +140,8 @@ fn drive(
             .kernel
             .last_cell()
             .and_then(|cell| cell.get_str("source").map(|s| s.to_string())),
-        hook_results_len: runner.kernel.hook_results.borrow().len(),
-        hook_calls: runner.kernel.hook_calls.borrow().clone(),
+        hook_results_len,
+        hook_calls,
     }
 }
 
@@ -219,9 +232,10 @@ fn runner_cases() {
                     "default",
                     vec![stream_item("a"), stream_item("b")],
                 )]);
-                drive(locator, kernel, reference("nb", "c1"), None)
+                drive(locator, kernel, reference("nb", "c1"), None, vec![])
             },
             expected: Expected {
+                kind: Some("stream"),
                 stream_items_len: Some(2),
                 kernel_slug: Some("default".to_string()),
                 last_cell_source: Some("print(1)".to_string()),
@@ -230,7 +244,7 @@ fn runner_cases() {
         },
         RunnerCase {
             test_title: Some(
-                "script model with an output hook: the kernel drives begin/output/end and drains the stream".to_string(),
+                "script model with an output hook: the runner drives begin/output/end and drains the stream".to_string(),
             ),
             run: || {
                 let mut locator = MockLocator::new();
@@ -240,16 +254,22 @@ fn runner_cases() {
                     vec![stream_item("a"), stream_item("b")],
                 )]);
                 let mut hooks = Hooks::new();
-                let (begin, _begin_calls) = MockHook::sink();
-                let (output, _output_calls) = MockHook::transform(entity_map! { "seen" => true });
-                let (end, _end_calls) = MockHook::sink();
+                let (begin, begin_handle) = MockHook::sink();
+                let (output, output_handle) = MockHook::transform(entity_map! { "seen" => true });
+                let (end, end_handle) = MockHook::sink();
                 hooks.insert(Hooks::BEGIN, Box::new(begin));
                 hooks.insert(Hooks::OUTPUT, Box::new(output));
                 hooks.insert(Hooks::END, Box::new(end));
-                drive(locator, kernel, reference("nb", "c1"), Some(hooks))
+                let handles = vec![
+                    ("begin", begin_handle),
+                    ("output", output_handle),
+                    ("end", end_handle),
+                ];
+                drive(locator, kernel, reference("nb", "c1"), Some(hooks), handles)
             },
             expected: Expected {
-                stream_items_len: Some(0), // drained by the output hook
+                kind: Some("stream"),
+                stream_items_len: Some(0), // drained by the output hook inside run()
                 kernel_slug: Some("default".to_string()),
                 hook_results_len: Some(2), // transform form returned an entity per item
                 hook_calls_contain: vec![
@@ -270,27 +290,30 @@ fn runner_cases() {
                     entity_map! { "value" => 42i64 },
                 )]);
                 let mut hooks = Hooks::new();
-                let (begin, _) = MockHook::sink();
-                let (end, _) = MockHook::sink();
+                let (begin, begin_handle) = MockHook::sink();
+                let (end, end_handle) = MockHook::sink();
                 hooks.insert(Hooks::BEGIN, Box::new(begin));
                 hooks.insert(Hooks::END, Box::new(end));
-                drive(locator, kernel, reference("nb", "add"), Some(hooks))
+                let handles = vec![("begin", begin_handle), ("end", end_handle)];
+                drive(locator, kernel, reference("nb", "add"), Some(hooks), handles)
             },
             expected: Expected {
+                kind: Some("result"),
                 result_value: Some(42),
-                kernel_slug: None, // callable returns no KernelExecution
                 last_cell_source: Some("".to_string()),
                 hook_calls_contain: vec!["begin:none".to_string(), "end:none".to_string()],
                 ..Expected::default()
             },
         },
         RunnerCase {
-            test_title: Some("callable model with no fn result is UnsupportedSignature, never a fallback".to_string()),
+            test_title: Some(
+                "callable model with no fn result is UnsupportedSignature, never a fallback".to_string()
+            ),
             run: || {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "add", callable_cell());
                 let kernel = MockKernel::new(vec![MockKernelEntry::streaming("default", vec![])]);
-                drive(locator, kernel, reference("nb", "add"), None)
+                drive(locator, kernel, reference("nb", "add"), None, vec![])
             },
             expected: Expected {
                 error_contains: Some("kernel: unsupported execution model: callable".to_string()),
@@ -298,7 +321,7 @@ fn runner_cases() {
             },
         },
         RunnerCase {
-            test_title: Some("a failing hook aborts the script run with KernelError::Hook".to_string()),
+            test_title: Some("a failing output hook aborts the run with RunnerError::Callback".to_string()),
             run: || {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell(None));
@@ -307,12 +330,18 @@ fn runner_cases() {
                     vec![stream_item("a")],
                 )]);
                 let mut hooks = Hooks::new();
-                let (output, _) = MockHook::failing(CallbackError::Rejected("no".to_string()));
+                let (output, output_handle) = MockHook::failing(CallbackError::Rejected("no".to_string()));
                 hooks.insert(Hooks::OUTPUT, Box::new(output));
-                drive(locator, kernel, reference("nb", "c1"), Some(hooks))
+                drive(
+                    locator,
+                    kernel,
+                    reference("nb", "c1"),
+                    Some(hooks),
+                    vec![("output", output_handle)],
+                )
             },
             expected: Expected {
-                error_contains: Some("kernel: hook failed: output callback rejected item: no".to_string()),
+                error_contains: Some("callback: output callback rejected item: no".to_string()),
                 ..Expected::default()
             },
         },
@@ -325,7 +354,7 @@ fn runner_cases() {
                     "default",
                     KernelError::Execute("boom".to_string()),
                 )]);
-                drive(locator, kernel, reference("nb", "c1"), None)
+                drive(locator, kernel, reference("nb", "c1"), None, vec![])
             },
             expected: Expected {
                 error_contains: Some("kernel: kernel execution failed: boom".to_string()),
@@ -338,7 +367,7 @@ fn runner_cases() {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell(Some("gpu")));
                 let kernel = MockKernel::new(vec![MockKernelEntry::streaming("default", vec![])]);
-                drive(locator, kernel, reference("nb", "c1"), None)
+                drive(locator, kernel, reference("nb", "c1"), None, vec![])
             },
             expected: Expected {
                 error_contains: Some("kernel: no kernel found".to_string()),
@@ -350,7 +379,7 @@ fn runner_cases() {
             run: || {
                 let locator = MockLocator::new();
                 let kernel = MockKernel::new(vec![MockKernelEntry::streaming("default", vec![])]);
-                drive(locator, kernel, reference("nb", "missing"), None)
+                drive(locator, kernel, reference("nb", "missing"), None, vec![])
             },
             expected: Expected {
                 error_contains: Some("locator: reference not found".to_string()),
@@ -361,7 +390,7 @@ fn runner_cases() {
 
     let mut report = TestReport::new(
         "runner_cases",
-        "Application suite for src/application.rs: the Runner dispatcher over testkit fakes",
+        "Application suite for src/application/: the Runner dispatcher over testkit fakes",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -372,12 +401,8 @@ fn runner_cases() {
     report.finish();
 }
 
-// keep imports used across case shapes
+// keep the kind helper referenced
 #[allow(unused)]
 fn _kinds(k: ExecutionKind) -> &'static str {
     k.as_str()
-}
-#[allow(unused)]
-fn _stream(s: MockStream) {
-    let _ = s;
 }

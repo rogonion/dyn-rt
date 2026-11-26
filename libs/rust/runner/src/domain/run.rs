@@ -44,9 +44,11 @@ impl ExecutionKind {
 
 /// What one `Runner::run` call produced, per execution kind.
 pub enum RunOutput {
-    /// `script` model: the kernel that ran plus its output stream (the
-    /// callback, when given, has already been driven per item by the kernel).
-    Stream(KernelExecution),
-    /// `callable` model: the result entity returned by the callable.
+    /// `script` model: the kernel that ran plus its output stream, and the
+    /// entities the `output` hook returned (empty when no hook was given —
+    /// then the stream is left for the caller to drain).
+    Stream(KernelExecution, Vec<EntityMap>),
+    /// `callable` model: the result entity returned by the callable (possibly
+    /// transformed by the `output` hook).
     Result(EntityMap),
 }

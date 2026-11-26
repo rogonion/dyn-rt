@@ -2,19 +2,21 @@
 //! wire into `Runner::new` in tests and examples. `MockLocator` is
 //! map-backed; `MockKernel` is a small registry (entries by slug, resolved
 //! from the cell's `kernel` hint or the first entry) serving the `script`
-//! and `callable` execution models and driving the caller's hooks;
-//! `MockHook` is a scripted [`Hook`]. Drive runs with
-//! [`crate::adapters::block_on::block_on`], a std-only driver for the ports'
-//! boxed futures (fine for fakes whose futures never actually pend on IO).
+//! and `callable` execution models; `MockHook` is a scripted
+//! [`Hook`](crate::application::hooks::Hook) for the runner's hooks. Drive
+//! runs with [`crate::adapters::block_on::block_on`], a std-only driver for
+//! the ports' boxed futures (fine for fakes whose futures never actually
+//! pend on IO).
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::Mutex;
 
+use crate::application::hooks::Hook;
 use crate::domain::{
-    BoxFuture, CallbackError, EntityMap, Hook, Hooks, Kernel, KernelError, KernelExecution,
-    Locator, LocatorError, OutputStream,
+    BoxFuture, CallbackError, EntityMap, Kernel, KernelError, KernelExecution, Locator,
+    LocatorError, OutputStream,
 };
 use crate::entity_map;
 
@@ -63,9 +65,8 @@ impl Locator for MockLocator {
 }
 
 // ---------------------------------------------------------------------------
-// MockKernel: a registry of entries serving the script and callable models,
-// driving the caller's hooks (begin/output/end). Records the last executed
-// cell and every entity an output hook returned.
+// MockKernel: a registry of entries serving the script and callable models.
+// Records the last executed cell.
 // ---------------------------------------------------------------------------
 
 pub struct MockKernelEntry {
@@ -111,10 +112,6 @@ impl MockKernelEntry {
 pub struct MockKernel {
     pub entries: Vec<MockKernelEntry>,
     last_cell: Mutex<Option<EntityMap>>,
-    /// Entities returned by `output` hooks, in order.
-    pub hook_results: Rc<RefCell<Vec<EntityMap>>>,
-    /// One entry per hook invocation: `"begin:none"`, `"output:some"`, …
-    pub hook_calls: Rc<RefCell<Vec<String>>>,
 }
 
 impl MockKernel {
@@ -122,8 +119,6 @@ impl MockKernel {
         MockKernel {
             entries,
             last_cell: Mutex::new(None),
-            hook_results: Rc::new(RefCell::new(Vec::new())),
-            hook_calls: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
@@ -144,27 +139,6 @@ impl MockKernel {
                 .ok_or_else(|| KernelError::NotFound("registry is empty".to_string())),
         }
     }
-
-    fn record_call(&self, call: String) {
-        self.hook_calls.borrow_mut().push(call);
-    }
-
-    async fn drive_hook(
-        &self,
-        hooks: Option<&Hooks>,
-        key: &str,
-        input: Option<&EntityMap>,
-    ) -> Result<Option<EntityMap>, KernelError> {
-        let Some(hooks) = hooks else { return Ok(None) };
-        let Some(hook) = hooks.get(key) else {
-            return Ok(None);
-        };
-        self.record_call(format!(
-            "{key}:{}",
-            if input.is_some() { "some" } else { "none" }
-        ));
-        hook.call(input).await.map_err(KernelError::Hook)
-    }
 }
 
 impl Kernel for MockKernel {
@@ -180,7 +154,6 @@ impl Kernel for MockKernel {
         &'a self,
         cell: &'a EntityMap,
         _args: &'a EntityMap,
-        hooks: Option<&'a Hooks>,
     ) -> BoxFuture<'a, Result<KernelExecution, KernelError>> {
         Box::pin(async move {
             *self.last_cell.lock().unwrap() = Some(cell.clone());
@@ -188,22 +161,9 @@ impl Kernel for MockKernel {
             if let Some(error) = &entry.error {
                 return Err(error.clone());
             }
-            self.drive_hook(hooks, Hooks::BEGIN, None).await?;
-            // with an output hook, the kernel consumes the stream itself,
-            // driving the hook per item; otherwise the caller drains it
-            let mut remaining = entry.items.clone();
-            if hooks.is_some_and(|h| h.get(Hooks::OUTPUT).is_some()) {
-                for item in std::mem::take(&mut remaining) {
-                    if let Some(result) = self.drive_hook(hooks, Hooks::OUTPUT, Some(&item)).await?
-                    {
-                        self.hook_results.borrow_mut().push(result);
-                    }
-                }
-            }
-            self.drive_hook(hooks, Hooks::END, None).await?;
             Ok(KernelExecution {
                 descriptor: entity_map! { "slug" => entry.slug.clone() },
-                stream: Box::new(MockStream::new(remaining)),
+                stream: Box::new(MockStream::new(entry.items.clone())),
             })
         })
     }
@@ -212,21 +172,14 @@ impl Kernel for MockKernel {
         &'a self,
         cell: &'a EntityMap,
         _args: &'a EntityMap,
-        hooks: Option<&'a Hooks>,
     ) -> BoxFuture<'a, Result<EntityMap, KernelError>> {
         Box::pin(async move {
             *self.last_cell.lock().unwrap() = Some(cell.clone());
             let entry = self.resolve_entry(cell)?;
-            let Some(mut result) = entry.fn_result.clone() else {
-                return Err(KernelError::UnsupportedSignature("callable".to_string()));
-            };
-            self.drive_hook(hooks, Hooks::BEGIN, None).await?;
-            if let Some(transformed) = self.drive_hook(hooks, Hooks::OUTPUT, Some(&result)).await? {
-                result = transformed;
-                self.hook_results.borrow_mut().push(result.clone());
-            }
-            self.drive_hook(hooks, Hooks::END, None).await?;
-            Ok(result)
+            entry
+                .fn_result
+                .clone()
+                .ok_or_else(|| KernelError::UnsupportedSignature("callable".to_string()))
         })
     }
 }

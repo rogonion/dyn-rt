@@ -50,14 +50,19 @@ that draft, so the spec and the repo's ADRs agree.
     Unimplemented models return `KernelError::UnsupportedSignature` — never a
     silent fallback. `ExecutionKind::of(cell)` reads the resolved cell's
     `entry.contract` (`"fn"` ⇒ Callable, else Script).
-- **Hooks = the collapsed post-handler:** no `PostHandler` port; instead each
-  model method takes `hooks: Option<&Hooks>` — an insertion-ordered map of
-  hook key → `Hook`, where a `Hook::call(Option<&EntityMap>) ->
-Result<Option<EntityMap>, CallbackError>` covers the four forms (in→out,
-  in→void, void→out, void→void). Reserved keys `begin` (once, no input),
-  `output` (per output item, input = the item), `end` (once, no input);
-  custom keys are adapter-interpreted. The KERNEL drives the hooks inside
-  the model call; hook failures surface as `KernelError::Hook`.
+- **Hooks = the collapsed post-handler, in APPLICATION not in the ports:** no
+  `PostHandler` port; the port traits stay pure (`script`/`callable` take
+  only cell + args). `application::hooks` defines `Hook` / `HookFn` / `Hooks`
+  — an insertion-ordered map of hook key → hook, where a
+  `Hook::call(Option<&EntityMap>) -> Result<Option<EntityMap>, CallbackError>`
+  covers the four forms (in→out, in→void, void→out, void→void). Reserved
+  keys `begin` (once, no input), `output` (per output item, input = the
+  item), `end` (once, no input); custom keys are adapter-interpreted. The
+  RUNNER drives the hooks around the model call (`run(reference, args,
+hooks)`): begin → model call (draining the script stream through the
+  output hook when one is present) → end. Hook failures surface as
+  `RunnerError::Callback`. Adapters embedding their own walker can drive the
+  same hook types themselves.
 - **Dumb core:** the `Runner` is a pure middleman: `locate → dispatch on the
 cell's execution kind → call the matching model method`, returning
   `RunOutput::{Stream, Result}`. It tracks NOTHING (no `RunContext`, no
