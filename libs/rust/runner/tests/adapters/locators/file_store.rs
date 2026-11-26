@@ -4,8 +4,8 @@
 //! in source). One case table, one loop.
 
 use dyn_rt_reflect::as_sequence;
+use dyn_rt_runner::adapters::block_on::block_on;
 use dyn_rt_runner::adapters::locators::file_store::{FileStoreLocator, validate_notebook};
-use dyn_rt_runner::adapters::testkit::block_on;
 use dyn_rt_runner::domain::nbformat::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE, DIRECTIVE_MIME, REF_CELL,
     REF_NOTEBOOK,

@@ -4,8 +4,9 @@
 //! The walker tracks nothing, so cases assert only the outcome (Ok/Err) and
 //! what the ADAPTERS recorded themselves (items seen, notes, last cell).
 
-use dyn_rt_runner::adapters::testkit::{
-    MockKernel, MockKernelEntry, MockLocator, MockPost, block_on,
+use dyn_rt_runner::adapters::block_on::block_on;
+use dyn_rt_runner::adapters::runners::testkit::{
+    MockKernel, MockKernelEntry, MockLocator, MockPost,
 };
 use dyn_rt_runner::{EntityMap, Kernel, KernelError, PostError, Runner, RunnerError, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};

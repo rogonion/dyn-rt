@@ -1,12 +1,12 @@
 //! Testkit fakes for the runner ports (ADR 0011): an in-memory `MockLocator`
 //! (map-backed), a `MockKernel` (a small registry: entries by slug, resolved
 //! from the cell's `kernel` hint or the first entry), a `MockStream`, and a
-//! scripted `MockPost`. Plus `block_on`, a std-only driver for the ports'
-//! boxed futures — fine for fakes whose futures never actually pend on IO.
+//! scripted `MockPost` — together a complete mock runner to wire into
+//! `Runner::new` in tests and examples. Drive it with
+//! [`crate::adapters::block_on`], a std-only driver for the ports' boxed
+//! futures (fine for fakes whose futures never actually pend on IO).
 
 use std::collections::{HashMap, VecDeque};
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Mutex;
 
 use crate::domain::{
@@ -14,30 +14,6 @@ use crate::domain::{
     OutputStream, PostError, PostHandler,
 };
 use crate::entity_map;
-
-/// Drive a future to completion with a no-op waker. Only for futures that
-/// never genuinely pend on external IO (all testkit fakes qualify).
-pub fn block_on<F: Future>(future: F) -> F::Output {
-    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
-
-    fn clone_raw(_: *const ()) -> RawWaker {
-        RawWaker::new(std::ptr::null(), &VTABLE)
-    }
-    fn no_op(_: *const ()) {}
-    static VTABLE: RawWakerVTable = RawWakerVTable::new(clone_raw, no_op, no_op, no_op);
-
-    // SAFETY: the vtable functions never dereference the null data pointer;
-    // the waker is only used to satisfy `Context::from_waker`.
-    let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
-    let mut cx = Context::from_waker(&waker);
-    let mut future = Box::pin(future);
-    loop {
-        match Pin::new(&mut future).poll(&mut cx) {
-            Poll::Ready(output) => return output,
-            Poll::Pending => std::thread::yield_now(),
-        }
-    }
-}
 
 // ---------------------------------------------------------------------------
 // MockLocator: reference entity {notebook, cell} → key "notebook/cell"
