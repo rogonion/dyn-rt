@@ -76,6 +76,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-runner"
+version = "1.1.0"
+dependencies = [
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+]
+
+[[package]]
 name = "dyn-rt-schema"
 version = "1.1.0"
 dependencies = [

@@ -1,0 +1,16 @@
+[package]
+name = "dyn-rt-runner"
+description = "dyn-rt runner module (ADR 0011): execution substrate — Runner composing Locator/KernelFinder/Kernel/PostHandler ports over open reflected entity maps. Domain layer first."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[dependencies]
+# entity values are Box<dyn Reflect>; Native carries non-Reflect payloads
+dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../test-support" }
