@@ -5,4 +5,4 @@ target/
 pnpm-lock.yaml
 Cargo.lock
 # upstream spec files stay byte-identical to their source
-libs/rust/runner/assets/nbformat.v4.schema.json
+libs/schemas/nbformat/v4/nbformat.v4.schema.json

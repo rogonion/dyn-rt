@@ -3,8 +3,8 @@
 //!
 //! - File boundary (load): the JSON is parsed and validated against the
 //!   OFFICIAL nbformat v4 JSON Schema — checked in, versioned, `$ref`s intact,
-//!   at `assets/nbformat.v4.schema.json` (upstream provenance in
-//!   `assets/nbformat.v4.schema.json.source`). Invalid documents never enter
+//!   at `libs/schemas/nbformat/v4/nbformat.v4.schema.json` (upstream provenance in
+//!   `libs/schemas/nbformat/v4/nbformat.v4.schema.json.source`). Invalid documents never enter
 //!   memory and come back as [`LocatorError::InvalidNotebook`].
 //! - The same validator also runs on IN-MEMORY reflected structures:
 //!   [`validate_notebook`] converts any `&dyn Reflect` document to JSON
@@ -28,9 +28,10 @@ use crate::domain::nbformat::{
 use crate::domain::{BoxFuture, EntityMap, Locator, LocatorError, box_reflect};
 
 /// The official nbformat v4 JSON Schema (draft-04, with `$ref`s), checked in
-/// and versioned — see `assets/nbformat.v4.schema.json.source` for upstream
+/// and versioned — see `libs/schemas/nbformat/v4/nbformat.v4.schema.json.source` for upstream
 /// provenance.
-pub const NBFORMAT_V4_SCHEMA_JSON: &str = include_str!("../../assets/nbformat.v4.schema.json");
+pub const NBFORMAT_V4_SCHEMA_JSON: &str =
+    include_str!("../../../../../schemas/nbformat/v4/nbformat.v4.schema.json");
 
 /// The compiled official nbformat v4 validator, built once.
 fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> {

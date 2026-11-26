@@ -75,10 +75,12 @@ posthandle`, full stop. Each streamed output item is handed to
 - **Two-boundary nbformat rule:** at the **file boundary** (load/persist),
   documents are validated against the OFFICIAL nbformat v4 JSON Schema —
   checked in, versioned, `$ref`s intact, at
-  `libs/rust/runner/assets/nbformat.v4.schema.json` (upstream jupyter/nbformat
-  commit pinned in `assets/nbformat.v4.schema.json.source`); evaluation uses
-  the `jsonschema` crate, imported only in the `file_store` adapter behind
-  the `file-store` feature. Schema-invalid `.ipynb` ⇒
+  `libs/schemas/nbformat/v4/nbformat.v4.schema.json` (upstream jupyter/nbformat
+  commit pinned in `libs/schemas/nbformat/v4/nbformat.v4.schema.json.source`).
+  The asset lives under `libs/schemas/` (NOT inside a language dir) so the
+  Rust and TS ports share the exact same file; evaluation uses the
+  `jsonschema` crate (TS: a JS JSON-Schema validator), imported only in the
+  locator adapter behind the `file-store` feature. Schema-invalid `.ipynb` ⇒
   `LocatorError::InvalidNotebook`. The SAME validator also runs on in-memory
   reflected documents (`validate_notebook(&dyn Reflect)`): the doc is
   converted to JSON first, and non-JSON-representable values (e.g. `Native`
@@ -116,7 +118,10 @@ posthandle`, full stop. Each streamed output item is handed to
 - New module dirs `libs/rust/runner` + `libs/typescript/runner`, each
   `src/{domain,application,adapters}` (ADR 0007); façade gains feature
   `runner`; publish as `dyn-rt-runner` / `@dyn-rt/runner` at the next version
-  bump (post-1.0.0).
+  bump (post-1.0.0). Inside `src/adapters/`, impls are organized by the port
+  they implement — `locators/`, later `kernels/`, `post/` — one file per
+  impl; everything else (e.g. `testkit`) stays flat. Tests mirror this:
+  `tests/adapters/locators/…`.
 - `reflect` gains the `Native` wrapper (small, additive).
 - The `.tmp` draft spec should be updated to match (entity type, ordering,
   serde→Value, AFIT, module name) before implementation starts.

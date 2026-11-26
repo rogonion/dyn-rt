@@ -11,7 +11,7 @@ readme = "README.md"
 [features]
 # FileStoreLocator adapter: reads raw nbformat v4 .ipynb files and validates
 # them at the file boundary against the OFFICIAL nbformat v4 JSON Schema
-# (checked in at assets/nbformat.v4.schema.json, $refs intact). serde_json
+# (checked in at libs/schemas/nbformat/v4/nbformat.v4.schema.json, shared with the TS port). serde_json
 # and jsonschema are imported ONLY in src/adapters/file_store.rs (ADR 0002)
 # and only when opted in (ADR 0003).
 file-store = ["dep:serde_json", "dep:jsonschema"]

@@ -4,7 +4,7 @@
 //! in source). One case table, one loop.
 
 use dyn_rt_reflect::as_sequence;
-use dyn_rt_runner::adapters::file_store::{FileStoreLocator, validate_notebook};
+use dyn_rt_runner::adapters::locators::file_store::{FileStoreLocator, validate_notebook};
 use dyn_rt_runner::adapters::testkit::block_on;
 use dyn_rt_runner::domain::nbformat::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE, DIRECTIVE_MIME, REF_CELL,
@@ -228,7 +228,7 @@ fn file_store_locator_cases() {
 
     let mut report = TestReport::new(
         "file_store_locator_cases",
-        "Adapter suite for src/adapters/file_store.rs: FileStoreLocator over tests/testdata/notebooks fixtures",
+        "Adapter suite for src/adapters/locators/file_store.rs: FileStoreLocator over tests/testdata/notebooks fixtures",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -360,6 +360,66 @@ fn validate_notebook_in_memory_cases() {
         },
         ValidateCase {
             test_title: Some(
+                "cell+output structure (stream output, execute_result with directive mime) complies with the nb schema"
+                    .to_string(),
+            ),
+            doc: || {
+                let mut doc = notebook_entity("code");
+                // rebuild the single cell with a real stream + execute_result output pair
+                let outputs: Vec<EntityMap> = vec![
+                    entity_map! {
+                        "output_type" => "stream".to_string(),
+                        "name" => "stdout".to_string(),
+                        "text" => "1\n".to_string(),
+                    },
+                    entity_map! {
+                        "output_type" => "execute_result".to_string(),
+                        "execution_count" => 1i64,
+                        "data" => entity_map! {
+                            "text/plain" => "1".to_string(),
+                            DIRECTIVE_MIME => entity_map! {
+                                "kind" => "invoke".to_string(),
+                                "notebook" => "hello.ipynb".to_string(),
+                                "cell" => "c2".to_string(),
+                            },
+                        },
+                        "metadata" => entity_map! {},
+                    },
+                ];
+                let cell = entity_map! {
+                    "cell_type" => "code".to_string(),
+                    "id" => "c1".to_string(),
+                    "source" => "print(1)\n".to_string(),
+                    "metadata" => entity_map! {},
+                    "execution_count" => 1i64,
+                    "outputs" => outputs,
+                };
+                doc.insert("cells", dyn_rt_runner::box_reflect(vec![cell]));
+                doc
+            },
+            expected_error_contains: None,
+        },
+        ValidateCase {
+            test_title: Some("output with unknown output_type fails the nb schema".to_string()),
+            doc: || {
+                let mut doc = notebook_entity("code");
+                let cell = entity_map! {
+                    "cell_type" => "code".to_string(),
+                    "id" => "c1".to_string(),
+                    "source" => "x".to_string(),
+                    "metadata" => entity_map! {},
+                    "execution_count" => 1i64,
+                    "outputs" => vec![entity_map! {
+                        "output_type" => "teleport".to_string(),
+                    }],
+                };
+                doc.insert("cells", dyn_rt_runner::box_reflect(vec![cell]));
+                doc
+            },
+            expected_error_contains: Some("invalid notebook".to_string()),
+        },
+        ValidateCase {
+            test_title: Some(
                 "non-JSON-representable payload (Native) is an explicit error, never dropped"
                     .to_string(),
             ),
@@ -379,7 +439,7 @@ fn validate_notebook_in_memory_cases() {
 
     let mut report = TestReport::new(
         "validate_notebook_in_memory_cases",
-        "Adapter suite for src/adapters/file_store.rs: validate_notebook over in-code entity documents",
+        "Adapter suite for src/adapters/locators/file_store.rs: validate_notebook over in-code entity documents",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

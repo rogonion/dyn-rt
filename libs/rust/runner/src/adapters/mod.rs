@@ -1,9 +1,8 @@
-//! Adapters for the runner module (ADR 0011): `testkit` holds the in-memory
-//! fakes used by tests and examples, plus a std-only `block_on` for driving
-//! the ports' boxed futures without pulling in an executor dependency.
-//! `file_store` is the reference `Locator` over raw nbformat v4 `.ipynb`
-//! files (serde_json only here, behind the `file-store` feature).
+//! Adapters for the runner module (ADR 0011), organized by the port they
+//! implement: `locators/` (Locator impls), later `kernels/`, `post/`; the
+//! rest stays flat here — `testkit` holds the in-memory fakes used by tests
+//! and examples, plus a std-only `block_on` for driving the ports' boxed
+//! futures without pulling in an executor dependency.
 
-#[cfg(feature = "file-store")]
-pub mod file_store;
+pub mod locators;
 pub mod testkit;
