@@ -2,75 +2,24 @@
 //! raw nbformat v4 `.ipynb` files.
 //!
 //! - File boundary (load): the JSON is parsed and validated against the
-//!   OFFICIAL nbformat v4 JSON Schema — checked in, versioned, `$ref`s intact,
-//!   at `libs/schemas/nbformat/v4/nbformat.v4.schema.json` (upstream provenance in
-//!   `libs/schemas/nbformat/v4/nbformat.v4.schema.json.source`). Invalid documents never enter
-//!   memory and come back as [`LocatorError::InvalidNotebook`].
-//! - The same validator also runs on IN-MEMORY reflected structures:
-//!   [`validate_notebook`] converts any `&dyn Reflect` document to JSON
-//!   (values that are not JSON-representable, e.g. `Native` payloads, are an
-//!   explicit error — never silently dropped) and validates that.
-//! - In memory, the resolved cell is an open [`EntityMap`], not JSON-limited.
+//!   OFFICIAL nbformat v4 JSON Schema via [`crate::adapters::nbformat`] —
+//!   invalid documents never enter memory and come back as
+//!   [`LocatorError::InvalidNotebook`].
+//! - In memory: the resolved cell is an open [`EntityMap`], not JSON-limited.
 //!
-//! `serde_json` and `jsonschema` are imported ONLY in this file (ADR 0002),
-//! behind the `file-store` feature (ADR 0003).
+//! `serde_json` is imported ONLY in this file (ADR 0002), behind the
+//! `file-store` feature (ADR 0003).
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
 
-use dyn_rt_reflect::{Reflect, as_sequence};
 use serde_json::{Map, Value as Json};
 
+use crate::adapters::nbformat::{get_json, json_to_reflect, validate_notebook_json};
 use crate::domain::nbformat::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE, REF_CELL,
     REF_NOTEBOOK,
 };
 use crate::domain::{BoxFuture, EntityMap, Locator, LocatorError, box_reflect};
-
-/// The official nbformat v4 JSON Schema (draft-04, with `$ref`s), checked in
-/// and versioned — see `libs/schemas/nbformat/v4/nbformat.v4.schema.json.source` for upstream
-/// provenance.
-pub const NBFORMAT_V4_SCHEMA_JSON: &str =
-    include_str!("../../../../../schemas/nbformat/v4/nbformat.v4.schema.json");
-
-/// The compiled official nbformat v4 validator, built once.
-fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> {
-    static VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
-    VALIDATOR
-        .get_or_init(|| {
-            let schema: Json =
-                serde_json::from_str(NBFORMAT_V4_SCHEMA_JSON).map_err(|err| err.to_string())?;
-            jsonschema::validator_for(&schema).map_err(|err| err.to_string())
-        })
-        .as_ref()
-        .map_err(|err| {
-            LocatorError::InvalidNotebook(format!("nbformat schema asset is broken: {err}"))
-        })
-}
-
-/// Validate a parsed notebook JSON document against the official nbformat v4
-/// schema (the serde/JSON side of the boundary).
-pub fn validate_notebook_json(json: &Json) -> Result<(), LocatorError> {
-    let validator = nbformat_validator()?;
-    let errors: Vec<String> = validator
-        .iter_errors(json)
-        .map(|err| err.to_string())
-        .collect();
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(LocatorError::InvalidNotebook(errors.join("; ")))
-    }
-}
-
-/// Validate an in-memory reflected notebook document (e.g. an [`EntityMap`])
-/// against the same official schema — the document is first converted to
-/// JSON; values that cannot cross the wire (e.g. `Native` payloads) are an
-/// explicit error, never silently dropped.
-pub fn validate_notebook(doc: &dyn Reflect) -> Result<(), LocatorError> {
-    let json = reflect_to_json(doc).map_err(LocatorError::InvalidNotebook)?;
-    validate_notebook_json(&json)
-}
 
 /// A `Locator` backed by a root directory of `.ipynb` files. References are
 /// relative paths inside the root: `{notebook: "sub/nb.ipynb", cell: …}`.
@@ -149,7 +98,7 @@ impl Locator for FileStoreLocator {
 }
 
 // ---------------------------------------------------------------------------
-// nbformat v4 → open entity
+// nbformat v4 cell → resolved-cell entity
 // ---------------------------------------------------------------------------
 
 /// Convert a validated nbformat cell JSON object into the resolved-cell
@@ -159,20 +108,23 @@ fn cell_to_entity(cell: &Map<String, Json>) -> EntityMap {
     let mut entity = EntityMap::new();
     entity.insert(
         CELL_TYPE,
-        box_reflect(get(cell, CELL_TYPE).as_str().unwrap_or("").to_string()),
+        box_reflect(get_json(cell, CELL_TYPE).as_str().unwrap_or("").to_string()),
     );
     entity.insert(
         CELL_ID,
-        box_reflect(get(cell, CELL_ID).as_str().unwrap_or("").to_string()),
+        box_reflect(get_json(cell, CELL_ID).as_str().unwrap_or("").to_string()),
     );
     entity.insert(
         CELL_SOURCE,
-        box_reflect(source_to_string(get(cell, CELL_SOURCE)).unwrap_or_default()),
+        box_reflect(source_to_string(get_json(cell, CELL_SOURCE)).unwrap_or_default()),
     );
-    entity.insert(CELL_METADATA, json_to_reflect(get(cell, CELL_METADATA)));
-    if get(cell, CELL_TYPE).as_str() == Some("code") {
-        entity.insert(CELL_OUTPUTS, json_to_reflect(get(cell, CELL_OUTPUTS)));
-        let count = get(cell, CELL_EXECUTION_COUNT);
+    entity.insert(
+        CELL_METADATA,
+        json_to_reflect(get_json(cell, CELL_METADATA)),
+    );
+    if get_json(cell, CELL_TYPE).as_str() == Some("code") {
+        entity.insert(CELL_OUTPUTS, json_to_reflect(get_json(cell, CELL_OUTPUTS)));
+        let count = get_json(cell, CELL_EXECUTION_COUNT);
         if count.is_null() {
             entity.insert(CELL_EXECUTION_COUNT, box_reflect(()));
         } else {
@@ -183,87 +135,6 @@ fn cell_to_entity(cell: &Map<String, Json>) -> EntityMap {
         }
     }
     entity
-}
-
-/// Any JSON value → a reflected value (null → unit, object → EntityMap).
-fn json_to_reflect(value: &Json) -> Box<dyn Reflect> {
-    match value {
-        Json::Null => box_reflect(()),
-        Json::Bool(b) => box_reflect(*b),
-        Json::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                box_reflect(i)
-            } else {
-                box_reflect(n.as_f64().unwrap_or(0.0))
-            }
-        }
-        Json::String(s) => box_reflect(s.clone()),
-        Json::Array(items) => box_reflect(
-            items
-                .iter()
-                .map(json_to_reflect)
-                .collect::<Vec<Box<dyn Reflect>>>(),
-        ),
-        Json::Object(map) => {
-            let mut entity = EntityMap::new();
-            for (key, val) in map {
-                entity.insert(key, json_to_reflect(val));
-            }
-            box_reflect(entity)
-        }
-    }
-}
-
-/// Any reflected value → JSON, for validating in-memory documents at the
-/// file-boundary schema. Only JSON-representable values cross; anything else
-/// (e.g. a `Native` payload) is an explicit error.
-fn reflect_to_json(value: &dyn Reflect) -> Result<Json, String> {
-    if let Some(map) = value.reflect_as_any().downcast_ref::<EntityMap>() {
-        let mut object = Map::new();
-        for (key, val) in map.iter() {
-            object.insert(key.to_string(), reflect_to_json(val)?);
-        }
-        return Ok(Json::Object(object));
-    }
-    if let Some(s) = value.reflect_as_any().downcast_ref::<String>() {
-        return Ok(Json::String(s.clone()));
-    }
-    if let Some(i) = value.reflect_scalar_i64() {
-        return Ok(Json::Number(i.into()));
-    }
-    if let Some(f) = value.reflect_scalar_f64() {
-        return serde_json::Number::from_f64(f)
-            .map(Json::Number)
-            .ok_or_else(|| format!("non-finite number {f}"));
-    }
-    if let Some(b) = value.reflect_scalar_bool() {
-        return Ok(Json::Bool(b));
-    }
-    if value.reflect_as_any().is::<()>() {
-        return Ok(Json::Null);
-    }
-    if let Some(seq) = as_sequence(value) {
-        let mut items = Vec::new();
-        for item in seq.reflect_iter() {
-            items.push(reflect_to_json(item)?);
-        }
-        return Ok(Json::Array(items));
-    }
-    Err(format!(
-        "value of type {} is not JSON-representable at the file boundary",
-        value.reflect_type_name()
-    ))
-}
-
-// ---------------------------------------------------------------------------
-// Small explicit JSON shape helpers
-// ---------------------------------------------------------------------------
-
-/// Map lookup that yields JSON null for a missing key (validation has
-/// already run, so a missing key here means "absent", not an error).
-fn get<'a>(map: &'a Map<String, Json>, key: &str) -> &'a Json {
-    static NULL: Json = Json::Null;
-    map.get(key).unwrap_or(&NULL)
 }
 
 /// nbformat `source`/`text`: a string or an array of line strings (joined

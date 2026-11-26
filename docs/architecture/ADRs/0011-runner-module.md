@@ -80,7 +80,8 @@ posthandle`, full stop. Each streamed output item is handed to
   The asset lives under `libs/schemas/` (NOT inside a language dir) so the
   Rust and TS ports share the exact same file; evaluation uses the
   `jsonschema` crate (TS: a JS JSON-Schema validator), imported only in the
-  locator adapter behind the `file-store` feature. Schema-invalid `.ipynb` ⇒
+  `adapters/nbformat` module behind the `file-store` feature (the locator
+  reuses it). Schema-invalid `.ipynb` ⇒
   `LocatorError::InvalidNotebook`. The SAME validator also runs on in-memory
   reflected documents (`validate_notebook(&dyn Reflect)`): the doc is
   converted to JSON first, and non-JSON-representable values (e.g. `Native`
