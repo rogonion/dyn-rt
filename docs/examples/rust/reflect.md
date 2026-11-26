@@ -80,6 +80,51 @@ let any = user.reflect_as_any();            // &dyn Any
 assert!(any.downcast_ref::<User>().is_some());
 ```
 
+## Native — carrying values whose type has no `Reflect` impl (ADR 0011)
+
+`Native` wraps any `'static + Send + Sync` value as `Arc<dyn Any + Send + Sync>`
+and routes to the `Unknown` kind, so functions, handles, connections, etc. can
+sit inside reflected trees (e.g. runner entities) without implementing
+`Reflect`. Identity via `TypeId` / type name; payload via downcast; clone is a
+cheap `Arc` clone.
+
+```rust
+use std::collections::HashMap;
+use std::sync::Arc;
+use dyn_rt::reflect::{Reflect, ReflectKind, adapters::unknown::Native, as_map, kind_of};
+
+// any 'static + Send + Sync value — no Reflect impl needed
+let n = Native::new(42i64);
+assert_eq!(kind_of(&n), ReflectKind::Unknown);
+assert_eq!(n.reflect_type_name(), "i64");
+assert_eq!(n.downcast_ref::<i64>(), Some(&42));
+
+// functions: fn pointers directly, closures as Arc<dyn Fn>
+fn add(a: i64, b: i64) -> i64 { a + b }
+let f = Native::new(add as fn(i64, i64) -> i64);
+assert_eq!(f.downcast_ref::<fn(i64, i64) -> i64>().map(|g| g(1, 2)), Some(3));
+let c = Native::new(Arc::new(|| 7i64) as Arc<dyn Fn() -> i64 + Send + Sync>);
+assert_eq!(c.downcast_ref::<Arc<dyn Fn() -> i64 + Send + Sync>>().map(|g| g()), Some(7));
+
+// clone shares the payload allocation
+let cloned = n.reflect_clone();
+let cloned_native = cloned.as_ref().reflect_as_any().downcast_ref::<Native>().unwrap();
+assert!(n.ptr_eq(cloned_native));
+
+// inside a reflected map (the runner's entity shape)
+let mut entity: HashMap<String, Box<dyn Reflect>> = HashMap::new();
+entity.insert("compute".to_string(), Box::new(f));
+entity.insert("answer".to_string(), Box::new(Native::new(42i64)));
+assert_eq!(kind_of(&entity), ReflectKind::Map);
+let m = as_map(&entity).unwrap();
+let v = m.reflect_get(&String::from("answer")).unwrap();
+assert_eq!(kind_of(v), ReflectKind::Unknown);
+let payload = v.reflect_as_any().downcast_ref::<Native>().and_then(|n| n.downcast_ref::<i64>());
+assert_eq!(payload, Some(&42));
+```
+
+(TS needs no equivalent: `unknown` is already literally any value.)
+
 ## Complex nested shapes (smart pointers, maps, tuples)
 
 Reflection and manipulation transparently see through `Box`/`Option`:

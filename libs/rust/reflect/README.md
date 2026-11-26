@@ -19,6 +19,19 @@ assert_eq!(kind_of(&user), dyn_rt::reflect::ReflectKind::Struct);
 assert!(user.reflect_zero().is_some()); // #[reflect(new)]
 ```
 
-Full examples (incl. enums with struct variants, `Box`/`Option`/`HashMap`/tuple nesting): <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/reflect.md>
+## Native — values with no `Reflect` impl
+
+`Native` (ADR 0011) wraps any `'static + Send + Sync` value as `Arc<dyn Any + Send + Sync>` with kind `Unknown`, so functions/handles/etc. can sit in reflected trees:
+
+```rust
+use dyn_rt::reflect::adapters::unknown::Native;
+use dyn_rt::reflect::{Reflect, ReflectKind, kind_of};
+
+let f = Native::new((|a: i64, b: i64| a + b) as fn(i64, i64) -> i64);
+assert_eq!(kind_of(&f), ReflectKind::Unknown);
+assert_eq!(f.downcast_ref::<fn(i64, i64) -> i64>().map(|g| g(1, 2)), Some(3));
+```
+
+Full examples (derive, enums, `Box`/`Option`/`HashMap`/tuple nesting, `Native`): <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/reflect.md>
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).
