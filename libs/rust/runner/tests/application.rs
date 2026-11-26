@@ -1,14 +1,13 @@
 //! Application suite for the runner module (ADR 0004/0009):
 //! tests/application.rs mirrors src/application.rs — the `Runner` walker
 //! (locate → execute → post each streamed item) over the testkit fakes.
+//! The walker tracks nothing, so cases assert only the outcome (Ok/Err) and
+//! what the ADAPTERS recorded themselves (items seen, notes, last cell).
 
-use dyn_rt_reflect::as_sequence;
 use dyn_rt_runner::adapters::testkit::{
     MockKernel, MockKernelEntry, MockLocator, MockPost, block_on,
 };
-use dyn_rt_runner::{
-    EntityMap, KernelError, PostError, RunResult, Runner, RunnerError, entity_map,
-};
+use dyn_rt_runner::{EntityMap, Kernel, KernelError, PostError, Runner, RunnerError, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -17,20 +16,19 @@ use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// What one walker case observes after a run.
 struct WalkerOutcome {
-    result: Option<RunResult>,
     error: Option<RunnerError>,
     seen: Vec<EntityMap>,
+    notes: Vec<String>,
+    last_cell_source: Option<String>,
 }
 
 /// What a case expects to observe.
 #[derive(Default)]
 struct Expected {
-    artifacts_len: Option<usize>,
-    artifacts_output_types: Vec<String>,
-    artifact0_i64: Option<(String, i64)>,
     error_contains: Option<String>,
     seen_len: Option<usize>,
-    kernel_slug: Option<String>,
+    notes_contain: Vec<String>,
+    last_cell_source: Option<String>,
 }
 
 struct WalkerCase {
@@ -65,9 +63,8 @@ fn stream_item(name: &str) -> EntityMap {
     }
 }
 
-/// Build the runner from fakes, run `reference`, and collect the outcome
-/// (result/error plus items the post handler saw — `Runner` fields are pub,
-/// so the case can read them after the run).
+/// Build the runner from fakes, run `reference`, and collect what the
+/// adapters recorded themselves (`Runner` fields are pub).
 fn drive(
     locator: MockLocator,
     kernel: MockKernel,
@@ -76,47 +73,16 @@ fn drive(
 ) -> WalkerOutcome {
     let runner = Runner::new(locator, kernel, post);
     let args = entity_map! {};
-    let outcome = block_on(runner.run(&reference, &args));
-    let (result, error) = match outcome {
-        Ok(result) => (Some(result), None),
-        Err(error) => (None, Some(error)),
-    };
+    let error = block_on(runner.run(&reference, &args)).err();
     WalkerOutcome {
-        seen: runner.post.seen(),
-        result,
         error,
+        seen: runner.post.seen(),
+        notes: runner.post.notes(),
+        last_cell_source: runner
+            .kernel
+            .last_cell()
+            .and_then(|cell| cell.get_str("source").map(|s| s.to_string())),
     }
-}
-
-fn seq_at(map: &EntityMap, key: &str, index: usize) -> Option<EntityMap> {
-    map.get(key)
-        .and_then(as_sequence)
-        .and_then(|seq| seq.reflect_get(index))
-        .and_then(|item| item.reflect_as_any().downcast_ref::<EntityMap>().cloned())
-}
-
-fn seq_len(map: &EntityMap, key: &str) -> usize {
-    map.get(key)
-        .and_then(as_sequence)
-        .map(|seq| seq.reflect_length())
-        .unwrap_or(0)
-}
-
-fn artifact_output_types(result: &RunResult) -> Vec<String> {
-    result
-        .0
-        .get("artifacts")
-        .and_then(as_sequence)
-        .map(|seq| {
-            seq.reflect_iter()
-                .filter_map(|item| {
-                    item.reflect_as_any()
-                        .downcast_ref::<EntityMap>()
-                        .and_then(|map| map.get_str("output_type").map(|s| s.to_string()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn check(report: &mut TestReport, outcome: &WalkerOutcome, expected: &Expected) {
@@ -132,32 +98,6 @@ fn check(report: &mut TestReport, outcome: &WalkerOutcome, expected: &Expected) 
         }
         (None, None) => {}
     }
-    let Some(result) = &outcome.result else {
-        return;
-    };
-    if let Some(want) = expected.artifacts_len {
-        let got = seq_len(&result.0, "artifacts");
-        if got != want {
-            report.fail_case(format!("artifacts len: expected {want}, got {got}"));
-        }
-    }
-    if !expected.artifacts_output_types.is_empty() {
-        let got = artifact_output_types(result);
-        if got != expected.artifacts_output_types {
-            report.fail_case(format!(
-                "artifact output_types: expected {:?}, got {:?}",
-                expected.artifacts_output_types, got
-            ));
-        }
-    }
-    if let Some((key, want)) = &expected.artifact0_i64 {
-        let got = seq_at(&result.0, "artifacts", 0).and_then(|a| a.get_i64(key));
-        if got != Some(*want) {
-            report.fail_case(format!(
-                "artifact[0].{key}: expected Some({want}), got {got:?}"
-            ));
-        }
-    }
     if let Some(want) = expected.seen_len {
         if outcome.seen.len() != want {
             report.fail_case(format!(
@@ -166,15 +106,23 @@ fn check(report: &mut TestReport, outcome: &WalkerOutcome, expected: &Expected) 
             ));
         }
     }
-    if let Some(want) = &expected.kernel_slug {
-        let got = result
-            .0
-            .get("resolved_kernel")
-            .and_then(|k| k.reflect_as_any().downcast_ref::<EntityMap>())
-            .and_then(|map| map.get_str("slug").map(|s| s.to_string()));
-        if got.as_deref() != Some(want.as_str()) {
+    for want in &expected.notes_contain {
+        if !outcome
+            .notes
+            .iter()
+            .any(|note| note.contains(want.as_str()))
+        {
             report.fail_case(format!(
-                "resolved_kernel slug: expected {want:?}, got {got:?}"
+                "handler notes: expected one containing {want:?}, got {:?}",
+                outcome.notes
+            ));
+        }
+    }
+    if let Some(want) = &expected.last_cell_source {
+        if outcome.last_cell_source.as_deref() != Some(want.as_str()) {
+            report.fail_case(format!(
+                "kernel last_cell source: expected {want:?}, got {:?}",
+                outcome.last_cell_source
             ));
         }
     }
@@ -189,7 +137,7 @@ fn walker_cases() {
     let test_data: Vec<WalkerCase> = vec![
         WalkerCase {
             test_title: Some(
-                "linear run collects each item's handle result as an artifact".to_string(),
+                "linear run hands every streamed item to the post handler".to_string(),
             ),
             run: || {
                 let mut locator = MockLocator::new();
@@ -198,55 +146,25 @@ fn walker_cases() {
                     "default",
                     vec![stream_item("a"), stream_item("b")],
                 )]);
-                drive(
-                    locator,
-                    kernel,
-                    MockPost::echo(),
-                    reference("nb", "c1"),
-                )
+                drive(locator, kernel, MockPost::record(), reference("nb", "c1"))
             },
             expected: Expected {
-                artifacts_len: Some(2),
-                artifacts_output_types: vec!["stream".to_string(), "stream".to_string()],
                 seen_len: Some(2),
-                kernel_slug: Some("default".to_string()),
+                last_cell_source: Some("print(1)".to_string()),
                 ..Expected::default()
             },
         },
         WalkerCase {
-            test_title: Some("empty stream yields zero artifacts".to_string()),
+            test_title: Some("empty stream is a clean Ok with nothing seen".to_string()),
             run: || {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", cell_with(None));
                 let kernel = MockKernel::new(vec![MockKernelEntry::streaming("default", vec![])]);
-                drive(locator, kernel, MockPost::echo(), reference("nb", "c1"))
+                drive(locator, kernel, MockPost::record(), reference("nb", "c1"))
             },
             expected: Expected {
-                artifacts_len: Some(0),
                 seen_len: Some(0),
-                kernel_slug: Some("default".to_string()),
-                ..Expected::default()
-            },
-        },
-        WalkerCase {
-            test_title: Some("scripted fixed results come back in order".to_string()),
-            run: || {
-                let mut locator = MockLocator::new();
-                locator.add("nb", "c1", cell_with(None));
-                let kernel = MockKernel::new(vec![MockKernelEntry::streaming(
-                    "default",
-                    vec![stream_item("a"), stream_item("b")],
-                )]);
-                let post = MockPost::fixed(vec![
-                    entity_map! { "output_type" => "result".to_string(), "n" => 1i64 },
-                    entity_map! { "output_type" => "result".to_string(), "n" => 2i64 },
-                ]);
-                drive(locator, kernel, post, reference("nb", "c1"))
-            },
-            expected: Expected {
-                artifacts_len: Some(2),
-                artifacts_output_types: vec!["result".to_string(), "result".to_string()],
-                seen_len: Some(2),
+                last_cell_source: Some("print(1)".to_string()),
                 ..Expected::default()
             },
         },
@@ -258,12 +176,13 @@ fn walker_cases() {
                 drive(
                     locator,
                     kernel,
-                    MockPost::echo(),
+                    MockPost::record(),
                     reference("nb", "missing"),
                 )
             },
             expected: Expected {
                 error_contains: Some("locator: reference not found".to_string()),
+                seen_len: Some(0),
                 ..Expected::default()
             },
         },
@@ -273,7 +192,7 @@ fn walker_cases() {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", cell_with(Some("gpu")));
                 let kernel = MockKernel::new(vec![MockKernelEntry::streaming("default", vec![])]);
-                drive(locator, kernel, MockPost::echo(), reference("nb", "c1"))
+                drive(locator, kernel, MockPost::record(), reference("nb", "c1"))
             },
             expected: Expected {
                 error_contains: Some("kernel: no kernel found".to_string()),
@@ -289,21 +208,24 @@ fn walker_cases() {
                     "default",
                     KernelError::Execute("boom".to_string()),
                 )]);
-                drive(locator, kernel, MockPost::echo(), reference("nb", "c1"))
+                drive(locator, kernel, MockPost::record(), reference("nb", "c1"))
             },
             expected: Expected {
                 error_contains: Some("kernel: kernel execution failed: boom".to_string()),
+                seen_len: Some(0),
                 ..Expected::default()
             },
         },
         WalkerCase {
-            test_title: Some("post handler error propagates as RunnerError::Post".to_string()),
+            test_title: Some(
+                "post handler error propagates as RunnerError::Post and stops the run".to_string(),
+            ),
             run: || {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", cell_with(None));
                 let kernel = MockKernel::new(vec![MockKernelEntry::streaming(
                     "default",
-                    vec![stream_item("a")],
+                    vec![stream_item("a"), stream_item("b")],
                 )]);
                 let post = MockPost::fail(PostError::Rejected("no".to_string()));
                 drive(locator, kernel, post, reference("nb", "c1"))
@@ -316,26 +238,30 @@ fn walker_cases() {
         },
         WalkerCase {
             test_title: Some(
-                "the handler drives a full continuation itself through the Ports (locate → execute → drain)".to_string(),
+                "the handler wires its own locator+kernel and drives a continuation per item"
+                    .to_string(),
             ),
             run: || {
+                // the runner's ports
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", cell_with(None));
-                locator.add("nb", "c2", cell_with(Some("leaf")));
-                let kernel = MockKernel::new(vec![
-                    MockKernelEntry::streaming("default", vec![stream_item("root")]),
-                    MockKernelEntry::streaming("leaf", vec![stream_item("leaf-out")]),
-                ]);
-                let post = MockPost::probe_ports(reference("nb", "c2"));
+                let kernel = MockKernel::new(vec![MockKernelEntry::streaming(
+                    "default",
+                    vec![stream_item("root")],
+                )]);
+                // the handler's OWN wired-in ports for continuation
+                let mut own_locator = MockLocator::new();
+                own_locator.add("nb", "c2", cell_with(Some("leaf")));
+                let own_kernel = MockKernel::new(vec![MockKernelEntry::streaming(
+                    "leaf",
+                    vec![stream_item("leaf-out")],
+                )]);
+                let post = MockPost::continuation(reference("nb", "c2"), own_locator, own_kernel);
                 drive(locator, kernel, post, reference("nb", "c1"))
             },
             expected: Expected {
-                artifacts_len: Some(1),
                 seen_len: Some(1),
-                // the artifact records what the handler's own continuation produced:
-                // the leaf kernel ran and streamed exactly one item
-                artifact0_i64: Some(("continuation_items".to_string(), 1)),
-                kernel_slug: Some("default".to_string()),
+                notes_contain: vec!["continuation kernel=leaf items=1".to_string()],
                 ..Expected::default()
             },
         },

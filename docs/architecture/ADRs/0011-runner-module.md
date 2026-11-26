@@ -36,22 +36,22 @@ that draft, so the spec and the repo's ADRs agree.
   (e.g. `RefCell`), so the walker is single-task (a `Send` variant can come
   later as an adapter). No `serde`/`regex` in domain or application
   (ADR 0002) — the JSON carrier is `shared::Value`, serde only in adapters.
-- **Dumb core:** the `Runner` is `locate → execute → posthandle`, full stop.
-  Each streamed output item is handed to `PostHandler::handle` as it arrives
-  (never buffered) with exactly three entities — the resolved `cell`, the
-  `kernel_descriptor`, the output `item` — plus a `Ports { locator, kernel }`
-  struct giving access to the other two ports. `handle` returns
-  `BoxFuture<Result<EntityMap, PostError>>`: a plain result entity that the
-  walker collects into the run's `artifacts`. There is **no `finish`, no
-  action vocabulary (`invoke`/`stop`/…), no recursion, no budgets in core** —
-  DAG/graph continuation is PostHandler policy: the handler constructs the
-  next execution itself via `Ports` (resolve a reference with
-  `locator.locate`, run it with `kernel.execute`, drain its stream).
-  `Kernel::last_cell()` (default `None`) lets stateful kernels expose
-  execution history the same way. Guards, depth budgets, run tracking and
-  other "notebook features" belong to the stateful adapter objects (testkit
-  fakes, a future `BoaRunner`), which can keep their own history in interior
-  mutability — the core never needs a `RunContext`.
+- **Dumb core:** the `Runner` is a pure middleman: `locate → execute →
+posthandle`, full stop. Each streamed output item is handed to
+  `PostHandler::handle(&item)` as it arrives (never buffered), and `handle`
+  returns `BoxFuture<Result<(), PostError>>` — handled or not. The walker
+  tracks NOTHING (no results/artifacts, no `RunContext`, no budgets) and
+  `run()` returns plain `Ok(())`/the first error. There is no `finish`, no
+  action vocabulary, no per-call port passing: a handler that needs the
+  locator or kernel wires them into itself at construction (the runner
+  composes the three ports in one class, so implementors can hold the other
+  ports directly). DAG/graph continuation, directive interpretation,
+  collection, guards and depth budgets are entirely adapter policy — the
+  stateful adapter objects (testkit fakes, a future `BoaRunner`) keep their
+  own history in interior mutability (`MockKernel::last_cell`,
+  `MockPost::seen/notes` are the pattern). `Kernel::descriptor()` and
+  `Kernel::last_cell()` (default `None`) let kernels expose identity and
+  execution history the same way.
 - **Entity = insertion-ordered open map of reflected values:**
   Rust `EntityMap(Vec<(String, Box<dyn Reflect>)>)` (insertion order,
   duplicate keys replace — same rule as `Value::Object`); TS

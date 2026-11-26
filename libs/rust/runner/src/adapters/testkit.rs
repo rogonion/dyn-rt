@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use crate::domain::{
     BoxFuture, EntityMap, Kernel, KernelError, KernelExecution, Locator, LocatorError,
-    OutputStream, Ports, PostError, PostHandler,
+    OutputStream, PostError, PostHandler,
 };
 use crate::entity_map;
 
@@ -191,57 +191,58 @@ impl OutputStream for MockStream {
 }
 
 // ---------------------------------------------------------------------------
-// MockPost: records every item it sees, then returns a scripted result entity
-// per item. This is where "intelligent execution" lives in the fakes — e.g.
-// `ProbePorts` drives a whole continuation (locate → execute → drain) itself
-// through the ports, exactly like a real DAG-aware handler would.
+// MockPost: records every item it sees. This is where "intelligent execution"
+// lives in the fakes — e.g. `Continuation` wires its own locator+kernel into
+// itself at construction and drives a whole follow-up execution (locate →
+// execute → drain) per item, exactly like a real DAG-aware handler would.
 // ---------------------------------------------------------------------------
 
 pub enum MockPostBehavior {
-    /// Return the item itself as the result entity.
-    Echo,
-    /// Return these result entities in order (the last one repeats).
-    Fixed(Vec<EntityMap>),
+    /// Just record the item.
+    Record,
     /// Fail every item with this error.
     Fail(PostError),
-    /// On every item, resolve `reference` via the locator port, execute the
-    /// resolved cell via the kernel port, drain its stream, and return a
-    /// result entity recording what the continuation produced — proves the
-    /// handler received working port access.
-    ProbePorts { reference: EntityMap },
+    /// On every item, use the handler's OWN wired-in locator/kernel to run
+    /// `reference` and record how many items that continuation streamed.
+    Continuation {
+        reference: EntityMap,
+        locator: Box<MockLocator>,
+        kernel: Box<MockKernel>,
+    },
 }
 
 pub struct MockPost {
     seen: Mutex<Vec<EntityMap>>,
+    notes: Mutex<Vec<String>>,
     behavior: MockPostBehavior,
 }
 
 impl MockPost {
-    pub fn echo() -> Self {
+    pub fn record() -> Self {
         MockPost {
             seen: Mutex::new(Vec::new()),
-            behavior: MockPostBehavior::Echo,
-        }
-    }
-
-    pub fn fixed(results: Vec<EntityMap>) -> Self {
-        MockPost {
-            seen: Mutex::new(Vec::new()),
-            behavior: MockPostBehavior::Fixed(results),
+            notes: Mutex::new(Vec::new()),
+            behavior: MockPostBehavior::Record,
         }
     }
 
     pub fn fail(error: PostError) -> Self {
         MockPost {
             seen: Mutex::new(Vec::new()),
+            notes: Mutex::new(Vec::new()),
             behavior: MockPostBehavior::Fail(error),
         }
     }
 
-    pub fn probe_ports(reference: EntityMap) -> Self {
+    pub fn continuation(reference: EntityMap, locator: MockLocator, kernel: MockKernel) -> Self {
         MockPost {
             seen: Mutex::new(Vec::new()),
-            behavior: MockPostBehavior::ProbePorts { reference },
+            notes: Mutex::new(Vec::new()),
+            behavior: MockPostBehavior::Continuation {
+                reference,
+                locator: Box::new(locator),
+                kernel: Box::new(kernel),
+            },
         }
     }
 
@@ -249,36 +250,32 @@ impl MockPost {
     pub fn seen(&self) -> Vec<EntityMap> {
         self.seen.lock().unwrap().clone()
     }
+
+    /// Free-form notes the handler recorded about its own bookkeeping.
+    pub fn notes(&self) -> Vec<String> {
+        self.notes.lock().unwrap().clone()
+    }
 }
 
 impl PostHandler for MockPost {
-    fn handle<'a>(
-        &'a self,
-        ports: &'a Ports<'a>,
-        _cell: &'a EntityMap,
-        kernel_descriptor: &'a EntityMap,
-        item: &'a EntityMap,
-    ) -> BoxFuture<'a, Result<EntityMap, PostError>> {
+    fn handle<'a>(&'a self, item: &'a EntityMap) -> BoxFuture<'a, Result<(), PostError>> {
         Box::pin(async move {
             self.seen.lock().unwrap().push(item.clone());
             match &self.behavior {
-                MockPostBehavior::Echo => Ok(item.clone()),
-                MockPostBehavior::Fixed(results) => {
-                    let count = self.seen.lock().unwrap().len();
-                    let index = (count - 1).min(results.len() - 1);
-                    Ok(results[index].clone())
-                }
+                MockPostBehavior::Record => Ok(()),
                 MockPostBehavior::Fail(error) => Err(error.clone()),
-                MockPostBehavior::ProbePorts { reference } => {
-                    // continuation, driven by the handler through the ports
-                    let resolved = ports
-                        .locator
+                MockPostBehavior::Continuation {
+                    reference,
+                    locator,
+                    kernel,
+                } => {
+                    // continuation, driven by the handler through its own ports
+                    let resolved = locator
                         .locate(reference)
                         .await
                         .map_err(|err| PostError::Failed(err.to_string()))?;
                     let args = entity_map! {};
-                    let execution = ports
-                        .kernel
+                    let execution = kernel
                         .execute(&resolved, &args)
                         .await
                         .map_err(|err| PostError::Failed(err.to_string()))?;
@@ -288,16 +285,15 @@ impl PostHandler for MockPost {
                         .unwrap_or("")
                         .to_string();
                     let mut stream = execution.stream;
-                    let mut continuation_items = 0i64;
+                    let mut items = 0i64;
                     while stream.next().await.is_some() {
-                        continuation_items += 1;
+                        items += 1;
                     }
-                    Ok(entity_map! {
-                        "item" => item.clone(),
-                        "continuation_kernel" => slug,
-                        "continuation_items" => continuation_items,
-                        "kernel_descriptor" => kernel_descriptor.clone(),
-                    })
+                    self.notes
+                        .lock()
+                        .unwrap()
+                        .push(format!("continuation kernel={slug} items={items}"));
+                    Ok(())
                 }
             }
         })

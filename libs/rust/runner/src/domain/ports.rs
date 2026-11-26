@@ -79,29 +79,14 @@ pub trait OutputStream {
     fn next<'a>(&'a mut self) -> BoxFuture<'a, Option<EntityMap>>;
 }
 
-/// The other two ports, handed to a [`PostHandler`] by the runner so the
-/// handler can construct the next execution in a DAG itself: resolve
-/// follow-up references via `locator`, re-execute or inspect via `kernel`.
-pub struct Ports<'a> {
-    pub locator: &'a dyn Locator,
-    pub kernel: &'a dyn Kernel,
-}
-
-/// Consumes output items. Core input is exactly three entities — the resolved
-/// `cell`, the `kernel_descriptor` that executed it, and the output `item` —
-/// plus [`Ports`] access. `handle` returns the RESULT entity for that item;
-/// the walker collects these as the run's `artifacts`. There is no action
-/// vocabulary and no `finish`: the runner core stays dumb, and all intelligent
-/// execution (DAG/graph continuation, directives, budgets) is PostHandler
-/// policy — the handler can construct the next execution itself through
-/// [`Ports`] (resolve a reference via `locator`, run it via `kernel`).
+/// Consumes output items — the simplest possible contract: given the output
+/// `item`, either it was handled (`Ok(())`) or it was not (`Err`). The walker
+/// tracks nothing (no results, no artifacts); any collection, DAG/graph
+/// continuation, directives, budgets and other "notebook features" are the
+/// adapter's own business. A handler that needs the other ports wires them
+/// into itself at construction (the runner composes the three ports in one
+/// class, so the implementor can hold the locator/kernel directly).
 pub trait PostHandler {
-    /// Handle one output item; return its result entity.
-    fn handle<'a>(
-        &'a self,
-        ports: &'a Ports<'a>,
-        cell: &'a EntityMap,
-        kernel_descriptor: &'a EntityMap,
-        item: &'a EntityMap,
-    ) -> BoxFuture<'a, Result<EntityMap, PostError>>;
+    /// Handle one output item.
+    fn handle<'a>(&'a self, item: &'a EntityMap) -> BoxFuture<'a, Result<(), PostError>>;
 }

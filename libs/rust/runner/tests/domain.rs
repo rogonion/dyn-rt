@@ -1,7 +1,7 @@
 //! Domain suite for the runner module (ADR 0004/0009): tests/domain.rs mirrors
-//! src/domain/. Entities, run results, and the error vocabulary.
+//! src/domain/. Entities and the error vocabulary.
 
-use dyn_rt_runner::{KernelError, LocatorError, PostError, RunResult, RunnerError, entity_map};
+use dyn_rt_runner::{KernelError, LocatorError, PostError, RunnerError, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -106,42 +106,6 @@ fn entity_map_cases() {
             }
             _ => report.fail_case("unknown case".to_string()),
         }
-    }
-    report.finish();
-}
-
-// ---------------------------------------------------------------------------
-// RunResult core vocabulary
-// ---------------------------------------------------------------------------
-
-#[test]
-fn run_result_cases() {
-    let mut report = TestReport::new(
-        "run_result_cases",
-        "Domain suite for `src/domain/run.rs`: RunResult core keys",
-    );
-
-    report.begin_case(new_test_title!(Some(
-        "RunResult::new has the three core keys with an empty artifacts sequence".to_string()
-    )));
-    let result = RunResult::new(
-        entity_map! { "notebook" => "n".to_string() },
-        entity_map! { "uuid" => "k1".to_string() },
-    );
-    for key in ["reference", "resolved_kernel", "artifacts"] {
-        if !result.0.contains_key(key) {
-            report.fail_case(format!("missing core key {key:?}"));
-        }
-    }
-    let artifacts_len = result
-        .0
-        .get("artifacts")
-        .and_then(dyn_rt_reflect::as_sequence)
-        .map(|seq| seq.reflect_length());
-    if artifacts_len != Some(0) {
-        report.fail_case(format!(
-            "artifacts: expected empty sequence, got {artifacts_len:?}"
-        ));
     }
     report.finish();
 }
