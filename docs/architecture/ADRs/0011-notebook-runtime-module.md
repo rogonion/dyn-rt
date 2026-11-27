@@ -342,3 +342,18 @@ kernels):
   one-cell pipeline; the free `execute_cell` fn became the
   `NotebookCellExecutor` blanket method; `with_args` moved to domain.
   `tests/application.rs` → `tests/adapters/runtimes/composed.rs`.
+
+## Amendment 7 — concurrency model (2026-11-26)
+
+- Ports stay `#[async_trait(?Send)]`: futures are deliberately `!Send` because
+  entity values are `Box<dyn Reflect>` and `Reflect` allows non-`Send` values.
+  One cell's execution is single-threaded (`block_on` or a host's
+  single-threaded executor); the core has no executor dependency.
+- Multi-threading is adapter policy: fan out across cells with
+  `std::thread::scope` / a worker pool (each worker drives `!Send` futures
+  single-task; parallelism at cell granularity) — works today, no core change.
+  A `send` feature (Send futures + `Send + Sync`-bounded entities, or GAT
+  ports) is a possible later opt-in for hosts that must spawn a single run
+  future; rejected for now to avoid taxing all consumers with `Send + Sync`.
+  A `ParallelNotebookRuntime` adapter is planned with the boa/rust notebook
+  runtime setup.

@@ -16,6 +16,15 @@ The dyn-rt **notebook-runtime module** (ADR 0011): the execution runtime for nbf
 
 The core is a stable protocol; providers customize the experience (hexagonal). Hooks (`dynrt:hooks` begin/output/end), run info + lineage (`dynrt:cell`, `dynrt:run`, `dynrt:dispatcher.*`), DAG continuation (a dispatcher drives next cells via `execute_cell` underneath a single `run`), budgets/metering, streaming outputs, and the script-vs-callable semantics are all ADAPTER policy — the runtime has no concept of them. Wire JSON (de)serialization is an adapter concern too (`adapters::nbformat`, behind `file-store`).
 
+## Concurrency model
+
+The ports use `#[async_trait(?Send)]`: their futures are deliberately **not `Send`**, because entity values are `Box<dyn Reflect>` and `Reflect` intentionally allows non-`Send` values (e.g. `RefCell` inside a struct). So one cell's execution is single-threaded, driven by the std-only `block_on` (or any single-threaded executor in a host); the core has no executor dependency.
+
+Highly concurrent multi-threaded execution is an ADAPTER concern, with two expected angles:
+
+- **Fan-out across cells (works today)**: each `run` / `execute_cell` future is independent — drive many of them on separate OS threads via `std::thread::scope` (scoped threads may borrow `!Send` data) or a worker pool where each worker owns a single-task driver. Parallelism at cell granularity; single-threaded within a cell. A `ParallelNotebookRuntime` adapter is planned alongside the boa/rust notebook runtime setup.
+- **Send futures (opt-in feature, later)**: if a host ever needs to spawn a single run future (e.g. `tokio::spawn`), add a `send` feature with `#[async_trait]` (Send futures) and entities constrained to `Box<dyn Reflect + Send + Sync>` (a Send-bounded entity map type) — or GAT-based ports generic over their futures. Deliberately NOT done now: it would tax every consumer with a `Send + Sync` bound the core does not need.
+
 ## Use cases
 
 Notebook UIs (play one cell = one `run`; play all = loop `run`; the UI's dispatcher adapter keeps the notebook object with executions/outputs) · job/workflow systems (one `run` triggers a DAG underneath) · polyglot runtimes (route on port `id()`s + the `locator`/`dispatcher` reference keys + `metadata.dynrt.kernel` hints — mix JS/Python/Rust-script kernels and in-program rust functions in one runtime) · in-program function/hook systems (the `FnRuntime` below — e.g. schema validators/converters, metadatamodel hooks, UI event handlers like `on:input`, custom charts) · game modding · remote execution (locator fetches, dispatcher executes in a VM).
