@@ -17,6 +17,20 @@ pub const CELL_EXECUTION_COUNT: &str = "execution_count";
 /// The `metadata.dynrt` namespace for dyn-rt configuration.
 pub const DYNRT_METADATA: &str = "dynrt";
 
+/// `metadata.dynrt.contract`: the execution-kind selector (`"fn"` ⇒ callable,
+/// anything else ⇒ script). See [`crate::domain::run::ExecutionKind`].
+pub const DYNRT_CONTRACT: &str = "contract";
+
+/// `metadata.dynrt.fn`: the callable slug for same-program execution.
+pub const DYNRT_FN: &str = "fn";
+
+/// `metadata.dynrt.args`: the call arguments entity.
+pub const DYNRT_ARGS: &str = "args";
+
+/// `metadata.dynrt.hook`: set by the runner on the hook cells it executes, so
+/// kernels can tell hook executions apart from real cell executions (lineage).
+pub const DYNRT_HOOK: &str = "hook";
+
 /// Reserved mime key in an output's `data` bundle that carries a directive
 /// (`{kind:"invoke", notebook, cell, args, strategy}`).
 pub const DIRECTIVE_MIME: &str = "application/vnd.dynrt.directive+json";

@@ -147,3 +147,65 @@ cell's execution kind → call the matching model method`, returning
 - `reflect` gains the `Native` wrapper (small, additive).
 - The `.tmp` draft spec should be updated to match (entity type, ordering,
   serde→Value, AFIT, module name) before implementation starts.
+
+## Amendment — settled design after the runner refactor pass (2026-11-26)
+
+The initial port (execution models `script`/`callable` as separate `Kernel`
+methods, a `PostHandler` port, `RunOutput::Stream` with an `OutputStream`,
+hooks passed as a `Runner::run` parameter, closed error enums) was refactored
+to the following, each change driven by "the core is a dumb substrate; all
+semantics live in adapters":
+
+- **One execution method.** `Kernel::execute(cell) -> Result<EntityMap,
+KernelError>` replaces the `script`/`callable` pair. The execution kind is
+  data in the cell (`metadata.dynrt.contract`, read by
+  `ExecutionKind::of`), so script vs callable semantics live purely in the
+  adapter layer; an unserved kind is an explicit `unsupported_signature`
+  adapter error, never a silent fallback. `OutputStream`/`KernelExecution`
+  left the ports: since `execute` is async, the kernel consumes its own
+  stream and returns one entity, key-aligned with nbformat outputs; an
+  adapter that can stream signals it in the output's metadata and offers
+  streaming through its own surface. `Runner::run` returns that entity.
+- **`async_trait(?Send)` in domain ports.** Async fns in traits desugar to
+  boxed futures (`BoxFuture`), keeping the traits dyn-compatible with no
+  executor dependency. `?Send` because `Reflect` allows non-`Send` values.
+  `async-trait` is a std-only-underneath helper crate, allowed in domain per
+  ADR 0002 (amended).
+- **Kernel-provided `Context` port.** `Context::get(key, args)` — capability
+  must exist (miss = `capability_not_found`, explicit), `args` parameterizes
+  the lookup (`dynrt:kernel.cell` with `{"id":…}`, `dom.element` with
+  `{"selector":…}`). `Kernel::context()` (ambient, no cell) and
+  `Kernel::next_context(cell)` (per-cell, threads lineage) are the only
+  context-related port methods; `descriptor()`/`last_cell()` left the trait —
+  they are context answers, not methods. The standardized key registry lives
+  in `domain/keys.rs` (`dynrt:*` reserved prefix; `begin`/`output`/`end`
+  hook keys); the runner's `ScopedContext` answers `dynrt:cell`/`dynrt:run`
+  and delegates the rest, so framework keys can never be shadowed.
+- **Hooks live in the context** under `dynrt:hooks` (an entity of
+  callable-kind cells), not in a `run` parameter: `run(reference)` is the
+  whole entry point. The runner executes hook cells through the same kernel
+  (`begin` once before, `output` once with `args.input` = the result — empty
+  result keeps the original, `end` once after), marking them with
+  `metadata.dynrt.hook` so kernels exclude them from lineage.
+- **Args fold into the cell**: `metadata.dynrt.args` (papermill-style
+  parameterization); `Runner::run_with_args` embeds them on a clone.
+- **The runner executes exactly ONE cell.** `run` = `locate → next_context →
+hooks → execute`. DAG continuation, budgets, metering, guards are the
+  kernel adapter's business underneath that single call, reusing the public
+  `application::execute_cell(kernel, cell)` helper per next cell (this is
+  how the testkit `MockKernel` drives its `flow` chain, and how a notebook UI
+  or job-system adapter will work: one `Runner` instance, `run` per cell for
+  play/play-all, or one `run` triggering a whole DAG).
+- **Errors extend, not enumerate.** Base enums (`LocatorError`,
+  `KernelError`, `CallbackError`, `RunnerError`) are `#[non_exhaustive]` with
+  mechanical variants only; adapters box their own error enums into
+  `Adapter(Box<dyn Error>)`, chained via `Error::source()` (the typical Rust
+  extension mechanism). Standard adapter errors `UnsupportedSignature` /
+  `CapabilityNotFound` are provided in domain for reuse (ADR 0002 amended).
+- **Wire contract**: at the file boundary documents/outputs are validated
+  against the official nbformat v4 schema and must be JSON-representable
+  (`adapters::nbformat::{validate_notebook, reflect_to_json}` — a
+  non-JSON-representable value, e.g. a `Native` payload, is an explicit
+  error, never silently dropped; adapters encode exotic values explicitly,
+  nbformat `data`-bundle style: mime + url/base64). In memory, entities stay
+  open (`EntityMap` + `Native`).

@@ -3,12 +3,12 @@
 //! `tests/testdata/notebooks/` (ADR 0004 tier 2 — files, not representable
 //! in source). One case table, one loop.
 
-use dyn_rt_reflect::as_sequence;
+use dyn_rt_reflect::{Reflect, as_sequence};
 use dyn_rt_runner::adapters::block_on::block_on;
 use dyn_rt_runner::adapters::locators::file_store::FileStoreLocator;
 use dyn_rt_runner::domain::nbformat::{
-    CELL_EXECUTION_COUNT, CELL_ID, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE, DIRECTIVE_MIME, REF_CELL,
-    REF_NOTEBOOK,
+    CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE,
+    DIRECTIVE_MIME, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA, REF_CELL, REF_NOTEBOOK,
 };
 use dyn_rt_runner::{EntityMap, Locator, LocatorError, RunnerError, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -43,6 +43,16 @@ struct Probe {
     exec_count_present: Option<bool>,
     exec_count: Option<i64>,
     has_directive: bool,
+    contract: Option<String>,
+    fn_slug: Option<String>,
+    args_width: Option<i64>,
+}
+
+/// The cell's metadata.dynrt fields, when present.
+fn dynrt_of(cell: &EntityMap) -> Option<&dyn Reflect> {
+    cell.get(CELL_METADATA)
+        .and_then(|m| m.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|m| m.get(DYNRT_METADATA))
 }
 
 fn probe(reference: EntityMap) -> Probe {
@@ -58,8 +68,23 @@ fn probe(reference: EntityMap) -> Probe {
             exec_count_present: None,
             exec_count: None,
             has_directive: false,
+            contract: None,
+            fn_slug: None,
+            args_width: None,
         },
         Ok(cell) => {
+            let dynrt =
+                dynrt_of(&cell).and_then(|d| d.reflect_as_any().downcast_ref::<EntityMap>());
+            let contract = dynrt
+                .and_then(|d| d.get_str(DYNRT_CONTRACT))
+                .map(|s| s.to_string());
+            let fn_slug = dynrt
+                .and_then(|d| d.get_str(DYNRT_FN))
+                .map(|s| s.to_string());
+            let args_width = dynrt
+                .and_then(|d| d.get(DYNRT_ARGS))
+                .and_then(|a| a.reflect_as_any().downcast_ref::<EntityMap>())
+                .and_then(|a| a.get_i64("width"));
             // an execute_result output carrying the directive mime key?
             let has_directive = cell
                 .get(CELL_OUTPUTS)
@@ -87,6 +112,9 @@ fn probe(reference: EntityMap) -> Probe {
                 exec_count_present: Some(cell.contains_key(CELL_EXECUTION_COUNT)),
                 exec_count: cell.get_i64(CELL_EXECUTION_COUNT),
                 has_directive,
+                contract,
+                fn_slug,
+                args_width,
             }
         }
     }
@@ -102,6 +130,9 @@ struct Expected {
     exec_count_present: Option<bool>,
     exec_count: Option<i64>,
     has_directive: Option<bool>,
+    contract: Option<String>,
+    fn_slug: Option<String>,
+    args_width: Option<i64>,
 }
 
 struct LocateCase {
@@ -155,6 +186,22 @@ fn file_store_locator_cases() {
                 exec_count_present: Some(true),
                 exec_count: None,
                 has_directive: Some(false),
+                ..Expected::default()
+            },
+        },
+        LocateCase {
+            test_title: Some(
+                "a cell with metadata.dynrt.fn gets contract \"fn\" by the loader rule, args visible"
+                    .to_string(),
+            ),
+            reference: reference("callable.ipynb", "fn1"),
+            expected: Expected {
+                cell_type: Some("code".to_string()),
+                id: Some("fn1".to_string()),
+                source: Some("".to_string()),
+                contract: Some("fn".to_string()),
+                fn_slug: Some("charts.draw".to_string()),
+                args_width: Some(640),
                 ..Expected::default()
             },
         },
@@ -300,6 +347,30 @@ fn file_store_locator_cases() {
                 report.fail_case(format!(
                     "has_directive: expected {want}, got {}",
                     observed.has_directive
+                ));
+            }
+        }
+        if let Some(want) = &expected.contract {
+            if observed.contract.as_ref() != Some(want) {
+                report.fail_case(format!(
+                    "contract: expected {want:?}, got {:?}",
+                    observed.contract
+                ));
+            }
+        }
+        if let Some(want) = &expected.fn_slug {
+            if observed.fn_slug.as_ref() != Some(want) {
+                report.fail_case(format!(
+                    "fn slug: expected {want:?}, got {:?}",
+                    observed.fn_slug
+                ));
+            }
+        }
+        if let Some(want) = expected.args_width {
+            if observed.args_width != Some(want) {
+                report.fail_case(format!(
+                    "args.width: expected Some({want}), got {:?}",
+                    observed.args_width
                 ));
             }
         }

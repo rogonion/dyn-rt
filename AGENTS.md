@@ -24,7 +24,9 @@ feature/subpath gating so consumers only bundle what they use (ADR 0003).
 libs/<lang>/<module>/     ONE crate per module (ADR 0007): shared, test-support (dev-only),
                           path, manipulation, schema, reflect, metadatamodel.
                           Inside each module crate: src/domain, src/application, src/adapters
-                          (hexagon; adapters is the only place regex/serde may be imported).
+                          (hexagon; only runtime/IO/connector crates are restricted to adapters —
+                          pure std-only-underneath helpers like async-trait/serde/regex may be
+                          used in domain/application, see ADR 0002).
                           metadatamodel has one submodule per subdomain under src/, each with
                           its own domain/application/adapters dirs.
 packages/<lang>/          publishable export entrypoints (façades over libs); for Go: ONE module at
@@ -100,13 +102,20 @@ misc/                     scratch notes, drawio MCP notes
 - Dependencies point inward. Between modules this is compiler-enforced (crate
   = module, ADR 0007): e.g. `manipulation` may depend on `path` and
   `shared`, never the reverse. Inside a module crate, layers are dirs:
-  `domain` (std only) <- `application` <- `adapters`. Never invert.
-- `serde` / `serde_json` and `regex` are allowed ONLY in a module's
-  `src/adapters/` dir. `domain` and `application` never import them.
+  `domain` <- `application` <- `adapters`. Never invert.
+- Third-party crates in `domain`/`application` are allowed ONLY when they are
+  pure helper libraries that are std-only underneath and run in any program
+  and anywhere (e.g. `async-trait`, which just desugars async fns into boxed
+  futures; `serde`; `regex`). Runtimes, IO and service/connector crates
+  (tokio, database drivers, HTTP clients, keycloak, ...) appear ONLY in a
+  module's `src/adapters/` dir, behind features (ADR 0003).
 - Ports are roles the core needs; definitions live in the module's domain,
   implementations live in its adapters.
-- Errors: each module core defines one closed error enum. Adapters translate
-  native failures into it. No `anyhow` across boundaries.
+- Errors: each module core defines one base error enum per port, marked
+  `#[non_exhaustive]`, with mechanical variants only; adapters extend it via
+  an `Adapter(Box<dyn std::error::Error>)` variant (the typical Rust
+  extension mechanism, chained through `Error::source()`). No `anyhow`
+  across boundaries.
 - Core code does no IO at all; what tests may read is defined by the Testing
   rules above (local fixtures only).
 - A shape moves into `shared` only when 2+ modules need it; otherwise keep it

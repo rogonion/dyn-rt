@@ -12,14 +12,15 @@
 
 use std::path::PathBuf;
 
+use async_trait::async_trait;
 use serde_json::{Map, Value as Json};
 
 use crate::adapters::nbformat::{get_json, json_to_reflect, validate_notebook_json};
 use crate::domain::nbformat::{
-    CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE, REF_CELL,
-    REF_NOTEBOOK,
+    CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE,
+    DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA, REF_CELL, REF_NOTEBOOK,
 };
-use crate::domain::{BoxFuture, EntityMap, Locator, LocatorError, box_reflect};
+use crate::domain::{EntityMap, Locator, LocatorError, box_reflect};
 
 /// A `Locator` backed by a root directory of `.ipynb` files. References are
 /// relative paths inside the root: `{notebook: "sub/nb.ipynb", cell: …}`.
@@ -54,46 +55,42 @@ impl FileStoreLocator {
     }
 }
 
+#[async_trait(?Send)]
 impl Locator for FileStoreLocator {
-    fn locate<'a>(
-        &'a self,
-        reference: &'a EntityMap,
-    ) -> BoxFuture<'a, Result<EntityMap, LocatorError>> {
-        Box::pin(async move {
-            let path = self.reference_path(reference)?;
-            let text = std::fs::read_to_string(&path)
-                .map_err(|err| LocatorError::NotFound(format!("{}: {err}", path.display())))?;
-            let json: Json = serde_json::from_str(&text)
-                .map_err(|err| LocatorError::InvalidNotebook(err.to_string()))?;
-            validate_notebook_json(&json)?;
+    async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
+        let path = self.reference_path(reference)?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|err| LocatorError::NotFound(format!("{}: {err}", path.display())))?;
+        let json: Json = serde_json::from_str(&text)
+            .map_err(|err| LocatorError::InvalidNotebook(err.to_string()))?;
+        validate_notebook_json(&json)?;
 
-            let cells = json.get("cells").and_then(Json::as_array).ok_or_else(|| {
-                LocatorError::InvalidNotebook("validated doc has no cells array".to_string())
-            })?;
-            let selector = reference.get(REF_CELL).ok_or_else(|| {
-                LocatorError::UnsupportedReference("reference missing 'cell'".to_string())
-            })?;
-            // the cell selector is either an index (integer) or a cell id (string)
-            let cell = if let Some(index) = selector.reflect_scalar_i64() {
-                cells.get(index as usize)
-            } else if let Some(id) = selector.reflect_as_any().downcast_ref::<String>() {
-                cells
-                    .iter()
-                    .find(|cell| cell.get(CELL_ID).and_then(Json::as_str) == Some(id.as_str()))
-            } else {
-                None
-            };
-            let cell = cell.ok_or_else(|| {
-                LocatorError::NotFound(format!(
-                    "{} has no cell {}",
-                    path.display(),
-                    selector.reflect_type_name()
-                ))
-            })?;
-            Ok(cell_to_entity(
-                cell.as_object().expect("validated cell is an object"),
+        let cells = json.get("cells").and_then(Json::as_array).ok_or_else(|| {
+            LocatorError::InvalidNotebook("validated doc has no cells array".to_string())
+        })?;
+        let selector = reference.get(REF_CELL).ok_or_else(|| {
+            LocatorError::UnsupportedReference("reference missing 'cell'".to_string())
+        })?;
+        // the cell selector is either an index (integer) or a cell id (string)
+        let cell = if let Some(index) = selector.reflect_scalar_i64() {
+            cells.get(index as usize)
+        } else if let Some(id) = selector.reflect_as_any().downcast_ref::<String>() {
+            cells
+                .iter()
+                .find(|cell| cell.get(CELL_ID).and_then(Json::as_str) == Some(id.as_str()))
+        } else {
+            None
+        };
+        let cell = cell.ok_or_else(|| {
+            LocatorError::NotFound(format!(
+                "{} has no cell {}",
+                path.display(),
+                selector.reflect_type_name()
             ))
-        })
+        })?;
+        Ok(cell_to_entity(
+            cell.as_object().expect("validated cell is an object"),
+        ))
     }
 }
 
@@ -134,7 +131,31 @@ fn cell_to_entity(cell: &Map<String, Json>) -> EntityMap {
             );
         }
     }
+    apply_contract_loader_rule(&mut entity);
     entity
+}
+
+/// Loader rule: a cell whose `metadata.dynrt.fn` is set is a callable — set
+/// `metadata.dynrt.contract = "fn"` unless a contract is already present.
+/// Cells without `fn` keep the default `script` kind.
+fn apply_contract_loader_rule(entity: &mut EntityMap) {
+    let Some(metadata) = entity
+        .get_mut(CELL_METADATA)
+        .and_then(|value| value.reflect_as_any_mut().downcast_mut::<EntityMap>())
+    else {
+        return;
+    };
+    let Some(dynrt) = metadata
+        .get_mut(DYNRT_METADATA)
+        .and_then(|value| value.reflect_as_any_mut().downcast_mut::<EntityMap>())
+    else {
+        return;
+    };
+    let has_fn = dynrt.contains_key(DYNRT_FN);
+    let has_contract = dynrt.contains_key(DYNRT_CONTRACT);
+    if has_fn && !has_contract {
+        dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
+    }
 }
 
 /// nbformat `source`/`text`: a string or an array of line strings (joined
