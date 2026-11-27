@@ -1,4 +1,4 @@
-//! Adapter suite for `src/adapters.rs`'s RegexPathTokenizer: the three split
+//! Adapter suite for `src/adapters/regex_tokenizer.rs`'s RegexPathTokenizer: the three split
 //! steps of the tokenizer port.
 
 use crate::common::{SplitCase, split_case};
@@ -12,7 +12,7 @@ fn split_recursive_descent() {
     let tokenizer = RegexPathTokenizer;
     let mut report = TestReport::new(
         "split_recursive_descent",
-        "Adapter suite for `src/adapters.rs`'s RegexPathTokenizer: the three split",
+        "Adapter suite for `src/adapters/regex_tokenizer.rs`'s RegexPathTokenizer: the three split",
     );
 
     for case in &test_data {
@@ -143,7 +143,7 @@ fn split_dot_notation() {
     let tokenizer = RegexPathTokenizer;
     let mut report = TestReport::new(
         "split_dot_notation",
-        "Adapter suite for `src/adapters.rs`'s RegexPathTokenizer: the three split",
+        "Adapter suite for `src/adapters/regex_tokenizer.rs`'s RegexPathTokenizer: the three split",
     );
 
     for case in &test_data {
@@ -270,7 +270,7 @@ fn split_brackets() {
     let tokenizer = RegexPathTokenizer;
     let mut report = TestReport::new(
         "split_brackets",
-        "Adapter suite for `src/adapters.rs`'s RegexPathTokenizer: the three split",
+        "Adapter suite for `src/adapters/regex_tokenizer.rs`'s RegexPathTokenizer: the three split",
     );
 
     for case in &test_data {
