@@ -357,3 +357,22 @@ kernels):
   future; rejected for now to avoid taxing all consumers with `Send + Sync`.
   A `ParallelNotebookRuntime` adapter is planned with the boa/rust notebook
   runtime setup.
+
+## Amendment 8 — dyn-rt v1 schema assets under libs/schemas (2026-11-26)
+
+- The dyn-rt notebook extension vocabulary is now checked in as
+  language-neutral JSON Schema (draft-04) assets at
+  `libs/schemas/dynrt/v1/`, shared with the future TS port exactly like the
+  official nbformat v4 schema: `dynrt.v1` (`metadata.dynrt` fragment),
+  `cell.dynrt.v1`, `reference.notebook-file-store.v1`, `reference.fn.v1`,
+  `descriptor.v1`, `hooks.v1`, plus `examples/` (one valid instance per
+  schema + one invalid) and a README mapping every key to its Rust const.
+  Each file is self-contained (internal `#/definitions` only) so any validator
+  compiles it standalone; schemas are open (`additionalProperties: true`).
+- Rust side: `adapters::nbformat` (behind `file-store`) exposes
+  `DYNRT_V1_SCHEMA_JSON`, a generic `validate_json(schema_json, json)`, and
+  `validate_dynrt_metadata`; the test suite validates every example asset
+  through the same `jsonschema` stack as the file boundary.
+- Validation stays adapter-side and opt-in per fragment: the file boundary
+  remains the official nbformat schema; the dynrt assets cover references,
+  descriptors, hooks and extended cells.

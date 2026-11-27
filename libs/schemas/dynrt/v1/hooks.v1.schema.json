@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "id": "https://schemas.dyn-rt.dev/dynrt/v1/hooks.v1.schema.json",
+  "title": "dyn-rt v1 hooks entity (dynrt:hooks)",
+  "description": "The hooks entity a kernel dispatcher reads from its context under the dynrt:hooks key (ADR 0011). Each hook is a callable-kind CELL (metadata.dynrt.contract=\"fn\" + fn slug) that the dispatcher executes through itself around execute: begin once before (no input), output with args.input = the result (an empty returned entity keeps the original), end once after. Hook cells carry metadata.dynrt.hook set by the driver. Rust consts: adapters::hooks::{HOOKS_KEY, HOOK_BEGIN, HOOK_OUTPUT, HOOK_END}.",
+  "type": "object",
+  "properties": {
+    "begin": {
+      "$ref": "#/definitions/hook_cell"
+    },
+    "output": {
+      "$ref": "#/definitions/hook_cell"
+    },
+    "end": {
+      "$ref": "#/definitions/hook_cell"
+    }
+  },
+  "additionalProperties": true,
+  "definitions": {
+    "hook_cell": {
+      "type": "object",
+      "properties": {
+        "cell_type": {
+          "enum": ["code"]
+        },
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": ["string", "array"],
+          "items": {
+            "type": "string"
+          }
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "dynrt": {
+              "type": "object",
+              "properties": {
+                "contract": {
+                  "enum": ["fn"]
+                },
+                "fn": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object"
+                }
+              },
+              "required": ["contract", "fn"],
+              "additionalProperties": true
+            }
+          },
+          "required": ["dynrt"],
+          "additionalProperties": true
+        }
+      },
+      "required": ["cell_type", "metadata"],
+      "additionalProperties": true
+    }
+  }
+}

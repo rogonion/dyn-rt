@@ -19,6 +19,12 @@ use crate::domain::{EntityMap, LocatorError, box_reflect};
 pub const NBFORMAT_V4_SCHEMA_JSON: &str =
     include_str!("../../../../schemas/nbformat/v4/nbformat.v4.schema.json");
 
+/// The dyn-rt v1 extension schema (`metadata.dynrt` fragment), checked in and
+/// versioned under `libs/schemas/dynrt/v1/` (shared with the TS port) — see the
+/// README there for the full asset set (cells, references, descriptors, hooks).
+pub const DYNRT_V1_SCHEMA_JSON: &str =
+    include_str!("../../../../schemas/dynrt/v1/dynrt.v1.schema.json");
+
 /// The compiled official nbformat v4 validator, built once.
 fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> {
     static VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
@@ -47,6 +53,28 @@ pub fn validate_notebook_json(json: &Json) -> Result<(), LocatorError> {
     } else {
         Err(LocatorError::InvalidNotebook(errors.join("; ")))
     }
+}
+
+/// Compile any checked-in schema asset and validate `json` against it — the
+/// generic entry point for the `libs/schemas/dynrt/v1/` assets (references,
+/// descriptors, hooks, extended cells).
+pub fn validate_json(schema_json: &str, json: &Json) -> Result<(), String> {
+    let schema: Json = serde_json::from_str(schema_json).map_err(|err| err.to_string())?;
+    let validator = jsonschema::validator_for(&schema).map_err(|err| err.to_string())?;
+    let errors: Vec<String> = validator
+        .iter_errors(json)
+        .map(|err| err.to_string())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
+}
+
+/// Validate a `metadata.dynrt` fragment against the dyn-rt v1 extension schema.
+pub fn validate_dynrt_metadata(json: &Json) -> Result<(), LocatorError> {
+    validate_json(DYNRT_V1_SCHEMA_JSON, json).map_err(LocatorError::InvalidNotebook)
 }
 
 /// Validate an in-memory reflected notebook document (e.g. an [`EntityMap`])

@@ -1,0 +1,35 @@
+{
+  "begin": {
+    "cell_type": "code",
+    "id": "hook.begin",
+    "source": "",
+    "metadata": {
+      "dynrt": {
+        "contract": "fn",
+        "fn": "log.begin"
+      }
+    }
+  },
+  "output": {
+    "cell_type": "code",
+    "id": "hook.output",
+    "source": "",
+    "metadata": {
+      "dynrt": {
+        "contract": "fn",
+        "fn": "log.output"
+      }
+    }
+  },
+  "end": {
+    "cell_type": "code",
+    "id": "hook.end",
+    "source": "",
+    "metadata": {
+      "dynrt": {
+        "contract": "fn",
+        "fn": "log.end"
+      }
+    }
+  }
+}

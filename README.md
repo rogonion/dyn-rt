@@ -20,23 +20,27 @@ See `docs/architecture/ADRs/` for the decisions and
 
 ## Modules
 
-| Module          | Rust crate                            | npm (via `@dyn-rt/dyn-rt`)        | What it does                                                                                                                                        |
-| --------------- | ------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shared`        | `dyn-rt-shared`                       | `shared`                          | The JSON data model: `Value`, `Number`, `JsonError`, kind helpers                                                                                   |
-| `path`          | `dyn-rt-path`                         | `path`                            | JSONPath parsing/resolution over any reflected tree                                                                                                 |
-| `reflect`       | `dyn-rt-reflect` (+ `reflect-derive`) | `reflect`                         | General-purpose runtime reflection over native types (Rust rolls its own; TS uses runtime introspection)                                            |
-| `schema`        | `dyn-rt-schema`                       | `schema`                          | Schemas over reflected data: validate + convert                                                                                                     |
-| `manipulation`  | `dyn-rt-manipulation`                 | `manipulation`                    | `DynObject` entrypoint: get / set / delete / forEach at a JSONPath, deep-equal                                                                      |
-| `metadatamodel` | `dyn-rt-metadatamodel`                | `metadatamodel`                   | The metadata model as an extensible JSON-like tree, with subdomains: core, fieldcolumns, database, iter, filter, flattener, unflattener, groupindex |
-| `test-support`  | `dyn-rt-test-support` (dev-only)      | `@dyn-rt/test-support` (dev-only) | The data-driven test harness (`TestReport`, `newTestTitle`)                                                                                         |
+| Module             | Rust crate                                  | npm (via `@dyn-rt/dyn-rt`)        | What it does                                                                                                                                                                                                     |
+| ------------------ | ------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared`           | `dyn-rt-shared`                             | `shared`                          | The JSON data model: `Value`, `Number`, `JsonError`, kind helpers                                                                                                                                                |
+| `path`             | `dyn-rt-path`                               | `path`                            | JSONPath parsing/resolution over any reflected tree                                                                                                                                                              |
+| `reflect`          | `dyn-rt-reflect` (+ `reflect-derive`)       | `reflect`                         | General-purpose runtime reflection over native types (Rust rolls its own; TS uses runtime introspection)                                                                                                         |
+| `schema`           | `dyn-rt-schema`                             | `schema`                          | Schemas over reflected data: validate + convert                                                                                                                                                                  |
+| `manipulation`     | `dyn-rt-manipulation`                       | `manipulation`                    | `DynObject` entrypoint: get / set / delete / forEach at a JSONPath, deep-equal                                                                                                                                   |
+| `metadatamodel`    | `dyn-rt-metadatamodel`                      | `metadatamodel`                   | The metadata model as an extensible JSON-like tree, with subdomains: core, fieldcolumns, database, iter, filter, flattener, unflattener, groupindex                                                              |
+| `notebook-runtime` | `dyn-rt-notebook-runtime` (unpublished yet) | — (TS port planned)               | The execution runtime for nbformat notebooks: `NotebookRuntime` provider port over `Locator` / `KernelDispatcher` / `NotebookCellExecutor`; adapters incl. `FnRuntime` and `NotebookFileStoreLocator` (ADR 0011) |
+| `test-support`     | `dyn-rt-test-support` (dev-only)            | `@dyn-rt/test-support` (dev-only) | The data-driven test harness (`TestReport`, `newTestTitle`)                                                                                                                                                      |
 
 ## Layout
 
 ```
 libs/       one crate/package per module (ADR 0007): shared, test-support (dev-only),
-            path, reflect, schema, manipulation, metadatamodel —
+            path, reflect, schema, manipulation, metadatamodel, notebook-runtime —
             each with src/{domain, application, adapters} inside
             (metadatamodel: one subdir per subdomain, each domain/application/adapters)
+libs/schemas/  language-neutral JSON Schema assets shared by both ports:
+            nbformat/v4 (official upstream schema), dynrt/v1 (the dyn-rt notebook
+            extension vocabulary: metadata.dynrt, references, descriptors, hooks)
 packages/   publishable export entrypoints (one per ecosystem, ADR 0003)
 docs/       architecture ADRs + descriptions
 misc/       scratch notes

@@ -1,0 +1,5 @@
+{
+  "id": "notebook-file-store",
+  "kind": "locator",
+  "schemes": ["file"]
+}
