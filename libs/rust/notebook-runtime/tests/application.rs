@@ -8,18 +8,18 @@ use std::rc::Rc;
 
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
-use dyn_rt_notebook_runtime::adapters::keys::{CTX_CELL, CTX_KERNEL_LAST_CELL, CTX_RUN};
+use dyn_rt_notebook_runtime::adapters::keys::{CTX_CELL, CTX_DISPATCHER_LAST_CELL, CTX_RUN};
 use dyn_rt_notebook_runtime::adapters::kind::ExecutionKind;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{
     Handler, MockKernel, MockLocator, TestkitError, handler, recording_handler,
 };
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
-    DYNRT_METADATA,
+    DYNRT_KERNEL, DYNRT_METADATA,
 };
 use dyn_rt_notebook_runtime::{
-    Context, EntityMap, KernelError, NotebookRuntime, RunnerError, async_trait, box_reflect,
-    entity_map,
+    Context, EntityMap, KernelDispatcherError, NotebookRuntime, NotebookRuntimeError, async_trait,
+    box_reflect, entity_map, kernel_id_of, set_dynrt,
 };
 use dyn_rt_reflect::{Reflect, as_sequence};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -81,16 +81,20 @@ fn stream_item(name: &str) -> EntityMap {
     }
 }
 
-/// A handler that records the `dynrt:kernel.last_cell` id it sees in the ctx.
+/// A handler that records the `dynrt:dispatcher.last_cell` id it sees in the ctx.
 struct SnoopLastCell {
     log: Rc<RefCell<Vec<String>>>,
 }
 
 #[async_trait(?Send)]
 impl Handler for SnoopLastCell {
-    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
+    async fn call(
+        &self,
+        ctx: &dyn Context,
+        _args: &EntityMap,
+    ) -> Result<EntityMap, KernelDispatcherError> {
         let last = ctx
-            .get(CTX_KERNEL_LAST_CELL, None)
+            .get(CTX_DISPATCHER_LAST_CELL, None)
             .await
             .ok()
             .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
@@ -113,7 +117,11 @@ struct CtxSnoop {
 
 #[async_trait(?Send)]
 impl Handler for CtxSnoop {
-    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
+    async fn call(
+        &self,
+        ctx: &dyn Context,
+        _args: &EntityMap,
+    ) -> Result<EntityMap, KernelDispatcherError> {
         let cell_id = ctx
             .get(CTX_CELL, None)
             .await
@@ -145,7 +153,7 @@ impl Handler for CtxSnoop {
 
 /// What one runtime case observes after a run.
 struct Probe {
-    error: Option<RunnerError>,
+    error: Option<NotebookRuntimeError>,
     outputs_len: Option<usize>,
     result_value: Option<i64>,
     result_wrapped: Option<bool>,
@@ -158,7 +166,7 @@ struct Probe {
 
 impl Probe {
     fn new(
-        outcome: Result<EntityMap, RunnerError>,
+        outcome: Result<EntityMap, NotebookRuntimeError>,
         executions: Rc<RefCell<Vec<String>>>,
         hook_log: Rc<RefCell<Vec<String>>>,
         snoop_log: Rc<RefCell<Vec<String>>>,
@@ -461,7 +469,7 @@ fn runtime_cases() {
         },
         RuntimeCase {
             test_title: Some(
-                "a mock kernel drives a 3-cell DAG flow underneath one run; hooks see dynrt:kernel.last_cell lineage"
+                "a mock dispatcher drives a 3-cell DAG flow underneath one run; hooks see dynrt:dispatcher.last_cell lineage"
                     .to_string(),
             ),
             run: || {
@@ -507,7 +515,7 @@ fn runtime_cases() {
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("kernel: adapter error: budget exceeded: max depth 1".to_string()),
+                error_contains: Some("dispatcher: adapter error: budget exceeded: max depth 1".to_string()),
                 executions: Some(vec!["c1".to_string()]),
                 ..Expected::default()
             },
@@ -525,12 +533,12 @@ fn runtime_cases() {
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("kernel: adapter error: unsupported signature: script".to_string()),
+                error_contains: Some("dispatcher: adapter error: unsupported signature: script".to_string()),
                 ..Expected::default()
             },
         },
         RuntimeCase {
-            test_title: Some("a callable cell with an unknown fn slug is KernelError::NotFound".to_string()),
+            test_title: Some("a callable cell with an unknown fn slug is KernelDispatcherError::NotFound".to_string()),
             run: || {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
@@ -542,12 +550,12 @@ fn runtime_cases() {
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("kernel: no kernel found".to_string()),
+                error_contains: Some("dispatcher: no kernel found".to_string()),
                 ..Expected::default()
             },
         },
         RuntimeCase {
-            test_title: Some("a script execution failure propagates as RunnerError::Kernel".to_string()),
+            test_title: Some("a script execution failure propagates as NotebookRuntimeError::Dispatcher".to_string()),
             run: || {
                 let kernel = MockKernel::new().with_script_error("c1", TestkitError::Execute("boom".to_string()));
                 let executions = kernel.executions.clone();
@@ -559,12 +567,12 @@ fn runtime_cases() {
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("kernel: adapter error: execution failed: boom".to_string()),
+                error_contains: Some("dispatcher: adapter error: execution failed: boom".to_string()),
                 ..Expected::default()
             },
         },
         RuntimeCase {
-            test_title: Some("a locator miss propagates as RunnerError::Locator".to_string()),
+            test_title: Some("a locator miss propagates as NotebookRuntimeError::Locator".to_string()),
             run: || {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
@@ -586,7 +594,7 @@ fn runtime_cases() {
                     .with_script_outputs("c1", vec![stream_item("a")])
                     .with_handler(
                         "hook.output",
-                        handler(|_ctx, _args| Err(KernelError::Execute("hook boom".to_string()))),
+                        handler(|_ctx, _args| Err(KernelDispatcherError::Execute("hook boom".to_string()))),
                     )
                     .with_hooks(hooks_entity(None, Some(hook_cell("hook.output")), None));
                 let executions = kernel.executions.clone();
@@ -599,7 +607,7 @@ fn runtime_cases() {
             },
             expected: Expected {
                 error_contains: Some(
-                    "kernel: kernel execution failed: hook boom".to_string(),
+                    "dispatcher: kernel execution failed: hook boom".to_string(),
                 ),
                 ..Expected::default()
             },
@@ -615,6 +623,155 @@ fn runtime_cases() {
         report.begin_case(title.clone());
         let probe = (case.run)();
         check(&mut report, &probe, &case.expected);
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// prepare_cases: NotebookRuntime::prepare — the cheap resolution check
+// ---------------------------------------------------------------------------
+
+/// What one prepare case observes: resolved kernel id, error, executions.
+struct PrepareProbe {
+    error: Option<String>,
+    prepared_kernel: Option<String>,
+    executions: Vec<String>,
+}
+
+struct PrepareCase {
+    test_title: Option<String>,
+    run: fn() -> PrepareProbe,
+    expected_kernel: Option<String>,
+    expected_error_contains: Option<String>,
+    expected_executions: Vec<String>,
+}
+
+#[test]
+fn prepare_cases() {
+    let test_data: Vec<PrepareCase> = vec![
+        PrepareCase {
+            test_title: Some(
+                "prepare resolves the kernel (metadata.dynrt.kernel = mock) WITHOUT executing"
+                    .to_string(),
+            ),
+            run: || {
+                let mut locator = MockLocator::new();
+                locator.add("nb", "c1", script_cell("c1"));
+                let kernel = MockKernel::new().with_script_outputs("c1", vec![stream_item("a")]);
+                let executions = kernel.executions.clone();
+                let runtime = NotebookRuntime::new(locator, kernel);
+                let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
+                match outcome {
+                    Ok(prepared) => PrepareProbe {
+                        error: None,
+                        prepared_kernel: kernel_id_of(&prepared.cell).map(|s| s.to_string()),
+                        executions: executions.borrow().clone(),
+                    },
+                    Err(error) => PrepareProbe {
+                        error: Some(error.to_string()),
+                        prepared_kernel: None,
+                        executions: executions.borrow().clone(),
+                    },
+                }
+            },
+            expected_kernel: Some("mock".to_string()),
+            expected_error_contains: None,
+            expected_executions: Vec::new(),
+        },
+        PrepareCase {
+            test_title: Some(
+                "prepare on a cell hinting at an unknown kernel is NotFound (not executable here)"
+                    .to_string(),
+            ),
+            run: || {
+                let mut cell = script_cell("c1");
+                set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect("python".to_string()));
+                let mut locator = MockLocator::new();
+                locator.add("nb", "c1", cell);
+                let kernel = MockKernel::new();
+                let executions = kernel.executions.clone();
+                let runtime = NotebookRuntime::new(locator, kernel);
+                let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
+                match outcome {
+                    Ok(prepared) => PrepareProbe {
+                        error: None,
+                        prepared_kernel: kernel_id_of(&prepared.cell).map(|s| s.to_string()),
+                        executions: executions.borrow().clone(),
+                    },
+                    Err(error) => PrepareProbe {
+                        error: Some(error.to_string()),
+                        prepared_kernel: None,
+                        executions: executions.borrow().clone(),
+                    },
+                }
+            },
+            expected_kernel: None,
+            expected_error_contains: Some(
+                "dispatcher: no kernel found: cell requests kernel \"python\"".to_string(),
+            ),
+            expected_executions: Vec::new(),
+        },
+        PrepareCase {
+            test_title: Some(
+                "prepare propagates a locator miss without touching the dispatcher".to_string(),
+            ),
+            run: || {
+                let kernel = MockKernel::new();
+                let executions = kernel.executions.clone();
+                let locator = MockLocator::new();
+                let runtime = NotebookRuntime::new(locator, kernel);
+                let outcome = block_on(runtime.prepare(&reference("nb", "missing")));
+                match outcome {
+                    Ok(prepared) => PrepareProbe {
+                        error: None,
+                        prepared_kernel: kernel_id_of(&prepared.cell).map(|s| s.to_string()),
+                        executions: executions.borrow().clone(),
+                    },
+                    Err(error) => PrepareProbe {
+                        error: Some(error.to_string()),
+                        prepared_kernel: None,
+                        executions: executions.borrow().clone(),
+                    },
+                }
+            },
+            expected_kernel: None,
+            expected_error_contains: Some("locator: reference not found: nb/missing".to_string()),
+            expected_executions: Vec::new(),
+        },
+    ];
+
+    let mut report = TestReport::new(
+        "prepare_cases",
+        "NotebookRuntime::prepare (src/application/): locate + dispatcher.prepare only — the executability check",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title.clone());
+        let probe = (case.run)();
+        match (&probe.error, &case.expected_error_contains) {
+            (Some(err), Some(want)) => {
+                if !err.contains(want.as_str()) {
+                    report.fail_case(format!("error: expected to contain {want:?}, got {err}"));
+                }
+            }
+            (Some(err), None) => report.fail_case(format!("unexpected error: {err}")),
+            (None, Some(want)) => {
+                report.fail_case(format!("expected error containing {want:?}, got Ok"))
+            }
+            (None, None) => {}
+        }
+        if probe.prepared_kernel != case.expected_kernel {
+            report.fail_case(format!(
+                "prepared kernel: expected {:?}, got {:?}",
+                case.expected_kernel, probe.prepared_kernel
+            ));
+        }
+        if probe.executions != case.expected_executions {
+            report.fail_case(format!(
+                "executions: expected {:?}, got {:?}",
+                case.expected_executions, probe.executions
+            ));
+        }
     }
     report.finish();
 }

@@ -15,7 +15,7 @@ pub mod ports;
 pub use entity::{EntityMap, box_reflect};
 pub use error::{
     CallbackError, CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE,
-    KernelError, LocatorError, RunnerError, UnsupportedSignature,
+    KernelDispatcherError, LocatorError, NotebookRuntimeError, UnsupportedSignature,
 };
-pub use nbformat::set_dynrt;
-pub use ports::{Context, EmptyContext, Kernel, Locator, PreparedCell};
+pub use nbformat::{kernel_id_of, set_dynrt};
+pub use ports::{Context, EmptyContext, KernelDispatcher, Locator, PreparedCell};

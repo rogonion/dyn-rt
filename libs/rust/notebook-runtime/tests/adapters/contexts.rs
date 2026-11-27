@@ -5,13 +5,15 @@
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::contexts::map::MapContext;
 use dyn_rt_notebook_runtime::adapters::keys::CTX_CELL;
-use dyn_rt_notebook_runtime::{CapabilityNotFound, Context, EntityMap, KernelError, entity_map};
+use dyn_rt_notebook_runtime::{
+    CapabilityNotFound, Context, EntityMap, KernelDispatcherError, entity_map,
+};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Probe {
     value: Option<i64>,
-    error: Option<KernelError>,
+    error: Option<KernelDispatcherError>,
 }
 
 struct ContextCase {
@@ -124,7 +126,7 @@ fn map_context_cases() {
                 case.expect_value, probe.value
             ));
         }
-        let is_cnf = matches!(&probe.error, Some(KernelError::Adapter(e)) if e.downcast_ref::<CapabilityNotFound>().is_some());
+        let is_cnf = matches!(&probe.error, Some(KernelDispatcherError::Adapter(e)) if e.downcast_ref::<CapabilityNotFound>().is_some());
         if is_cnf != case.expect_capability_not_found {
             report.fail_case(format!(
                 "capability_not_found: expected {}, got error {:?}",

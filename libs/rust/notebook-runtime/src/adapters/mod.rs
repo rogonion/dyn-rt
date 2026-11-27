@@ -1,6 +1,6 @@
 //! Adapters for the notebook-runtime module (ADR 0011), organized by the port they
 //! implement: `locators/` (Locator impls), `contexts/` (Context impls),
-//! `runtimes/` (complete mock/real runner compositions), later `kernels/`;
+//! `runtimes/` (complete mock/real runtime compositions), `kernels/`;
 //! the rest stays flat here — `nbformat` is the general-purpose
 //! official-schema validation + JSON↔reflect bridge (behind `file-store`),
 //! `block_on` is a std-only driver for the ports' boxed futures.

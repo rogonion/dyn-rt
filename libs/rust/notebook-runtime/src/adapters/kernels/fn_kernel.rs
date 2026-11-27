@@ -1,12 +1,14 @@
-//! `FnKernel` (ADR 0011): the `Kernel` of the in-program fn runtime.
-//! Standalone (usable in a polyglot runtime) — the registry mapping
+//! `FnKernel` (ADR 0011): the `KernelDispatcher` of the in-program fn
+//! runtime. Standalone (usable in a polyglot runtime) — the registry mapping
 //! `metadata.dynrt.fn` slugs to [`Handler`]s, the constant function signature
 //! every in-program function must have: `(ctx, args) → result entity`.
 //! Serves the callable kind only: script cells get an explicit
-//! `unsupported_signature`, never a fallback. Missing required args →
-//! [`FnError::MissingArg`]; unknown slug → [`KernelError::NotFound`]. Hooks
-//! (`dynrt:hooks` in the context) are driven by the kernel around the handler
-//! call, like any kernel adapter.
+//! `unsupported_signature`, never a fallback. `prepare` is the resolution
+//! step: it records the resolved kernel id (`fn`) at `metadata.dynrt.kernel`
+//! and fails with [`KernelDispatcherError::NotFound`] when the cell hints at another
+//! kernel. Missing required args → [`FnError::MissingArg`]; unknown slug →
+//! [`KernelDispatcherError::NotFound`]. Hooks (`dynrt:hooks` in the context) are driven
+//! by the dispatcher around the handler call, like any dispatcher adapter.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -18,18 +20,21 @@ use crate::adapters::contexts::map::MapContext;
 use crate::adapters::contexts::overlay::OverlayContext;
 use crate::adapters::hooks::{hook_cell, hook_cell_with_input, hooks_from};
 use crate::adapters::keys::{
-    CTX_DYNRT, CTX_KERNEL_DESCRIPTOR, CTX_KERNEL_KERNELS, HOOK_BEGIN, HOOK_END, HOOK_OUTPUT,
+    CTX_DISPATCHER_DESCRIPTOR, CTX_DISPATCHER_KERNELS, CTX_DYNRT, HOOK_BEGIN, HOOK_END, HOOK_OUTPUT,
 };
 use crate::adapters::kind::ExecutionKind;
 use crate::adapters::locators::fn_locator::FN_ID;
 use crate::adapters::runtimes::Handler;
-use crate::domain::nbformat::{CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_METADATA};
+use crate::domain::nbformat::{
+    CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
+};
 use crate::domain::{
-    Context, EntityMap, Kernel, KernelError, PreparedCell, UnsupportedSignature, box_reflect,
+    Context, EntityMap, KernelDispatcher, KernelDispatcherError, PreparedCell,
+    UnsupportedSignature, box_reflect, kernel_id_of, set_dynrt,
 };
 use crate::entity_map;
 
-/// The fn kernel's adapter-owned error enum, boxed into `KernelError::Adapter`.
+/// The fn kernel's adapter-owned error enum, boxed into `KernelDispatcherError::Adapter`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FnError {
     MissingArg { slug: String, arg: String },
@@ -92,7 +97,7 @@ impl FnKernel {
     pub fn descriptor(&self) -> EntityMap {
         entity_map! {
             "id" => FN_ID.to_string(),
-            "kind" => "kernel".to_string(),
+            "kind" => "dispatcher".to_string(),
             "contracts" => vec!["callable".to_string()],
             "languages" => vec!["rust".to_string()],
         }
@@ -100,8 +105,8 @@ impl FnKernel {
 
     fn full_context(&self) -> OverlayContext {
         let mut answers = EntityMap::new();
-        answers.insert(CTX_KERNEL_DESCRIPTOR, box_reflect(self.descriptor()));
-        answers.insert(CTX_KERNEL_KERNELS, box_reflect(vec![self.descriptor()]));
+        answers.insert(CTX_DISPATCHER_DESCRIPTOR, box_reflect(self.descriptor()));
+        answers.insert(CTX_DISPATCHER_KERNELS, box_reflect(vec![self.descriptor()]));
         // split capabilities: reserved framework keys (dynrt:hooks, …) ride on
         // the overlay; host capability keys go to the inner MapContext
         let mut host = EntityMap::new();
@@ -141,45 +146,62 @@ impl Default for FnKernel {
 }
 
 #[async_trait(?Send)]
-impl Kernel for FnKernel {
+impl KernelDispatcher for FnKernel {
     fn id(&self) -> &str {
         FN_ID
     }
 
-    async fn context(&self) -> Result<Box<dyn Context>, KernelError> {
+    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
         Ok(Box::new(self.full_context()))
     }
 
-    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelError> {
+    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelDispatcherError> {
+        // resolution: a cell hinting at a different kernel id has no kernel here
+        if let Some(hint) = kernel_id_of(cell) {
+            if hint != FN_ID {
+                return Err(KernelDispatcherError::NotFound(format!(
+                    "cell requests kernel {hint:?}; this dispatcher serves {FN_ID:?}"
+                )));
+            }
+        }
+        let mut cell = cell.clone();
+        set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect(FN_ID.to_string()));
         Ok(PreparedCell {
-            cell: cell.clone(),
+            cell,
             context: Box::new(self.full_context()),
         })
     }
 
-    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelError> {
+    async fn execute(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+    ) -> Result<EntityMap, KernelDispatcherError> {
         let kind = ExecutionKind::of(cell);
         if kind != ExecutionKind::Callable {
-            return Err(KernelError::Adapter(Box::new(UnsupportedSignature(
-                kind.as_str().to_string(),
-            ))));
+            return Err(KernelDispatcherError::Adapter(Box::new(
+                UnsupportedSignature(kind.as_str().to_string()),
+            )));
         }
         let slug = Self::dynrt_of(cell)
             .and_then(|d| d.get_str(DYNRT_FN))
             .ok_or_else(|| {
-                KernelError::NotFound("callable cell has no metadata.dynrt.fn".to_string())
+                KernelDispatcherError::NotFound(
+                    "callable cell has no metadata.dynrt.fn".to_string(),
+                )
             })?;
-        let entry = self
-            .registry
-            .get(slug)
-            .ok_or_else(|| KernelError::NotFound(format!("no fn registered for slug {slug:?}")))?;
+        let entry = self.registry.get(slug).ok_or_else(|| {
+            KernelDispatcherError::NotFound(format!("no fn registered for slug {slug:?}"))
+        })?;
         let args = Self::args_of(cell);
         for required in &entry.required_args {
             if !args.contains_key(required) {
-                return Err(KernelError::Adapter(Box::new(FnError::MissingArg {
-                    slug: slug.to_string(),
-                    arg: required.clone(),
-                })));
+                return Err(KernelDispatcherError::Adapter(Box::new(
+                    FnError::MissingArg {
+                        slug: slug.to_string(),
+                        arg: required.clone(),
+                    },
+                )));
             }
         }
         // hooks are this adapter's policy: begin before, output/end after —

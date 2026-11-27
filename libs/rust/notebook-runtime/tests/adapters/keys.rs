@@ -4,9 +4,9 @@
 
 use dyn_rt_notebook_runtime::adapters::hooks::{HOOK_BEGIN, HOOK_END, HOOK_OUTPUT, HOOKS_KEY};
 use dyn_rt_notebook_runtime::adapters::keys::{
-    CTX_CELL, CTX_KERNEL_CELL, CTX_KERNEL_CELLS, CTX_KERNEL_DESCRIPTOR, CTX_KERNEL_KERNELS,
-    CTX_KERNEL_LAST_CELL, CTX_RUN, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
-    DESC_SCHEMES, REF_KERNEL, REF_LOCATOR,
+    CTX_CELL, CTX_DISPATCHER_CELL, CTX_DISPATCHER_CELLS, CTX_DISPATCHER_DESCRIPTOR,
+    CTX_DISPATCHER_KERNELS, CTX_DISPATCHER_LAST_CELL, CTX_RUN, DESC_CONTRACTS, DESC_ID, DESC_KIND,
+    DESC_LANGUAGES, DESC_SCHEMES, REF_DISPATCHER, REF_LOCATOR,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -16,16 +16,16 @@ fn key_registry_cases() {
         ("dynrt:cell", CTX_CELL),
         ("dynrt:run", CTX_RUN),
         ("dynrt:hooks", HOOKS_KEY),
-        ("dynrt:kernel.descriptor", CTX_KERNEL_DESCRIPTOR),
-        ("dynrt:kernel.kernels", CTX_KERNEL_KERNELS),
-        ("dynrt:kernel.last_cell", CTX_KERNEL_LAST_CELL),
-        ("dynrt:kernel.cells", CTX_KERNEL_CELLS),
-        ("dynrt:kernel.cell", CTX_KERNEL_CELL),
+        ("dynrt:dispatcher.descriptor", CTX_DISPATCHER_DESCRIPTOR),
+        ("dynrt:dispatcher.kernels", CTX_DISPATCHER_KERNELS),
+        ("dynrt:dispatcher.last_cell", CTX_DISPATCHER_LAST_CELL),
+        ("dynrt:dispatcher.cells", CTX_DISPATCHER_CELLS),
+        ("dynrt:dispatcher.cell", CTX_DISPATCHER_CELL),
         ("begin", HOOK_BEGIN),
         ("output", HOOK_OUTPUT),
         ("end", HOOK_END),
         ("locator", REF_LOCATOR),
-        ("kernel", REF_KERNEL),
+        ("dispatcher", REF_DISPATCHER),
         ("id", DESC_ID),
         ("kind", DESC_KIND),
         ("schemes", DESC_SCHEMES),

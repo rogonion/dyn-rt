@@ -12,32 +12,36 @@ pub use fn_runtime::FnRuntime;
 
 use async_trait::async_trait;
 
-use crate::domain::{Context, EntityMap, KernelError};
+use crate::domain::{Context, EntityMap, KernelDispatcherError};
 
 /// A callable handler — the CONSTANT function signature every in-program
 /// function (callable cell) must have: `(ctx, args) → result entity`. Shared
 /// by the fn runtime's registry and the testkit.
 #[async_trait(?Send)]
 pub trait Handler {
-    async fn call(&self, ctx: &dyn Context, args: &EntityMap) -> Result<EntityMap, KernelError>;
+    async fn call(
+        &self,
+        ctx: &dyn Context,
+        args: &EntityMap,
+    ) -> Result<EntityMap, KernelDispatcherError>;
 }
 
 /// Wrap a synchronous closure as a boxed [`Handler`].
 pub fn handler<F>(f: F) -> Box<dyn Handler>
 where
-    F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError> + 'static,
+    F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelDispatcherError> + 'static,
 {
     struct FnHandler<F>(F);
     #[async_trait(?Send)]
     impl<F> Handler for FnHandler<F>
     where
-        F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError>,
+        F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelDispatcherError>,
     {
         async fn call(
             &self,
             ctx: &dyn Context,
             args: &EntityMap,
-        ) -> Result<EntityMap, KernelError> {
+        ) -> Result<EntityMap, KernelDispatcherError> {
             (self.0)(ctx, args)
         }
     }

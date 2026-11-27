@@ -1,3 +1,3 @@
-//! Adapters implementing the `Kernel` port, one file per kernel.
+//! Adapters implementing the `KernelDispatcher` port, one file per dispatcher.
 
 pub mod fn_kernel;

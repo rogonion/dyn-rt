@@ -133,7 +133,7 @@ fn validate_notebook_in_memory_cases() {
 
     let mut report = TestReport::new(
         "validate_notebook_in_memory_cases",
-        "Adapter suite for src/adapters/locators/file_store.rs: validate_notebook over in-code entity documents",
+        "Adapter suite for src/adapters/nbformat.rs: validate_notebook over in-code entity documents",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

@@ -1,5 +1,5 @@
-//! `FileStoreLocator` (ADR 0011): the reference `Locator` over a directory of
-//! raw nbformat v4 `.ipynb` files.
+//! `NotebookFileStoreLocator` (ADR 0011): the reference `Locator` over a
+//! directory of raw nbformat v4 `.ipynb` files — the "notebook file store".
 //!
 //! - File boundary (load): the JSON is parsed and validated against the
 //!   OFFICIAL nbformat v4 JSON Schema via [`crate::adapters::nbformat`] —
@@ -22,15 +22,16 @@ use crate::domain::nbformat::{
 };
 use crate::domain::{EntityMap, Locator, LocatorError, box_reflect};
 
-/// A `Locator` backed by a root directory of `.ipynb` files. References are
-/// relative paths inside the root: `{notebook: "sub/nb.ipynb", cell: …}`.
-pub struct FileStoreLocator {
+/// A `Locator` backed by a root directory of `.ipynb` notebook files.
+/// References are relative paths inside the root:
+/// `{notebook: "sub/nb.ipynb", cell: …}`.
+pub struct NotebookFileStoreLocator {
     pub root: PathBuf,
 }
 
-impl FileStoreLocator {
+impl NotebookFileStoreLocator {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        FileStoreLocator { root: root.into() }
+        NotebookFileStoreLocator { root: root.into() }
     }
 
     /// Map a reference's `notebook` to a path inside the root. Absolute
@@ -56,9 +57,9 @@ impl FileStoreLocator {
 }
 
 #[async_trait(?Send)]
-impl Locator for FileStoreLocator {
+impl Locator for NotebookFileStoreLocator {
     fn id(&self) -> &str {
-        "file-store"
+        "notebook-file-store"
     }
 
     async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {

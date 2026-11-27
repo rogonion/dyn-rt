@@ -1,5 +1,5 @@
 //! The execution-kind vocabulary (ADR 0011) — adapter-side, NOT domain: the
-//! core runner never reads it. The kind is data in the cell
+//! core NotebookRuntime never reads it. The kind is data in the cell
 //! (`metadata.dynrt.contract`); adapters dispatch on it inside
 //! `Kernel::execute` and use the variant names when reporting
 //! `unsupported_signature`.

@@ -1,7 +1,7 @@
 //! General-purpose nbformat v4 support (ADR 0011): the official schema and
 //! validation over ANY document form — parsed JSON or in-memory reflected
 //! entities — plus the JSON ↔ reflected bridge. Not tied to any one port;
-//! `locators/file_store.rs` uses it at the file boundary.
+//! `locators/notebook_file_store.rs` uses it at the file boundary.
 //!
 //! `serde_json` and `jsonschema` are imported ONLY in this file (and the
 //! locator that reuses it) behind the `file-store` feature (ADR 0002/0003).

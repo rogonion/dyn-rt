@@ -17,7 +17,7 @@ that draft, so the spec and the repo's ADRs agree.
 - **Module name: `runner`.** Crate `dyn-rt-runner`, npm `@dyn-rt/runner`,
   façade feature `runner` / `dyn_rt::runner`. The `Runner` is the reusable
   core (the schema module will later consume the `callable` model);
-  nbformat notebooks are one locator adapter (`FileStoreLocator`), not the
+  nbformat notebooks are one locator adapter (`NotebookFileStoreLocator`), not the
   module's identity. The module slots in **after** the existing modules —
   it is standalone (no imports from shape/schema modules), so build order is
   free; `path|reflect|shared|schema|manipulation|metadatamodel → runner`.
@@ -120,7 +120,7 @@ cell's execution kind → call the matching model method`, returning
   walker and can locate and execute the target cell itself, applying its own
   strategy and depth budget); the base runner never looks at directive
   contents.
-- **Reference adapters v1:** `FileStoreLocator`, `StaticKernelRegistry`
+- **Reference adapters v1:** `NotebookFileStoreLocator`, `StaticKernelRegistry`
   (`rust-baked`/`ts-builtin` T0 native-symbol kernels, `ts-eval`),
   `ReferencePost`, `testkit` fakes. `ts-eval`: Node executes TS directly;
   browsers fall back to JS `eval` (CSP caveat documented; no embedded JS
@@ -287,3 +287,31 @@ kernels):
 - **Planned first customers**: the FnRuntime is the intended vehicle for
   revisiting the dynamic-function/hook bits of `schema` (validators,
   converters) and `metadatamodel`.
+
+## Amendment 5 — dispatcher rebrand + prepare-as-resolution (2026-11-26)
+
+- **Port renamed `Kernel` → `KernelDispatcher`**: the port is not one concrete
+  kernel but the thing that FINDS one — a registry that resolves each cell to
+  the concrete kernel executing it. `KernelError` → `KernelDispatcherError`;
+  `RunnerError` → `NotebookRuntimeError` (variant `Kernel` → `Dispatcher`,
+  display prefix `dispatcher:`). Concrete-kernel vocabulary (`FnKernel`,
+  `metadata.dynrt.kernel` = the resolved kernel id, the `NotFound`
+  "no kernel found" error) is unchanged — it names kernels, not the port.
+- **`prepare` is the resolution step**: `KernelDispatcher::prepare` finds the
+  concrete kernel for the cell and records its `id()` at
+  `metadata.dynrt.kernel` IN THE CELL ENTITY (not a separate `PreparedCell`
+  prop — `execute` never redoes the lookup). `Ok` ⇒ a kernel was found;
+  `KernelDispatcherError::NotFound` ⇒ none exists (e.g. the cell's hint names
+  an unknown id; both `FnKernel` and the testkit `MockKernel` enforce this).
+  `prepare` is deliberately the CHEAP step: `NotebookRuntime::prepare` exposes
+  locate + prepare only, so a notebook UI can show whether a cell is
+  executable without running it. `NotebookRuntime` itself stays stateless —
+  no last-prepared/output/error tracking; the ports expose the methods.
+- **Lineage context keys renamed**: `dynrt:kernel.*` → `dynrt:dispatcher.*`
+  (`CTX_DISPATCHER_DESCRIPTOR/KERNELS/LAST_CELL/CELLS/CELL`); `REF_KERNEL` →
+  `REF_DISPATCHER` (`"dispatcher"`); descriptor `kind` is now `"dispatcher"`.
+- **Locator renamed**: `FileStoreLocator` → `NotebookFileStoreLocator`
+  (file `locators/notebook_file_store.rs`, id `"notebook-file-store"`) — the
+  name says it resolves raw `.ipynb` notebook files. The cargo feature stays
+  `file-store` (it also gates the general-purpose `adapters::nbformat`
+  validator).

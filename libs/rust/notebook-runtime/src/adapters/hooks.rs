@@ -1,7 +1,7 @@
 //! Hook helpers for kernel adapters (ADR 0011) — the runtime itself has no
 //! concept of hooks. Hooks live in the context entity under
 //! [`CTX_HOOKS`](crate::adapters::keys::CTX_HOOKS); each hook is a
-//! callable-kind CELL that the adapter executes through its own kernel around
+//! callable-kind CELL that the adapter executes through its own dispatcher around
 //! `execute` — [`hook_cell_with_input`] marks the cell (`metadata.dynrt.hook`)
 //! and passes the current output as `metadata.dynrt.args.input`. Reserved
 //! keys: `begin` (once before, no input), `output` (with input = the result;
@@ -11,7 +11,9 @@ use dyn_rt_reflect::Reflect;
 
 use crate::adapters::keys::CTX_HOOKS;
 use crate::domain::nbformat::{DYNRT_ARGS, DYNRT_HOOK};
-use crate::domain::{CapabilityNotFound, Context, EntityMap, KernelError, box_reflect, set_dynrt};
+use crate::domain::{
+    CapabilityNotFound, Context, EntityMap, KernelDispatcherError, box_reflect, set_dynrt,
+};
 use crate::entity_map;
 
 pub use crate::adapters::keys::{CTX_HOOKS as HOOKS_KEY, HOOK_BEGIN, HOOK_END, HOOK_OUTPUT};
@@ -46,7 +48,7 @@ pub fn hook_cell(hooks: &EntityMap, key: &str) -> Option<EntityMap> {
 
 /// Fetch the hooks entity from a context. A [`CapabilityNotFound`] miss means
 /// "no hooks"; any other lookup failure propagates.
-pub async fn hooks_from(ctx: &dyn Context) -> Result<Option<EntityMap>, KernelError> {
+pub async fn hooks_from(ctx: &dyn Context) -> Result<Option<EntityMap>, KernelDispatcherError> {
     match ctx.get(CTX_HOOKS, None).await {
         Ok(value) => Ok(value.reflect_as_any().downcast_ref::<EntityMap>().cloned()),
         Err(err) if is_capability_not_found(&err) => Ok(None),
@@ -55,8 +57,8 @@ pub async fn hooks_from(ctx: &dyn Context) -> Result<Option<EntityMap>, KernelEr
 }
 
 /// Whether `err` is the standard capability-miss adapter error.
-pub fn is_capability_not_found(err: &KernelError) -> bool {
-    matches!(err, KernelError::Adapter(inner) if inner.downcast_ref::<CapabilityNotFound>().is_some())
+pub fn is_capability_not_found(err: &KernelDispatcherError) -> bool {
+    matches!(err, KernelDispatcherError::Adapter(inner) if inner.downcast_ref::<CapabilityNotFound>().is_some())
 }
 
 /// Prepare a hook cell for execution: mark it (`metadata.dynrt.hook = key`)

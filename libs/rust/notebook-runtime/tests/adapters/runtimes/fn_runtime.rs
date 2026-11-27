@@ -8,19 +8,19 @@ use std::rc::Rc;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_notebook_runtime::adapters::keys::{
-    CTX_KERNEL_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
+    CTX_DISPATCHER_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
 };
 use dyn_rt_notebook_runtime::adapters::locators::fn_locator::{FN_ID, REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::adapters::runtimes::FnRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockLocator, recording_handler};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
-    CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA,
+    CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_KERNEL, DYNRT_METADATA,
 };
 use dyn_rt_notebook_runtime::domain::{
-    Context, EntityMap, Kernel, KernelError, Locator, box_reflect,
+    Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator, box_reflect,
 };
-use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map};
+use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of, set_dynrt};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -65,7 +65,11 @@ struct AppName;
 
 #[async_trait(?Send)]
 impl Handler for AppName {
-    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
+    async fn call(
+        &self,
+        ctx: &dyn Context,
+        _args: &EntityMap,
+    ) -> Result<EntityMap, KernelDispatcherError> {
         let name = ctx
             .get("app.name", None)
             .await
@@ -91,6 +95,7 @@ struct Probe {
     descriptor_kind: Option<String>,
     descriptor_contracts: Vec<String>,
     descriptor_languages: Vec<String>,
+    prepared_kernel: Option<String>,
 }
 
 struct FnCase {
@@ -114,6 +119,7 @@ struct ProbeExpect {
     descriptor_kind: Option<String>,
     descriptor_contracts: Option<Vec<String>>,
     descriptor_languages: Option<Vec<String>>,
+    prepared_kernel: Option<String>,
 }
 
 fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
@@ -214,6 +220,14 @@ fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
             ));
         }
     }
+    if let Some(w) = &want.prepared_kernel {
+        if probe.prepared_kernel.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "prepared kernel: expected {w:?}, got {:?}",
+                probe.prepared_kernel
+            ));
+        }
+    }
 }
 
 #[test]
@@ -266,13 +280,13 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 error_contains: Some(
-                    "kernel: adapter error: missing required arg \"b\" for fn \"add\"".to_string(),
+                    "dispatcher: adapter error: missing required arg \"b\" for fn \"add\"".to_string(),
                 ),
                 ..ProbeExpect::default()
             },
         },
         FnCase {
-            test_title: Some("an unknown fn slug is KernelError::NotFound".to_string()),
+            test_title: Some("an unknown fn slug is KernelDispatcherError::NotFound".to_string()),
             run: || {
                 let runtime = FnRuntime::new().into_runtime();
                 let reference = reference_fn("nope", entity_map! {});
@@ -283,7 +297,7 @@ fn fn_runtime_cases() {
                 }
             },
             expected: ProbeExpect {
-                error_contains: Some("kernel: no kernel found".to_string()),
+                error_contains: Some("dispatcher: no kernel found".to_string()),
                 ..ProbeExpect::default()
             },
         },
@@ -308,7 +322,7 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 error_contains: Some(
-                    "kernel: adapter error: unsupported signature: script".to_string(),
+                    "dispatcher: adapter error: unsupported signature: script".to_string(),
                 ),
                 ..ProbeExpect::default()
             },
@@ -442,7 +456,7 @@ fn fn_runtime_cases() {
                 let locator_id = runtime.locator.id().to_string();
                 let ctx = block_on(runtime.kernel.context()).expect("context");
                 let descriptor =
-                    block_on(ctx.get(CTX_KERNEL_DESCRIPTOR, None)).expect("descriptor");
+                    block_on(ctx.get(CTX_DISPATCHER_DESCRIPTOR, None)).expect("descriptor");
                 let descriptor = descriptor
                     .reflect_as_any()
                     .downcast_ref::<EntityMap>()
@@ -482,9 +496,60 @@ fn fn_runtime_cases() {
                 kernel_id: Some(FN_ID.to_string()),
                 locator_id: Some(FN_ID.to_string()),
                 descriptor_id: Some(FN_ID.to_string()),
-                descriptor_kind: Some("kernel".to_string()),
+                descriptor_kind: Some("dispatcher".to_string()),
                 descriptor_contracts: Some(vec!["callable".to_string()]),
                 descriptor_languages: Some(vec!["rust".to_string()]),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "prepare alone records the resolved kernel id at metadata.dynrt.kernel (no execution)"
+                    .to_string(),
+            ),
+            run: || {
+                let fnrt = FnRuntime::new().register(
+                    "add",
+                    &["a", "b"],
+                    handler(|_ctx, _args| Ok(entity_map! {})),
+                );
+                let prepared = block_on(fnrt.kernel.prepare(&callable_cell("add"))).expect("prepare");
+                Probe {
+                    prepared_kernel: kernel_id_of(&prepared.cell).map(|s| s.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                prepared_kernel: Some(FN_ID.to_string()),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "a cell hinting at another kernel id fails resolution with NotFound (not executable here)"
+                    .to_string(),
+            ),
+            run: || {
+                let mut cell = callable_cell("add");
+                set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect("python".to_string()));
+                let mut locator = MockLocator::new();
+                locator.add("nb", "c1", cell);
+                let kernel = FnRuntime::new()
+                    .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
+                    .kernel;
+                let runtime = NotebookRuntime::new(locator, kernel);
+                let reference =
+                    entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                error_contains: Some(
+                    "dispatcher: no kernel found: cell requests kernel \"python\"".to_string(),
+                ),
                 ..ProbeExpect::default()
             },
         },
@@ -518,5 +583,6 @@ fn empty_probe() -> Probe {
         descriptor_kind: None,
         descriptor_contracts: Vec::new(),
         descriptor_languages: Vec::new(),
+        prepared_kernel: None,
     }
 }

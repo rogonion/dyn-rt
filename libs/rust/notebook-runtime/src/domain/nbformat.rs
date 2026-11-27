@@ -35,9 +35,22 @@ pub const DYNRT_ARGS: &str = "args";
 /// kernels can tell hook executions apart from real cell executions (lineage).
 pub const DYNRT_HOOK: &str = "hook";
 
-/// `metadata.dynrt.kernel`: routing hint — the kernel `id()` that should
-/// execute this cell (used by polyglot registries).
+/// `metadata.dynrt.kernel`: the kernel `id()` that will execute this cell.
+/// A caller may set it as a routing HINT (polyglot dispatchers route on it);
+/// `KernelDispatcher::prepare` overwrites it with the RESOLVED kernel id —
+/// `Ok` from `prepare` means a kernel was found, and `execute` reads the
+/// resolution from here instead of looking the kernel up again.
 pub const DYNRT_KERNEL: &str = "kernel";
+
+/// The resolved (or hinted) kernel id of a cell: `metadata.dynrt.kernel` as a
+/// string, when present.
+pub fn kernel_id_of(cell: &EntityMap) -> Option<&str> {
+    cell.get(CELL_METADATA)
+        .and_then(|metadata| metadata.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|metadata| metadata.get(DYNRT_METADATA))
+        .and_then(|dynrt| dynrt.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|dynrt| dynrt.get_str(DYNRT_KERNEL))
+}
 
 /// Reserved mime key in an output's `data` bundle that carries a directive
 /// (`{kind:"invoke", notebook, cell, args, strategy}`).

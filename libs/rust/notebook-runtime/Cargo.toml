@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-notebook-runtime"
-description = "dyn-rt notebook-runtime module (ADR 0011): the execution runtime for nbformat notebooks — NotebookRuntime composing Locator/Kernel ports (with a kernel-provided Context) over open reflected entity maps."
+description = "dyn-rt notebook-runtime module (ADR 0011): the execution runtime for nbformat notebooks — NotebookRuntime composing Locator/KernelDispatcher ports (with a dispatcher-provided Context) over open reflected entity maps."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ homepage.workspace = true
 readme = "README.md"
 
 [features]
-# FileStoreLocator adapter: reads raw nbformat v4 .ipynb files and validates
+# NotebookFileStoreLocator adapter: reads raw nbformat v4 .ipynb files and validates
 # them at the file boundary against the OFFICIAL nbformat v4 JSON Schema
 # (checked in at libs/schemas/nbformat/v4/nbformat.v4.schema.json, shared with the TS port). serde_json
 # and jsonschema are imported ONLY in src/adapters/ behind the file-store

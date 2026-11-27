@@ -3,7 +3,7 @@
 //! only the one-cell pipeline (locate / execute / hook), and adapters extend
 //! them through the `Adapter(Box<dyn Error>)` variant — the typical Rust
 //! extension mechanism (a transparent source variant; `Error::source()`
-//! chains to it). `RunnerError` wraps the per-stage errors. The standard
+//! chains to it). `NotebookRuntimeError` wraps the per-stage errors. The standard
 //! adapter-level errors (`UnsupportedSignature`, `CapabilityNotFound`) live
 //! here for adapters to reuse; adapters may equally box their own error enums.
 
@@ -14,9 +14,9 @@ pub const ERR_UNSUPPORTED_SIGNATURE: &str = "unsupported_signature";
 /// Standard error code for [`CapabilityNotFound`].
 pub const ERR_CAPABILITY_NOT_FOUND: &str = "capability_not_found";
 
-/// Standard adapter error: the kernel does not serve this execution kind —
+/// Standard adapter error: the dispatcher does not serve this execution kind —
 /// never a silent fallback to another kind. Boxed into
-/// [`KernelError::Adapter`].
+/// [`KernelDispatcherError::Adapter`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsupportedSignature(pub String);
 
@@ -29,7 +29,7 @@ impl fmt::Display for UnsupportedSignature {
 impl std::error::Error for UnsupportedSignature {}
 
 /// Standard adapter error: a context capability lookup missed (capability
-/// must exist — a miss is explicit). Boxed into [`KernelError::Adapter`].
+/// must exist — a miss is explicit). Boxed into [`KernelDispatcherError::Adapter`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CapabilityNotFound(pub String);
 
@@ -75,42 +75,42 @@ impl std::error::Error for LocatorError {
     }
 }
 
-/// Errors from the [`Kernel`](super::ports::Kernel) port (which is its own
-/// registry: `execute` resolves the concrete kernel for a cell internally).
-/// Also the error of [`Context`](super::ports::Context) lookups — the
-/// context is kernel-provided.
+/// Errors from the [`KernelDispatcher`](super::ports::KernelDispatcher) port
+/// (which is its own registry: `prepare` resolves the concrete kernel for a
+/// cell). Also the error of [`Context`](super::ports::Context) lookups — the
+/// context is dispatcher-provided.
 #[non_exhaustive]
 #[derive(Debug)]
-pub enum KernelError {
+pub enum KernelDispatcherError {
     /// No kernel registered / matched the cell.
     NotFound(String),
-    /// The kernel failed to execute the cell.
+    /// The dispatcher failed to execute the cell.
     Execute(String),
     /// Adapter-defined failure (unsupported signature, capability not found,
     /// budget exceeded, DAG rule, …), boxed; downcast via `Error::source()`.
     Adapter(Box<dyn std::error::Error>),
 }
 
-impl fmt::Display for KernelError {
+impl fmt::Display for KernelDispatcherError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KernelError::NotFound(msg) => write!(f, "no kernel found: {msg}"),
-            KernelError::Execute(msg) => write!(f, "kernel execution failed: {msg}"),
-            KernelError::Adapter(err) => write!(f, "adapter error: {err}"),
+            KernelDispatcherError::NotFound(msg) => write!(f, "no kernel found: {msg}"),
+            KernelDispatcherError::Execute(msg) => write!(f, "kernel execution failed: {msg}"),
+            KernelDispatcherError::Adapter(err) => write!(f, "adapter error: {err}"),
         }
     }
 }
 
-impl std::error::Error for KernelError {
+impl std::error::Error for KernelDispatcherError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            KernelError::Adapter(err) => Some(err.as_ref()),
+            KernelDispatcherError::Adapter(err) => Some(err.as_ref()),
             _ => None,
         }
     }
 }
 
-/// Errors from hook cells executed by adapters around the kernel call.
+/// Errors from hook cells executed by adapters around the dispatcher's `execute` call.
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum CallbackError {
@@ -139,41 +139,41 @@ impl std::error::Error for CallbackError {
 }
 
 /// The NotebookRuntime-level error: which stage of the one-cell pipeline failed. (The
-/// runner has no hook stage — hooks are adapter-driven — so adapters box
-/// [`CallbackError`] into [`KernelError::Adapter`] instead.)
+/// NotebookRuntime has no hook stage — hooks are adapter-driven — so adapters box
+/// [`CallbackError`] into [`KernelDispatcherError::Adapter`] instead.)
 #[non_exhaustive]
 #[derive(Debug)]
-pub enum RunnerError {
+pub enum NotebookRuntimeError {
     Locator(LocatorError),
-    Kernel(KernelError),
+    Dispatcher(KernelDispatcherError),
 }
 
-impl fmt::Display for RunnerError {
+impl fmt::Display for NotebookRuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RunnerError::Locator(e) => write!(f, "locator: {e}"),
-            RunnerError::Kernel(e) => write!(f, "kernel: {e}"),
+            NotebookRuntimeError::Locator(e) => write!(f, "locator: {e}"),
+            NotebookRuntimeError::Dispatcher(e) => write!(f, "dispatcher: {e}"),
         }
     }
 }
 
-impl std::error::Error for RunnerError {
+impl std::error::Error for NotebookRuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            RunnerError::Locator(e) => Some(e),
-            RunnerError::Kernel(e) => Some(e),
+            NotebookRuntimeError::Locator(e) => Some(e),
+            NotebookRuntimeError::Dispatcher(e) => Some(e),
         }
     }
 }
 
-impl From<LocatorError> for RunnerError {
+impl From<LocatorError> for NotebookRuntimeError {
     fn from(e: LocatorError) -> Self {
-        RunnerError::Locator(e)
+        NotebookRuntimeError::Locator(e)
     }
 }
 
-impl From<KernelError> for RunnerError {
-    fn from(e: KernelError) -> Self {
-        RunnerError::Kernel(e)
+impl From<KernelDispatcherError> for NotebookRuntimeError {
+    fn from(e: KernelDispatcherError) -> Self {
+        NotebookRuntimeError::Dispatcher(e)
     }
 }

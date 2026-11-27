@@ -3,7 +3,7 @@
 //! (base enums + adapter extension), and the execution-kind dispatch.
 
 use dyn_rt_notebook_runtime::{
-    CallbackError, CapabilityNotFound, KernelError, LocatorError, RunnerError,
+    CallbackError, CapabilityNotFound, KernelDispatcherError, LocatorError, NotebookRuntimeError,
     UnsupportedSignature, box_reflect, entity_map,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -119,7 +119,7 @@ fn entity_map_cases() {
 
 #[test]
 fn error_display_covers_all_variants() {
-    let cases: Vec<(RunnerError, &str)> = vec![
+    let cases: Vec<(NotebookRuntimeError, &str)> = vec![
         (
             LocatorError::InvalidNotebook("bad".into()).into(),
             "locator: invalid notebook: bad",
@@ -133,16 +133,16 @@ fn error_display_covers_all_variants() {
             "locator: unsupported reference: s3://",
         ),
         (
-            KernelError::NotFound("py".into()).into(),
-            "kernel: no kernel found: py",
+            KernelDispatcherError::NotFound("py".into()).into(),
+            "dispatcher: no kernel found: py",
         ),
         (
-            KernelError::Execute("boom".into()).into(),
-            "kernel: kernel execution failed: boom",
+            KernelDispatcherError::Execute("boom".into()).into(),
+            "dispatcher: kernel execution failed: boom",
         ),
         (
-            KernelError::Adapter(Box::new(UnsupportedSignature("script".into()))).into(),
-            "kernel: adapter error: unsupported signature: script",
+            KernelDispatcherError::Adapter(Box::new(UnsupportedSignature("script".into()))).into(),
+            "dispatcher: adapter error: unsupported signature: script",
         ),
     ];
     for (err, expected) in cases {
@@ -154,7 +154,7 @@ fn error_display_covers_all_variants() {
         "reference not found: x"
     );
     // CallbackError is a standalone standard error adapters box into
-    // KernelError::Adapter (the runtime has no callback stage)
+    // KernelDispatcherError::Adapter (the runtime has no callback stage)
     assert_eq!(
         CallbackError::Failed("io".into()).to_string(),
         "callback failed: io"
@@ -165,11 +165,11 @@ fn error_display_covers_all_variants() {
     );
     // the Adapter variant chains through Error::source() (the typical
     // extension mechanism)
-    let err = KernelError::Adapter(Box::new(UnsupportedSignature("callable".into())));
+    let err = KernelDispatcherError::Adapter(Box::new(UnsupportedSignature("callable".into())));
     let source = std::error::Error::source(&err).expect("Adapter variant must expose its source");
     assert_eq!(source.to_string(), "unsupported signature: callable");
-    let runner_err: RunnerError = err.into();
-    assert!(std::error::Error::source(&runner_err).is_some());
+    let runtime_err: NotebookRuntimeError = err.into();
+    assert!(std::error::Error::source(&runtime_err).is_some());
 }
 
 // ---------------------------------------------------------------------------
