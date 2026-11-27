@@ -43,3 +43,21 @@ pub const CTX_KERNEL_CELL: &str = "dynrt:kernel.cell";
 pub const HOOK_BEGIN: &str = "begin";
 pub const HOOK_OUTPUT: &str = "output";
 pub const HOOK_END: &str = "end";
+
+/// Reference routing keys: which locator / kernel a reference or cell targets
+/// (a polyglot runtime routes on these plus each port's `id()`).
+pub const REF_LOCATOR: &str = "locator";
+pub const REF_KERNEL: &str = "kernel";
+
+/// Standard descriptor entity keys — every locator/kernel identifies itself
+/// with an entity using these (kernels expose theirs via
+/// `dynrt:kernel.descriptor` / `dynrt:kernel.kernels`).
+pub const DESC_ID: &str = "id";
+/// `"locator"` | `"kernel"`.
+pub const DESC_KIND: &str = "kind";
+/// Locators: the reference schemes they serve (e.g. `["file"]`).
+pub const DESC_SCHEMES: &str = "schemes";
+/// Kernels: the execution kinds they serve (e.g. `["callable"]`).
+pub const DESC_CONTRACTS: &str = "contracts";
+/// Kernels: the languages they execute (e.g. `["rust"]`).
+pub const DESC_LANGUAGES: &str = "languages";

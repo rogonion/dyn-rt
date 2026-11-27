@@ -253,3 +253,37 @@ kernels):
   kernel's execution environment. The callable mode is the notebook-metadata
   extension (like magics). The runtime executes ONE cell per `run`; play /
   play-all / DAG entry are caller or adapter context.
+
+## Amendment 4 — port ids, routing keys, and the FnRuntime (2026-11-26)
+
+- **Id/routing system**: `Locator::id()` and `Kernel::id()` (default
+  `type_name`) give every port a stable, cross-language identifier. Adapter
+  vocabulary keys live in `adapters/keys.rs`: `REF_LOCATOR`/`REF_KERNEL`
+  (reference fields naming which locator/kernel a reference targets),
+  `DESC_ID`/`DESC_KIND`/`DESC_SCHEMES`/`DESC_CONTRACTS`/`DESC_LANGUAGES`
+  (descriptor fields), plus the earlier `CTX_*` context keys. The domain
+  keeps only wire-contract keys; the cell-level routing hint is
+  `metadata.dynrt.kernel` (`domain::nbformat::DYNRT_KERNEL`). A future
+  polyglot runtime routes by these ids/hints without the core knowing.
+- **FnRuntime** (first adapter-built runtime, under `adapters/`): an
+  in-program Rust function runtime.
+  - `FnLocator` (`adapters/locators/fn_locator.rs`, id `fn`): resolves a
+    `{fn: <slug>, args: {...}}` reference into a callable cell. Resolution
+    only — the executable handler cannot ride in the cell (`Native` is
+    Send+Sync; handlers may not be), so the slug is the portable token.
+  - `FnKernel` (`adapters/kernels/fn_kernel.rs`, id `fn`): holds the
+    function registry (`FnEntry` = handler + required args), serves the
+    callable contract only (script cells get `UnsupportedSignature`), checks
+    required args (`FnError::MissingArg`, boxed via `KernelError::Adapter`),
+    drives `dynrt:hooks` cells itself (guarded by the `dynrt.hook` marker to
+    avoid recursion), and builds its context via `full_context()`: `dynrt:*`
+    capability keys answer through an `OverlayContext`, host keys through a
+    `MapContext`.
+  - `FnRuntime` (`adapters/runtimes/fn_runtime.rs`): bundle with
+    `register`/`with_capability`/`into_runtime()` composing the two ports.
+  - Separation of duties kept deliberately: locator = registry of
+    _references_, kernel = registry of _executables_; both ports stay
+    independent so a future PolyglotRuntime can mix locators and kernels.
+- **Planned first customers**: the FnRuntime is the intended vehicle for
+  revisiting the dynamic-function/hook bits of `schema` (validators,
+  converters) and `metadatamodel`.

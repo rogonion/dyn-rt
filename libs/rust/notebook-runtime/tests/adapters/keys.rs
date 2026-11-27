@@ -5,7 +5,8 @@
 use dyn_rt_notebook_runtime::adapters::hooks::{HOOK_BEGIN, HOOK_END, HOOK_OUTPUT, HOOKS_KEY};
 use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_CELL, CTX_KERNEL_CELL, CTX_KERNEL_CELLS, CTX_KERNEL_DESCRIPTOR, CTX_KERNEL_KERNELS,
-    CTX_KERNEL_LAST_CELL, CTX_RUN,
+    CTX_KERNEL_LAST_CELL, CTX_RUN, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
+    DESC_SCHEMES, REF_KERNEL, REF_LOCATOR,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -23,6 +24,13 @@ fn key_registry_cases() {
         ("begin", HOOK_BEGIN),
         ("output", HOOK_OUTPUT),
         ("end", HOOK_END),
+        ("locator", REF_LOCATOR),
+        ("kernel", REF_KERNEL),
+        ("id", DESC_ID),
+        ("kind", DESC_KIND),
+        ("schemes", DESC_SCHEMES),
+        ("contracts", DESC_CONTRACTS),
+        ("languages", DESC_LANGUAGES),
     ];
     let mut report = TestReport::new(
         "key_registry_cases",

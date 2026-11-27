@@ -2,3 +2,4 @@
 
 #[cfg(feature = "file-store")]
 pub mod file_store;
+pub mod fn_locator;

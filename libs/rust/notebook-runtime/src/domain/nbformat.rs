@@ -35,6 +35,10 @@ pub const DYNRT_ARGS: &str = "args";
 /// kernels can tell hook executions apart from real cell executions (lineage).
 pub const DYNRT_HOOK: &str = "hook";
 
+/// `metadata.dynrt.kernel`: routing hint — the kernel `id()` that should
+/// execute this cell (used by polyglot registries).
+pub const DYNRT_KERNEL: &str = "kernel";
+
 /// Reserved mime key in an output's `data` bundle that carries a directive
 /// (`{kind:"invoke", notebook, cell, args, strategy}`).
 pub const DIRECTIVE_MIME: &str = "application/vnd.dynrt.directive+json";

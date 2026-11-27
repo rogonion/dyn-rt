@@ -31,6 +31,12 @@ use super::error::{CapabilityNotFound, KernelError, LocatorError};
 /// what its references mean.
 #[async_trait(?Send)]
 pub trait Locator {
+    /// Stable identity slug of this locator (routing/introspection in
+    /// polyglot compositions). Default: the type name.
+    fn id(&self) -> &str {
+        std::any::type_name::<Self>()
+    }
+
     /// Resolve `reference` (an opaque entity, e.g. `{notebook, cell}`) into
     /// the resolved-cell entity.
     async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError>;
@@ -94,6 +100,12 @@ pub struct PreparedCell {
 /// own `execute` calls — the runtime has no concept of them.
 #[async_trait(?Send)]
 pub trait Kernel {
+    /// Stable identity slug of this kernel (routing/introspection in
+    /// polyglot compositions). Default: the type name.
+    fn id(&self) -> &str {
+        std::any::type_name::<Self>()
+    }
+
     /// The kernel's ambient context — no cell needed; answers
     /// `dynrt:kernel.descriptor` / `dynrt:kernel.kernels` for introspection
     /// plus the host capabilities. Default: [`EmptyContext`].

@@ -4,6 +4,6 @@ The dyn-rt **notebook-runtime module** (ADR 0011): the execution runtime for nbf
 
 Cells are the execution unit; script cells carry source text for a foreign runtime, callable cells use the notebook-metadata extension (`metadata.dynrt`: `contract`/`fn`/`args`) for same-program execution. The kernel-provided `Context` carries host capabilities, lineage (`dynrt:*` keys) and hooks (`dynrt:hooks`), all adapter-driven; DAG continuation, budgets and streaming are adapter policy underneath the single `execute`. Entities are open, insertion-ordered maps of `Box<dyn Reflect>` (values can be anything reflect-able, including `Native`-wrapped payloads).
 
-Layout: `src/domain/` (entity map, port traits, wire-contract keys, extensible base errors), `src/application/` (`NotebookRuntime`, `execute_cell`), `src/adapters/` organized by port (`locators/`, `contexts/`, `runtimes/` with the testkit mock) plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`).
+Layout: `src/domain/` (entity map, port traits, wire-contract keys, extensible base errors), `src/application/` (`NotebookRuntime`, `execute_cell`), `src/adapters/` organized by port — `locators/` (file-store, fn), `kernels/` (fn), `contexts/` (map, overlay), `runtimes/` (testkit mock, `FnRuntime` bundle) — plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`).
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

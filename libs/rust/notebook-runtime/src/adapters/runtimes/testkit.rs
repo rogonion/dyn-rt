@@ -102,6 +102,10 @@ impl Default for MockLocator {
 
 #[async_trait(?Send)]
 impl Locator for MockLocator {
+    fn id(&self) -> &str {
+        "mock"
+    }
+
     async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
         let notebook = reference.get_str("notebook").unwrap_or("");
         let cell = reference.get_str("cell").unwrap_or("");
@@ -114,35 +118,10 @@ impl Locator for MockLocator {
 }
 
 // ---------------------------------------------------------------------------
-// Handler: a callable handler — (context, args) → result (async_trait)
+// Handler: shared with the fn runtime (defined in `runtimes/mod.rs`)
 // ---------------------------------------------------------------------------
 
-#[async_trait(?Send)]
-pub trait Handler {
-    async fn call(&self, ctx: &dyn Context, args: &EntityMap) -> Result<EntityMap, KernelError>;
-}
-
-/// Wrap a synchronous closure as a boxed [`Handler`].
-pub fn handler<F>(f: F) -> Box<dyn Handler>
-where
-    F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError> + 'static,
-{
-    struct FnHandler<F>(F);
-    #[async_trait(?Send)]
-    impl<F> Handler for FnHandler<F>
-    where
-        F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError>,
-    {
-        async fn call(
-            &self,
-            ctx: &dyn Context,
-            args: &EntityMap,
-        ) -> Result<EntityMap, KernelError> {
-            (self.0)(ctx, args)
-        }
-    }
-    Box::new(FnHandler(f))
-}
+pub use super::{Handler, handler};
 
 /// A handler that records `label` (plus `(input)` when args carry an `input`)
 /// into `log` and returns `respond` (or an empty entity).
@@ -392,6 +371,10 @@ fn outputs_of(result: &EntityMap) -> Vec<EntityMap> {
 
 #[async_trait(?Send)]
 impl Kernel for MockKernel {
+    fn id(&self) -> &str {
+        "mock"
+    }
+
     async fn context(&self) -> Result<Box<dyn Context>, KernelError> {
         Ok(Box::new(self.mock_context(None)))
     }

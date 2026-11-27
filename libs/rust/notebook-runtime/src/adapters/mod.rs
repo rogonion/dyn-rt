@@ -8,6 +8,7 @@
 pub mod block_on;
 pub mod contexts;
 pub mod hooks;
+pub mod kernels;
 pub mod keys;
 pub mod kind;
 pub mod locators;

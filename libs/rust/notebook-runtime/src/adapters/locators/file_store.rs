@@ -57,6 +57,10 @@ impl FileStoreLocator {
 
 #[async_trait(?Send)]
 impl Locator for FileStoreLocator {
+    fn id(&self) -> &str {
+        "file-store"
+    }
+
     async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
         let path = self.reference_path(reference)?;
         let text = std::fs::read_to_string(&path)
