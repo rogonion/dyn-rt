@@ -12,7 +12,7 @@ use dyn_rt_reflect::Reflect;
 use crate::adapters::kernels::fn_kernel::FnKernel;
 use crate::adapters::locators::fn_locator::{FN_ID, FnLocator};
 use crate::adapters::runtimes::Handler;
-use crate::application::NotebookRuntime;
+use crate::adapters::runtimes::composed::ComposedNotebookRuntime;
 
 pub use crate::adapters::kernels::fn_kernel::{FnEntry, FnError};
 pub use crate::adapters::locators::fn_locator::{REF_ARGS, REF_FN};
@@ -49,8 +49,8 @@ impl FnRuntime {
         FN_ID
     }
 
-    pub fn into_runtime(self) -> NotebookRuntime<FnLocator, FnKernel> {
-        NotebookRuntime::new(self.locator, self.kernel)
+    pub fn into_runtime(self) -> ComposedNotebookRuntime {
+        ComposedNotebookRuntime::new(self.locator, self.kernel)
     }
 }
 

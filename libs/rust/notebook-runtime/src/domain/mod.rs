@@ -4,8 +4,8 @@
 //! are `Box<dyn Reflect>`.
 //!
 //! The core has no concept of execution kind, run info, hooks, streams or
-//! budgets — those live in application/adapters (the kind vocabulary in
-//! `adapters::kind`, run info in `application::context`).
+//! budgets — those live in adapters (the kind vocabulary in `adapters::kind`,
+//! run info in `adapters::run`).
 
 pub mod entity;
 pub mod error;
@@ -15,7 +15,11 @@ pub mod ports;
 pub use entity::{EntityMap, box_reflect};
 pub use error::{
     CallbackError, CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE,
-    KernelDispatcherError, LocatorError, NotebookRuntimeError, UnsupportedSignature,
+    KernelDispatcherError, LocatorError, NotebookCellExecutorError, NotebookRuntimeError,
+    UnsupportedSignature,
 };
 pub use nbformat::{kernel_id_of, set_dynrt};
-pub use ports::{Context, EmptyContext, KernelDispatcher, Locator, PreparedCell};
+pub use ports::{
+    Context, EmptyContext, KernelDispatcher, Locator, NotebookCellExecutor, NotebookRuntime,
+    PreparedCell, with_args,
+};

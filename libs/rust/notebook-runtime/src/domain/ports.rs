@@ -2,15 +2,18 @@
 //! dispatcher-provided `Context`. Definitions live here in domain;
 //! implementations live in adapters.
 //!
-//! The core is deliberately dumb: the NotebookRuntime brings the ports
-//! together and executes exactly ONE cell — `locate →
-//! dispatcher.prepare(cell) → dispatcher.execute(cell, ctx)`. It has no
-//! concept of hooks, streams, DAGs or budgets: those are adapter policy.
-//! There is no separate finder port: resolving the concrete kernel for a
-//! cell is part of `KernelDispatcher::prepare` itself (the dispatcher is
-//! the registry implicitly), and no script/callable split in the port: the
-//! execution kind is data in the cell (`metadata.dynrt.contract`), so
-//! script vs callable semantics live purely in the adapter layer.
+//! Plus two more ports (ADR 0011 amendment 6): [`NotebookCellExecutor`] —
+//! what executes exactly ONE located cell — and [`NotebookRuntime`] — the
+//! provider port that exposes (and lets you override) references to the
+//! `Locator`, `KernelDispatcher`, and `NotebookCellExecutor`. There is no
+//! application layer: the core is deliberately dumb, and the reference
+//! composition lives in adapters. The core has no concept of hooks, streams,
+//! DAGs or budgets: those are adapter policy. There is no separate finder
+//! port: resolving the concrete kernel for a cell is part of
+//! `KernelDispatcher::prepare` itself (the dispatcher is the registry
+//! implicitly), and no script/callable split in the ports: the execution
+//! kind is data in the cell (`metadata.dynrt.contract`), so script vs
+//! callable semantics live purely in the adapter layer.
 //!
 //! Async without an executor dependency: `#[async_trait(?Send)]` desugars the
 //! `async fn`s into boxed futures, keeping every trait dyn-compatible and the
@@ -24,8 +27,11 @@ use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
 use super::entity::{EntityMap, box_reflect};
-use super::error::{CapabilityNotFound, KernelDispatcherError, LocatorError};
-use super::nbformat::{DYNRT_KERNEL, set_dynrt};
+use super::error::{
+    CapabilityNotFound, KernelDispatcherError, LocatorError, NotebookCellExecutorError,
+    NotebookRuntimeError,
+};
+use super::nbformat::{DYNRT_ARGS, DYNRT_KERNEL, set_dynrt};
 
 /// Finds and resolves the cell that needs to be executed, from any kind of
 /// source (local files, remote URLs, in-memory) — each locator declares
@@ -144,4 +150,96 @@ pub trait KernelDispatcher {
         cell: &EntityMap,
         ctx: &dyn Context,
     ) -> Result<EntityMap, KernelDispatcherError>;
+}
+
+/// The notebook CELL EXECUTOR port: the thing that executes exactly ONE
+/// (already located) cell — `prepare_cell` is the cheap resolution check,
+/// `execute_cell` runs the cell (prepare + execute underneath).
+///
+/// Every [`KernelDispatcher`] is a cell executor (blanket impl below —
+/// prepare + execute IS cell execution), but the port is deliberately
+/// separate: a runtime provider may return a CUSTOM executor (caching,
+/// metering, DAG-driving, …) that is not a dispatcher at all.
+#[async_trait(?Send)]
+pub trait NotebookCellExecutor {
+    /// The cheap executability check: resolve + prepare the cell, no execution.
+    async fn prepare_cell(
+        &self,
+        cell: &EntityMap,
+    ) -> Result<PreparedCell, NotebookCellExecutorError>;
+
+    /// Execute exactly one cell.
+    async fn execute_cell(&self, cell: &EntityMap) -> Result<EntityMap, NotebookCellExecutorError>;
+}
+
+/// Every dispatcher is a cell executor: `execute_cell` = `prepare` + `execute`.
+#[async_trait(?Send)]
+impl<D: KernelDispatcher + ?Sized> NotebookCellExecutor for D {
+    async fn prepare_cell(
+        &self,
+        cell: &EntityMap,
+    ) -> Result<PreparedCell, NotebookCellExecutorError> {
+        Ok(self.prepare(cell).await?)
+    }
+
+    async fn execute_cell(&self, cell: &EntityMap) -> Result<EntityMap, NotebookCellExecutorError> {
+        let prepared = self.prepare(cell).await?;
+        Ok(self
+            .execute(&prepared.cell, prepared.context.as_ref())
+            .await?)
+    }
+}
+
+/// Clone `cell` and set `metadata.dynrt.args = args`.
+pub fn with_args(cell: &EntityMap, args: &EntityMap) -> EntityMap {
+    let mut out = cell.clone();
+    set_dynrt(&mut out, DYNRT_ARGS, box_reflect(args.clone()));
+    out
+}
+
+/// The notebook RUNTIME PROVIDER port: an adapter that provides a runtime by
+/// exposing references to the three ports — the [`Locator`] (the store), the
+/// [`KernelDispatcher`] (the registry/executor backend), and the
+/// [`NotebookCellExecutor`] (what actually executes one cell) — plus setters
+/// to override any of them. `run`/`prepare` are convenience defaults over
+/// `locator` + `cell_executor`; a provider may override them too (e.g. a
+/// DAG-driving runtime).
+#[async_trait(?Send)]
+pub trait NotebookRuntime {
+    /// Stable identity slug of this runtime provider. Default: the type name.
+    fn id(&self) -> &str {
+        std::any::type_name::<Self>()
+    }
+
+    fn locator(&self) -> &dyn Locator;
+    fn dispatcher(&self) -> &dyn KernelDispatcher;
+    fn cell_executor(&self) -> &dyn NotebookCellExecutor;
+
+    fn set_locator(&mut self, locator: Box<dyn Locator>);
+    fn set_dispatcher(&mut self, dispatcher: Box<dyn KernelDispatcher>);
+    fn set_cell_executor(&mut self, executor: Box<dyn NotebookCellExecutor>);
+
+    /// The one-call composition: locate the cell, then execute exactly that
+    /// one cell.
+    async fn run(&self, reference: &EntityMap) -> Result<EntityMap, NotebookRuntimeError> {
+        let cell = self.locator().locate(reference).await?;
+        Ok(self.cell_executor().execute_cell(&cell).await?)
+    }
+
+    /// The cheap resolution check: locate + `prepare_cell` only, never execute.
+    async fn prepare(&self, reference: &EntityMap) -> Result<PreparedCell, NotebookRuntimeError> {
+        let cell = self.locator().locate(reference).await?;
+        Ok(self.cell_executor().prepare_cell(&cell).await?)
+    }
+
+    /// `run` with `args` embedded at `cell.metadata.dynrt.args`.
+    async fn run_with_args(
+        &self,
+        reference: &EntityMap,
+        args: &EntityMap,
+    ) -> Result<EntityMap, NotebookRuntimeError> {
+        let cell = self.locator().locate(reference).await?;
+        let cell = with_args(&cell, args);
+        Ok(self.cell_executor().execute_cell(&cell).await?)
+    }
 }

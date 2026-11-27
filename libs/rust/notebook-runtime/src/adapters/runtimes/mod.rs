@@ -1,13 +1,16 @@
-//! Complete notebook-runtime compositions (all ports faked/wired in one
-//! place), one file per composition. `testkit` is the in-memory mock;
-//! `fn_runtime` is the in-program Rust function runtime (`FnLocator` +
-//! `FnKernel`, also usable standalone inside a polyglot runtime).
+//! Complete notebook-runtime compositions (all ports wired in one place),
+//! one file per composition. `composed` is the reference `NotebookRuntime`
+//! provider adapter; `testkit` is the in-memory mock; `fn_runtime` is the
+//! in-program Rust function runtime (`FnLocator` + `FnKernel`, also usable
+//! standalone inside a polyglot runtime).
 
+pub mod composed;
 pub mod fn_runtime;
 pub mod testkit;
 
 pub use crate::adapters::kernels::fn_kernel::{FnEntry, FnError, FnKernel};
 pub use crate::adapters::locators::fn_locator::{FN_ID, FnLocator, REF_ARGS, REF_FN};
+pub use composed::ComposedNotebookRuntime;
 pub use fn_runtime::FnRuntime;
 
 use async_trait::async_trait;

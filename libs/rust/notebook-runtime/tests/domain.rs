@@ -3,8 +3,8 @@
 //! (base enums + adapter extension), and the execution-kind dispatch.
 
 use dyn_rt_notebook_runtime::{
-    CallbackError, CapabilityNotFound, KernelDispatcherError, LocatorError, NotebookRuntimeError,
-    UnsupportedSignature, box_reflect, entity_map,
+    CallbackError, CapabilityNotFound, KernelDispatcherError, LocatorError,
+    NotebookCellExecutorError, NotebookRuntimeError, UnsupportedSignature, box_reflect, entity_map,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -169,6 +169,16 @@ fn error_display_covers_all_variants() {
     let source = std::error::Error::source(&err).expect("Adapter variant must expose its source");
     assert_eq!(source.to_string(), "unsupported signature: callable");
     let runtime_err: NotebookRuntimeError = err.into();
+    assert!(std::error::Error::source(&runtime_err).is_some());
+    // the cell-executor port has its OWN error enum, distinct from the
+    // runtime-level one: dispatcher failures chain cell executor -> runtime
+    let exec_err: NotebookCellExecutorError = KernelDispatcherError::NotFound("py".into()).into();
+    assert_eq!(exec_err.to_string(), "dispatcher: no kernel found: py");
+    let runtime_err: NotebookRuntimeError = exec_err.into();
+    assert_eq!(
+        runtime_err.to_string(),
+        "cell executor: dispatcher: no kernel found: py"
+    );
     assert!(std::error::Error::source(&runtime_err).is_some());
 }
 

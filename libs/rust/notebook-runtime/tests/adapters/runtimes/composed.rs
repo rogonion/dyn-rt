@@ -1,7 +1,8 @@
-//! Application suite for the notebook-runtime module (ADR 0004/0009):
-//! tests/application.rs mirrors src/application/ — the one-cell `NotebookRuntime`
-//! (locate → prepare → execute) and the reusable `execute_cell`, over the
-//! testkit fakes (including a mock kernel driving hooks + a DAG flow itself).
+//! Adapter suite for `src/adapters/runtimes/composed.rs` (ADR 0004/0009):
+//! the reference `NotebookRuntime` provider (`ComposedNotebookRuntime`) —
+//! `run` = locate → cell_executor.execute_cell (one cell), `prepare` = the
+//! cheap executability check — over the testkit fakes (including a mock
+//! dispatcher driving hooks + a DAG flow itself).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,6 +11,7 @@ use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_notebook_runtime::adapters::keys::{CTX_CELL, CTX_DISPATCHER_LAST_CELL, CTX_RUN};
 use dyn_rt_notebook_runtime::adapters::kind::ExecutionKind;
+use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{
     Handler, MockKernel, MockLocator, TestkitError, handler, recording_handler,
 };
@@ -318,7 +320,7 @@ fn runtime_cases() {
                 let kernel = MockKernel::new()
                     .with_script_outputs("c1", vec![stream_item("a"), stream_item("b")]);
                 let executions = kernel.executions.clone();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -347,7 +349,7 @@ fn runtime_cases() {
                 locator.add("nb", "add", callable_cell("add", "add", entity_map! { "a" => 1i64, "b" => 2i64 }));
                 let kernel = MockKernel::new().with_handler("add", add);
                 let executions = kernel.executions.clone();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "add");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), args_log)
@@ -369,7 +371,7 @@ fn runtime_cases() {
                     handler(|_ctx, args| Ok(entity_map! { "x" => args.get_i64("x").unwrap_or(-1) })),
                 );
                 let executions = kernel.executions.clone();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "get");
                 let args = entity_map! { "x" => 9i64 };
                 let outcome = block_on(runtime.run_with_args(&reference, &args));
@@ -403,7 +405,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, hook_log, empty_log(), empty_log())
@@ -430,7 +432,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, hook_log, empty_log(), empty_log())
@@ -452,7 +454,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "main", callable_cell("main", "snoop", entity_map! {}));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "main");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), snoop_log, empty_log())
@@ -484,7 +486,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), snoop_log, empty_log())
@@ -509,13 +511,13 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("dispatcher: adapter error: budget exceeded: max depth 1".to_string()),
+                error_contains: Some("cell executor: dispatcher: adapter error: budget exceeded: max depth 1".to_string()),
                 executions: Some(vec!["c1".to_string()]),
                 ..Expected::default()
             },
@@ -527,13 +529,13 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("dispatcher: adapter error: unsupported signature: script".to_string()),
+                error_contains: Some("cell executor: dispatcher: adapter error: unsupported signature: script".to_string()),
                 ..Expected::default()
             },
         },
@@ -544,13 +546,13 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "x", callable_cell("x", "nope", entity_map! {}));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "x");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("dispatcher: no kernel found".to_string()),
+                error_contains: Some("cell executor: dispatcher: no kernel found".to_string()),
                 ..Expected::default()
             },
         },
@@ -561,13 +563,13 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
-                error_contains: Some("dispatcher: adapter error: execution failed: boom".to_string()),
+                error_contains: Some("cell executor: dispatcher: adapter error: execution failed: boom".to_string()),
                 ..Expected::default()
             },
         },
@@ -577,7 +579,7 @@ fn runtime_cases() {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
                 let locator = MockLocator::new();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "missing");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -600,14 +602,14 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
             },
             expected: Expected {
                 error_contains: Some(
-                    "dispatcher: kernel execution failed: hook boom".to_string(),
+                    "cell executor: dispatcher: kernel execution failed: hook boom".to_string(),
                 ),
                 ..Expected::default()
             },
@@ -616,7 +618,7 @@ fn runtime_cases() {
 
     let mut report = TestReport::new(
         "runtime_cases",
-        "Application suite for src/application/: the one-cell NotebookRuntime + execute_cell over testkit fakes",
+        "Adapter suite for src/adapters/runtimes/composed.rs: the reference NotebookRuntime provider (ComposedNotebookRuntime) over testkit fakes",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -659,7 +661,7 @@ fn prepare_cases() {
                 locator.add("nb", "c1", script_cell("c1"));
                 let kernel = MockKernel::new().with_script_outputs("c1", vec![stream_item("a")]);
                 let executions = kernel.executions.clone();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -690,7 +692,7 @@ fn prepare_cases() {
                 locator.add("nb", "c1", cell);
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -707,7 +709,8 @@ fn prepare_cases() {
             },
             expected_kernel: None,
             expected_error_contains: Some(
-                "dispatcher: no kernel found: cell requests kernel \"python\"".to_string(),
+                "cell executor: dispatcher: no kernel found: cell requests kernel \"python\""
+                    .to_string(),
             ),
             expected_executions: Vec::new(),
         },
@@ -719,7 +722,7 @@ fn prepare_cases() {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
                 let locator = MockLocator::new();
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "missing")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -742,7 +745,7 @@ fn prepare_cases() {
 
     let mut report = TestReport::new(
         "prepare_cases",
-        "NotebookRuntime::prepare (src/application/): locate + dispatcher.prepare only — the executability check",
+        "NotebookRuntime::prepare (default over ComposedNotebookRuntime): locate + prepare_cell only — the executability check",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

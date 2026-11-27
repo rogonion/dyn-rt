@@ -5,11 +5,12 @@ The dyn-rt **notebook-runtime module** (ADR 0011): the execution runtime for nbf
 ## What a notebook runtime is
 
 - **Substrate**: nbformat v4 documents — JSON at the file boundary (validated against the official nbformat v4 JSON Schema by `NotebookFileStoreLocator`, behind the `file-store` feature), open `EntityMap`s in memory. Cells are the execution unit; a cell's kind is data (`metadata.dynrt.contract`): `script` cells carry source text for a foreign runtime, `callable` cells use the notebook-metadata extension (`metadata.dynrt.fn` + `args`) for same-program execution — like notebook magics.
-- **Two ports** (domain, `#[async_trait(?Send)]` — no executor dependency, dyn-compatible):
+- **Ports** (domain, `#[async_trait(?Send)]` — no executor dependency, dyn-compatible):
   - `Locator` — the notebook store: resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, a URL, …) into a resolved cell entity, from any source (local files, remote, in-memory).
   - `KernelDispatcher` — the registry + executor: `prepare(cell)` **resolves** the concrete kernel for the cell (records its `id()` at `metadata.dynrt.kernel` in the cell entity; `NotFound` = no kernel serves this cell) and provides the accompanying `Context`; `execute(cell, ctx)` runs the resolved cell and returns the result entity.
   - `Context` — the dispatcher-provided execution environment: capability lookup `get(key, args)`; reserved `dynrt:*` keys are framework lineage (`dynrt:dispatcher.*`), everything else is a host capability. A miss is an explicit `capability_not_found` error, never a silent default.
-- **The runtime** (`NotebookRuntime`, application layer): a dumb, stateless middleman — `run(reference)` = `locate → dispatcher.prepare → dispatcher.execute`, exactly ONE cell per call. `prepare(reference)` alone is the cheap executability check (a notebook UI can show "runnable" without executing anything).
+  - `NotebookCellExecutor` — what executes exactly ONE located cell: `prepare_cell` (cheap resolution check) / `execute_cell`. Every `KernelDispatcher` is one (blanket impl), but a provider may return a custom executor instead. Its failures are the distinct `NotebookCellExecutorError`.
+  - `NotebookRuntime` — the PROVIDER port: an adapter that provides a runtime by exposing references to the three ports — `locator()`, `dispatcher()`, `cell_executor()` — plus `set_locator`/`set_dispatcher`/`set_cell_executor` to override any of them. Default `run(reference)` = `locate → cell_executor.execute_cell` (exactly ONE cell per call); `prepare(reference)` alone is the cheap executability check (a notebook UI can show "runnable" without executing); `run_with_args` embeds args. The reference composition is the `ComposedNotebookRuntime` adapter (`adapters::runtimes`) — there is no application layer.
 
 ## Where notebook features live (adapter layer, by design)
 
@@ -21,13 +22,13 @@ Notebook UIs (play one cell = one `run`; play all = loop `run`; the UI's dispatc
 
 ## Building a custom runtime
 
-Implement the two ports and compose them (full worked example in `docs/examples/rust/notebook-runtime.md`):
+Implement the ports, then either compose them with the reference adapter or implement the provider port yourself (full worked example in `docs/examples/rust/notebook-runtime.md`):
 
 1. `Locator`: `id()` + `locate(reference) -> Result<EntityMap, LocatorError>`.
 2. `KernelDispatcher`: `id()` + `context()` / `prepare(cell)` (resolve the kernel, record `metadata.dynrt.kernel`, build the `Context`) + `execute(cell, ctx)`.
 3. Optional `Context` impl for host capabilities — start from `MapContext`, layer framework keys with `OverlayContext`, wrap host objects in `Native`.
-4. Errors: the base enums are `#[non_exhaustive]`; box your own adapter error enum into `Adapter(Box<dyn Error>)` (downcast via `Error::source()`).
-5. `NotebookRuntime::new(locator, dispatcher)` → `run(&reference)`.
+4. Errors: the base enums are `#[non_exhaustive]`; box your own adapter error enum into `Adapter(Box<dyn Error>)` (downcast via `Error::source()`). The layers have distinct error enums: `LocatorError`, `KernelDispatcherError`, `NotebookCellExecutorError`, `NotebookRuntimeError`.
+5. Compose: `ComposedNotebookRuntime::new(locator, dispatcher)` gives you a `NotebookRuntime` provider — `run(&reference)` / `prepare(&reference)`. Or `impl NotebookRuntime` yourself and return your own `&dyn NotebookCellExecutor` from `cell_executor()` (the `set_*` methods let callers override any of the three ports later).
 
 ## The FnRuntime (in-program Rust functions)
 
@@ -42,7 +43,7 @@ Implement the two ports and compose them (full worked example in `docs/examples/
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
-use dyn_rt_notebook_runtime::entity_map;
+use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new()
     .register("add", &["a", "b"], handler(|_ctx, args| {
@@ -60,6 +61,6 @@ assert_eq!(result.get_i64("value"), Some(3));
 
 More examples (custom runtime, capabilities, hooks, errors, `.ipynb` file store): `docs/examples/rust/notebook-runtime.md`.
 
-Layout: `src/domain/` (entity map, port traits, wire-contract keys, extensible base errors), `src/application/` (`NotebookRuntime`, `execute_cell`), `src/adapters/` organized by port — `locators/` (notebook-file-store, fn), `kernels/` (fn), `contexts/` (map, overlay), `runtimes/` (testkit mock, `FnRuntime` bundle) — plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`).
+Layout: `src/domain/` (entity map, port traits — `Locator`/`KernelDispatcher`/`Context`/`NotebookCellExecutor`/`NotebookRuntime` — wire-contract keys, extensible base errors), `src/adapters/` organized by port — `locators/` (notebook-file-store, fn), `kernels/` (fn), `contexts/` (map, overlay), `runtimes/` (`ComposedNotebookRuntime` reference provider, testkit mock, `FnRuntime` bundle) — plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`). No application layer: the ports' default methods carry the one-cell pipeline.
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE at the repo root).

@@ -315,3 +315,30 @@ kernels):
   name says it resolves raw `.ipynb` notebook files. The cargo feature stays
   `file-store` (it also gates the general-purpose `adapters::nbformat`
   validator).
+
+## Amendment 6 — provider / cell-executor port split; application layer removed (2026-11-26)
+
+- **`NotebookRuntime` is now a domain PROVIDER PORT**, not a class: getters
+  `locator()` / `dispatcher()` / `cell_executor()` plus
+  `set_locator` / `set_dispatcher` / `set_cell_executor` overrides, with
+  default `run` / `prepare` / `run_with_args` over locator + cell executor.
+  Runtime-provider adapters implement it — the reference composition is
+  `ComposedNotebookRuntime` (`adapters/runtimes/composed.rs`,
+  `ComposedNotebookRuntime::new(locator, dispatcher)`); `FnRuntime::into_runtime()`
+  returns one. Callers can reach or override any of the three ports through
+  the provider (this is the seam later consumers like schema
+  validators/converters will use).
+- **New `NotebookCellExecutor` port**: `prepare_cell` / `execute_cell` on ONE
+  already-located cell. A blanket impl makes every `KernelDispatcher` a cell
+  executor (prepare + execute IS cell execution); a provider may instead
+  return a CUSTOM executor (caching, metering, DAG-driving) that is not a
+  dispatcher. Named "executor" because "dispatcher" is already taken by
+  `KernelDispatcher` (the registry that routes to concrete kernels).
+- **Distinct error enums per layer**: `NotebookCellExecutorError`
+  (`Dispatcher` / `Adapter`), and `NotebookRuntimeError` gains a
+  `CellExecutor(..)` variant — a `run` failure displays as
+  `cell executor: dispatcher: …`, so it is always clear which layer broke.
+- **`src/application/` is gone**: the ports' default methods carry the
+  one-cell pipeline; the free `execute_cell` fn became the
+  `NotebookCellExecutor` blanket method; `with_args` moved to domain.
+  `tests/application.rs` → `tests/adapters/runtimes/composed.rs`.

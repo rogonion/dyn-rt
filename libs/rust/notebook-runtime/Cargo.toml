@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-notebook-runtime"
-description = "dyn-rt notebook-runtime module (ADR 0011): the execution runtime for nbformat notebooks — NotebookRuntime composing Locator/KernelDispatcher ports (with a dispatcher-provided Context) over open reflected entity maps."
+description = "dyn-rt notebook-runtime module (ADR 0011): the execution runtime for nbformat notebooks — the NotebookRuntime provider port over Locator/KernelDispatcher/NotebookCellExecutor (with a dispatcher-provided Context) and open reflected entity maps."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

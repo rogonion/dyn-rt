@@ -138,6 +138,43 @@ impl std::error::Error for CallbackError {
     }
 }
 
+/// Errors from the [`NotebookCellExecutor`](super::ports::NotebookCellExecutor)
+/// port: executing ONE cell. The mechanical variant is the dispatcher stage
+/// the executor delegates to; custom executors box their own failures into
+/// `Adapter`.
+#[non_exhaustive]
+#[derive(Debug)]
+pub enum NotebookCellExecutorError {
+    /// The underlying dispatcher stage failed (prepare/execute).
+    Dispatcher(KernelDispatcherError),
+    /// Adapter/custom-executor-defined failure, boxed; downcast via `Error::source()`.
+    Adapter(Box<dyn std::error::Error>),
+}
+
+impl fmt::Display for NotebookCellExecutorError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NotebookCellExecutorError::Dispatcher(e) => write!(f, "dispatcher: {e}"),
+            NotebookCellExecutorError::Adapter(err) => write!(f, "adapter error: {err}"),
+        }
+    }
+}
+
+impl std::error::Error for NotebookCellExecutorError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            NotebookCellExecutorError::Dispatcher(e) => Some(e),
+            NotebookCellExecutorError::Adapter(err) => Some(err.as_ref()),
+        }
+    }
+}
+
+impl From<KernelDispatcherError> for NotebookCellExecutorError {
+    fn from(e: KernelDispatcherError) -> Self {
+        NotebookCellExecutorError::Dispatcher(e)
+    }
+}
+
 /// The NotebookRuntime-level error: which stage of the one-cell pipeline failed. (The
 /// NotebookRuntime has no hook stage — hooks are adapter-driven — so adapters box
 /// [`CallbackError`] into [`KernelDispatcherError::Adapter`] instead.)
@@ -146,6 +183,7 @@ impl std::error::Error for CallbackError {
 pub enum NotebookRuntimeError {
     Locator(LocatorError),
     Dispatcher(KernelDispatcherError),
+    CellExecutor(NotebookCellExecutorError),
 }
 
 impl fmt::Display for NotebookRuntimeError {
@@ -153,6 +191,7 @@ impl fmt::Display for NotebookRuntimeError {
         match self {
             NotebookRuntimeError::Locator(e) => write!(f, "locator: {e}"),
             NotebookRuntimeError::Dispatcher(e) => write!(f, "dispatcher: {e}"),
+            NotebookRuntimeError::CellExecutor(e) => write!(f, "cell executor: {e}"),
         }
     }
 }
@@ -162,6 +201,7 @@ impl std::error::Error for NotebookRuntimeError {
         match self {
             NotebookRuntimeError::Locator(e) => Some(e),
             NotebookRuntimeError::Dispatcher(e) => Some(e),
+            NotebookRuntimeError::CellExecutor(e) => Some(e),
         }
     }
 }
@@ -175,5 +215,11 @@ impl From<LocatorError> for NotebookRuntimeError {
 impl From<KernelDispatcherError> for NotebookRuntimeError {
     fn from(e: KernelDispatcherError) -> Self {
         NotebookRuntimeError::Dispatcher(e)
+    }
+}
+
+impl From<NotebookCellExecutorError> for NotebookRuntimeError {
+    fn from(e: NotebookCellExecutorError) -> Self {
+        NotebookRuntimeError::CellExecutor(e)
     }
 }

@@ -11,8 +11,8 @@ use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_DISPATCHER_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
 };
 use dyn_rt_notebook_runtime::adapters::locators::fn_locator::{FN_ID, REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::adapters::runtimes::FnRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockLocator, recording_handler};
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, FnRuntime};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_KERNEL, DYNRT_METADATA,
@@ -280,7 +280,7 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 error_contains: Some(
-                    "dispatcher: adapter error: missing required arg \"b\" for fn \"add\"".to_string(),
+                    "cell executor: dispatcher: adapter error: missing required arg \"b\" for fn \"add\"".to_string(),
                 ),
                 ..ProbeExpect::default()
             },
@@ -297,7 +297,7 @@ fn fn_runtime_cases() {
                 }
             },
             expected: ProbeExpect {
-                error_contains: Some("dispatcher: no kernel found".to_string()),
+                error_contains: Some("cell executor: dispatcher: no kernel found".to_string()),
                 ..ProbeExpect::default()
             },
         },
@@ -311,7 +311,7 @@ fn fn_runtime_cases() {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
                 let kernel = FnRuntime::new().kernel;
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));
@@ -322,7 +322,7 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 error_contains: Some(
-                    "dispatcher: adapter error: unsupported signature: script".to_string(),
+                    "cell executor: dispatcher: adapter error: unsupported signature: script".to_string(),
                 ),
                 ..ProbeExpect::default()
             },
@@ -537,7 +537,7 @@ fn fn_runtime_cases() {
                 let kernel = FnRuntime::new()
                     .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
                     .kernel;
-                let runtime = NotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));
@@ -548,7 +548,7 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 error_contains: Some(
-                    "dispatcher: no kernel found: cell requests kernel \"python\"".to_string(),
+                    "cell executor: dispatcher: no kernel found: cell requests kernel \"python\"".to_string(),
                 ),
                 ..ProbeExpect::default()
             },

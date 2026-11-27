@@ -9,7 +9,8 @@
 //!   hooks are adapter policy, not runtime policy — tracks lineage
 //!   (`cells`, exposed via its `MockContext` under the `dynrt:dispatcher.*`
 //!   keys), and can drive a DAG `flow` chain underneath a single `execute`
-//!   call, reusing `application::execute_cell` for each next cell.
+//!   call, reusing the `NotebookCellExecutor::execute_cell` blanket (prepare +
+//!   execute) for each next cell.
 //! - `TestkitError`: the adapter-OWNED error enum, boxed into
 //!   `KernelDispatcherError::Adapter` (the standard extension mechanism).
 //!
@@ -31,13 +32,13 @@ use crate::adapters::keys::{
     HOOK_END, HOOK_OUTPUT,
 };
 use crate::adapters::kind::ExecutionKind;
-use crate::application::execute_cell;
 use crate::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
 };
 use crate::domain::{
     CapabilityNotFound, Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator,
-    LocatorError, PreparedCell, box_reflect, kernel_id_of, set_dynrt,
+    LocatorError, NotebookCellExecutor, NotebookCellExecutorError, PreparedCell, box_reflect,
+    kernel_id_of, set_dynrt,
 };
 use crate::entity_map;
 
@@ -245,7 +246,7 @@ pub struct MockKernel {
     /// Which execution kinds this dispatcher serves.
     pub served: Vec<ExecutionKind>,
     /// DAG chain: after executing a flow cell, the next flow cell runs
-    /// underneath the same `execute` call (via `execute_cell`).
+    /// underneath the same `execute` call (via `NotebookCellExecutor::execute_cell`).
     pub flow: Vec<EntityMap>,
     pub max_depth: usize,
     /// Lineage: non-hook cells executed, in order.
@@ -457,9 +458,11 @@ impl KernelDispatcher for MockKernel {
                 if depth >= self.max_depth {
                     return Err(adapter_error(TestkitError::BudgetExceeded(self.max_depth)));
                 }
-                let merged = execute_cell(self, &next)
-                    .await
-                    .map_err(|err| KernelDispatcherError::Adapter(Box::new(err)))?;
+                let merged = self.execute_cell(&next).await.map_err(|err| match err {
+                    // flatten: a dispatcher-originated failure stays a dispatcher error
+                    NotebookCellExecutorError::Dispatcher(inner) => inner,
+                    other => KernelDispatcherError::Adapter(Box::new(other)),
+                })?;
                 let mut all_outputs = outputs_of(&result);
                 all_outputs.extend(outputs_of(&merged));
                 result = entity_map! { "outputs" => all_outputs };

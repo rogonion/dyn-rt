@@ -4,16 +4,18 @@ Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime`, ADR 0011)
 
 ## The moving parts
 
-| Piece              | Role                                                                                                                 |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `Locator`          | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity                                |
-| `KernelDispatcher` | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`) |
-| `Context`          | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                           |
-| `NotebookRuntime`  | `run(reference)` = locate → prepare → execute (one cell); `prepare(reference)` = the cheap executability check       |
+| Piece                     | Role                                                                                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Locator`                 | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity                                                                                                 |
+| `KernelDispatcher`        | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`)                                                                  |
+| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                            |
+| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                       |
+| `NotebookRuntime`         | the PROVIDER port: `locator()` / `dispatcher()` / `cell_executor()` + `set_*` overrides; default `run(reference)` = locate → execute one cell, `prepare(reference)` = the cheap check |
+| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::new(locator, dispatcher)`                                                                            |
 
 ## Custom runtime: an in-memory locator + an echo dispatcher
 
-Implement the two ports, compose with `NotebookRuntime::new`. The default `prepare` already records the resolved kernel id in the cell; here we also give the dispatcher a context (framework lineage on an `OverlayContext`, host capabilities in a `MapContext`):
+Implement the two ports, compose with `ComposedNotebookRuntime::new`. The default `prepare` already records the resolved kernel id in the cell; here we also give the dispatcher a context (framework lineage on an `OverlayContext`, host capabilities in a `MapContext`):
 
 ```rust
 use std::collections::HashMap;
@@ -25,6 +27,7 @@ use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_DISPATCHER_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
 };
 use dyn_rt_notebook_runtime::domain::nbformat::{CELL_ID, CELL_SOURCE, CELL_TYPE, REF_CELL, REF_NOTEBOOK};
+use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{
     Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator, LocatorError, box_reflect,
 };
@@ -106,7 +109,12 @@ fn main() {
             CELL_SOURCE => "print('hi')".to_string(),
         },
     );
-    let runtime = NotebookRuntime::new(MemoryLocator { cells }, EchoDispatcher);
+    let runtime = ComposedNotebookRuntime::new(MemoryLocator { cells }, EchoDispatcher);
+
+    // the provider port exposes all three ports (and lets callers override them):
+    assert_eq!(runtime.locator().id(), "memory");
+    assert_eq!(runtime.dispatcher().id(), "echo");
+    // runtime.set_cell_executor(Box::new(my_custom_executor)); // swap any port
 
     // cheap executability check: resolves the kernel without executing
     let prepared = block_on(runtime.prepare(&entity_map! {
@@ -134,7 +142,7 @@ The in-program Rust function runtime: `register(slug, required_args, handler)` o
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
-use dyn_rt_notebook_runtime::entity_map;
+use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new()
     .register("add", &["a", "b"], handler(|_ctx, args| {
@@ -157,7 +165,7 @@ assert_eq!(result.get_i64("value"), Some(3));
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, Handler, REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::{Context, EntityMap, KernelDispatcherError, async_trait, entity_map};
+use dyn_rt_notebook_runtime::{Context, EntityMap, KernelDispatcherError, NotebookRuntime, async_trait, entity_map};
 use dyn_rt_reflect::Reflect;
 
 struct WhoAmI;
@@ -252,7 +260,7 @@ Unserved kinds are never a silent fallback: an unknown slug is `NotFound`, a mis
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
-use dyn_rt_notebook_runtime::entity_map;
+use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new()
     .register("add", &["a", "b"], handler(|_ctx, _args| Ok(entity_map! {})))
@@ -265,7 +273,7 @@ let err = block_on(runtime.run(&entity_map! {
 }))
 .unwrap_err();
 assert!(err.to_string().contains("no fn registered for slug \"nope\""));
-// displays as: dispatcher: no kernel found: no fn registered for slug "nope"
+// displays as: cell executor: dispatcher: no kernel found: no fn registered for slug "nope"
 
 // missing required arg -> FnError::MissingArg
 let err = block_on(runtime.run(&entity_map! {
