@@ -10,8 +10,8 @@
 //! 4. extract one [`PathSegment`] per token
 
 use crate::domain::{
-    AccessStrategy, PathSegment, PathSelector, PathTokenizer, RecursiveDescentSegment,
-    RecursiveDescentSegments,
+    AccessStrategy, PathPattern, PathRegistry, PathRegistryError, PathSegment, PathSelector,
+    PathTokenizer, RecursiveDescentSegment, RecursiveDescentSegments, SetMode,
 };
 
 /// Parse a JSONPath string into its deconstructed AST.
@@ -139,4 +139,19 @@ fn extract_union_segment(tokenizer: &dyn PathTokenizer, union_parts: &[&str]) ->
         access_strategy,
         selector: PathSelector::Union(members),
     }
+}
+
+/// Parse `path` with `tokenizer` and register the canonical pattern under
+/// `name` in `registry` (see [`PathRegistry::set`] for the mode semantics).
+/// Parse/validity errors surface here, at registration time.
+pub fn register_path<V>(
+    tokenizer: &dyn PathTokenizer,
+    registry: &mut PathRegistry<V>,
+    name: &str,
+    path: &str,
+    value: V,
+    mode: SetMode,
+) -> Result<(), PathRegistryError> {
+    let pattern = PathPattern::new(parse_path(tokenizer, path))?;
+    registry.set(name, pattern, value, mode)
 }
