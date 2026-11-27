@@ -241,6 +241,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-notebook-runtime"
+version = "1.1.0"
+dependencies = [
+ "async-trait",
+ "dyn-rt-notebook-runtime",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "jsonschema",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-path"
 version = "1.1.0"
 dependencies = [
@@ -266,18 +278,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "dyn-rt-runner"
-version = "1.1.0"
-dependencies = [
- "async-trait",
- "dyn-rt-reflect",
- "dyn-rt-runner",
- "dyn-rt-test-support",
- "jsonschema",
- "serde_json",
 ]
 
 [[package]]

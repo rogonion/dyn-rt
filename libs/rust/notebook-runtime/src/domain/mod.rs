@@ -1,0 +1,21 @@
+//! Notebook-runtime domain (ADR 0011): entities, the standardized key registry, the
+//! nbformat key contract, ports, errors. Std-only plus `dyn-rt-reflect` and
+//! `async-trait` (both std-only underneath — ADR 0002 amended); entity values
+//! are `Box<dyn Reflect>`.
+//!
+//! The core has no concept of execution kind, run info, hooks, streams or
+//! budgets — those live in application/adapters (the kind vocabulary in
+//! `adapters::kind`, run info in `application::context`).
+
+pub mod entity;
+pub mod error;
+pub mod nbformat;
+pub mod ports;
+
+pub use entity::{EntityMap, box_reflect};
+pub use error::{
+    CallbackError, CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE,
+    KernelError, LocatorError, RunnerError, UnsupportedSignature,
+};
+pub use nbformat::set_dynrt;
+pub use ports::{Context, EmptyContext, Kernel, Locator, PreparedCell};

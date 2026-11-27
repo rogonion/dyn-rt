@@ -29,7 +29,7 @@ Rules (mirrored in the root AGENTS.md):
   and anywhere (e.g. `async-trait` — a desugaring proc-macro, `serde`,
   `regex`). Runtimes, IO and service/connector crates (tokio, DB drivers,
   HTTP clients, …) appear ONLY in `*-infra` crates and `apps/` composition
-  roots, behind features (ADR 0003). Amended after the runner module: the
+  roots, behind features (ADR 0003). Amended after the notebook-runtime module: the
   original blanket "serde/regex only in infra" rule was too strict — the
   criterion is what the crate does underneath, not whether it is third-party.
 - Ports are traits defined in the domain crate; implementations live outside.
