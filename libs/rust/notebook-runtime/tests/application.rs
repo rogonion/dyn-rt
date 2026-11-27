@@ -10,7 +10,7 @@ use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_notebook_runtime::adapters::keys::{CTX_CELL, CTX_KERNEL_LAST_CELL, CTX_RUN};
 use dyn_rt_notebook_runtime::adapters::kind::ExecutionKind;
-use dyn_rt_notebook_runtime::adapters::runners::testkit::{
+use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{
     Handler, MockKernel, MockLocator, TestkitError, handler, recording_handler,
 };
 use dyn_rt_notebook_runtime::domain::nbformat::{

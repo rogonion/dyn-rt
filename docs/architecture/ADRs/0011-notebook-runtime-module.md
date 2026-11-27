@@ -141,7 +141,7 @@ cell's execution kind → call the matching model method`, returning
   `src/{domain,application,adapters}` (ADR 0007); façade gains feature
   `runner`; publish as `dyn-rt-runner` / `@dyn-rt/runner` at the next version
   bump (post-1.0.0). Inside `src/adapters/`, impls are organized by the port
-  they implement — `locators/`, `runners/` (complete mock/real runner compositions), later `kernels/`, `post/` — one file per
+  they implement — `locators/`, `runtimes/` (complete mock/real runner compositions), later `kernels/`, `post/` — one file per
   impl; everything else (e.g. `block_on`) stays flat. Tests mirror this:
   `tests/adapters/locators/…`.
 - `reflect` gains the `Native` wrapper (small, additive).
