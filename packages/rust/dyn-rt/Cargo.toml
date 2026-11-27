@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt"
-description = "dyn-rt dynamic runtime: one crate, per-module features (ADR 0003/0007/0010). Modules: path, schema, manipulation, reflect, json (JSON value model only), metadatamodel."
+description = "dyn-rt dynamic runtime: one crate, per-module features (ADR 0003/0007/0010). Modules: path, schema, manipulation, reflect, json (JSON value model only), metadatamodel, notebook-runtime."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,6 +20,13 @@ manipulation = ["dep:dyn-rt-manipulation", "schema", "reflect"]
 deser = ["dep:dyn-rt-schema", "dyn-rt-schema/deser"]
 reflect = ["dep:dyn-rt-reflect", "dep:dyn-rt-shared"]
 metadatamodel = ["dep:dyn-rt-metadatamodel", "manipulation"]
+# the notebook-runtime module (ADR 0011): NotebookRuntime provider port over
+# Locator/KernelDispatcher/NotebookCellExecutor + adapters (FnRuntime,
+# NotebookFileStoreLocator, testkit, ComposedNotebookRuntime)
+notebook-runtime = ["dep:dyn-rt-notebook-runtime", "reflect"]
+# additionally enable the .ipynb file-store locator + official nbformat v4
+# schema validation (pulls serde_json + jsonschema, adapters only)
+notebook-runtime-file-store = ["notebook-runtime", "dyn-rt-notebook-runtime/file-store"]
 
 [[example]]
 name = "schema_deser"
@@ -34,6 +41,7 @@ dyn-rt-manipulation = { path = "../../../libs/rust/manipulation", version = "1.1
 dyn-rt-path = { path = "../../../libs/rust/path", version = "1.1.0", optional = true }
 dyn-rt-schema = { path = "../../../libs/rust/schema", version = "1.1.0", optional = true }
 dyn-rt-metadatamodel = { path = "../../../libs/rust/metadatamodel", version = "1.1.0", optional = true }
+dyn-rt-notebook-runtime = { path = "../../../libs/rust/notebook-runtime", version = "1.1.0", optional = true }
 dyn-rt-reflect = { path = "../../../libs/rust/reflect", version = "1.1.0", optional = true }
 dyn-rt-shared = { path = "../../../libs/rust/shared", version = "1.1.0", optional = true }
 

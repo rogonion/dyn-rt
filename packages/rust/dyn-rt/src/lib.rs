@@ -18,6 +18,12 @@
 //! - `reflect` (feature `reflect`, in default): general-purpose runtime
 //!   reflection — usable independently of the rest.
 //! - `metadatamodel`: metadata model on top of the dynamic layer.
+//! - `notebook-runtime` (feature `notebook-runtime`, opt-in): the execution
+//!   runtime for nbformat notebooks — the `NotebookRuntime` provider port
+//!   over `Locator` / `KernelDispatcher` / `NotebookCellExecutor` plus
+//!   adapters (`FnRuntime`, `NotebookFileStoreLocator`, testkit,
+//!   `ComposedNotebookRuntime`); `notebook-runtime-file-store` adds the
+//!   `.ipynb` locator + official nbformat v4 schema validation (ADR 0011).
 
 #[cfg(feature = "json")]
 pub mod json {
@@ -91,4 +97,15 @@ pub mod metadatamodel {
     pub use dyn_rt_metadatamodel::groupindex;
     pub use dyn_rt_metadatamodel::iter;
     pub use dyn_rt_metadatamodel::unflattener;
+}
+
+#[cfg(feature = "notebook-runtime")]
+pub mod notebook_runtime {
+    //! The notebook-runtime module (ADR 0011): the execution runtime for
+    //! nbformat notebooks over the dynamic layer. Domain ports (`Locator`,
+    //! `KernelDispatcher`, `Context`, `NotebookCellExecutor`, and the
+    //! `NotebookRuntime` provider port) plus adapters organized by port
+    //! (`locators/`, `kernels/`, `contexts/`, `runtimes/` with
+    //! `ComposedNotebookRuntime`, the `FnRuntime` bundle and the testkit).
+    pub use dyn_rt_notebook_runtime::*;
 }
