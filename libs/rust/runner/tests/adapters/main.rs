@@ -2,6 +2,8 @@
 //! tests/adapters/ mirrors src/adapters/ — one dir/file per adapter.
 
 mod contexts;
+mod keys;
+mod kind;
 mod locators;
 #[cfg(feature = "file-store")]
 mod nbformat;

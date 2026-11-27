@@ -1,16 +1,18 @@
-//! Standardized key registry (ADR 0011): the shared vocabulary for context
-//! keys and hook keys. Consts only — adapters never re-invent the spelling,
-//! and the reserved `dynrt:` prefix takes precedence over host capability
-//! keys (the runner's scoped context answers `dynrt:cell`/`dynrt:run` itself;
-//! kernel adapters answer `dynrt:kernel.*`).
+//! Standardized ADAPTER-side key registry (ADR 0011): the shared vocabulary
+//! for context keys and hook keys. Domain keeps only its own wire-contract
+//! keys (see `domain::nbformat`); these keys are answered by kernel/host
+//! adapters, never by the core runner. Consts only — adapters never
+//! re-invent the spelling. The reserved `dynrt:` prefix marks framework
+//! lineage keys so they can never collide with host capability keys.
 
 /// Reserved framework prefix for context keys.
 pub const CTX_DYNRT: &str = "dynrt:";
 
-/// Current cell entity — answered by the runner's scoped context.
+/// Current cell entity — answered by the kernel adapter's per-cell context.
 pub const CTX_CELL: &str = "dynrt:cell";
 
-/// Run info entity (`{run_id, depth}`) — answered by the runner's scoped context.
+/// Run info entity (`{run_id, depth}`) — answered by the kernel adapter
+/// (run metadata is adapter/kernel responsibility, not the runner's).
 pub const CTX_RUN: &str = "dynrt:run";
 
 /// Hooks entity (`{begin?, output?, end?}`, each a callable-kind cell) —

@@ -1,6 +1,10 @@
 //! Well-known key names for the nbformat/dyn-rt boundary (ADR 0011).
 //! Entities are open maps, but at the file boundary (and for cross-language
-//! conformance) these string keys are the contract. Std-only: just constants.
+//! conformance) these string keys are the contract. Std-only.
+
+use dyn_rt_reflect::Reflect;
+
+use super::entity::{EntityMap, box_reflect};
 
 /// Cell reference entity: `{ "notebook": "…​.ipynb", "cell": "id" | index }`.
 pub const REF_NOTEBOOK: &str = "notebook";
@@ -34,3 +38,24 @@ pub const DYNRT_HOOK: &str = "hook";
 /// Reserved mime key in an output's `data` bundle that carries a directive
 /// (`{kind:"invoke", notebook, cell, args, strategy}`).
 pub const DIRECTIVE_MIME: &str = "application/vnd.dynrt.directive+json";
+
+/// Set `metadata.dynrt.<key> = value` on `cell` (the nested maps are created
+/// as needed). Used by the runner (`run_with_args`) and by adapters marking
+/// hook cells.
+pub fn set_dynrt(cell: &mut EntityMap, key: &str, value: Box<dyn Reflect>) {
+    if !cell.contains_key(CELL_METADATA) {
+        cell.insert(CELL_METADATA, box_reflect(EntityMap::new()));
+    }
+    let metadata = cell
+        .get_mut(CELL_METADATA)
+        .and_then(|value| value.reflect_as_any_mut().downcast_mut::<EntityMap>())
+        .expect("metadata slot was just created as an EntityMap");
+    if !metadata.contains_key(DYNRT_METADATA) {
+        metadata.insert(DYNRT_METADATA, box_reflect(EntityMap::new()));
+    }
+    let dynrt = metadata
+        .get_mut(DYNRT_METADATA)
+        .and_then(|value| value.reflect_as_any_mut().downcast_mut::<EntityMap>())
+        .expect("dynrt slot was just created as an EntityMap");
+    dynrt.insert(key, value);
+}

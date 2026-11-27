@@ -7,7 +7,7 @@
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
-use crate::domain::keys::CTX_DYNRT;
+use crate::adapters::keys::CTX_DYNRT;
 use crate::domain::{CapabilityNotFound, Context, EntityMap, KernelError};
 
 pub struct MapContext(pub EntityMap);

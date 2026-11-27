@@ -209,3 +209,26 @@ hooks → execute`. DAG continuation, budgets, metering, guards are the
   error, never silently dropped; adapters encode exotic values explicitly,
   nbformat `data`-bundle style: mime + url/base64). In memory, entities stay
   open (`EntityMap` + `Native`).
+
+## Amendment 2 — runner knows only prepare + execute (2026-11-26)
+
+- **`Kernel::prepare(cell) -> PreparedCell { cell, context }` replaces
+  `next_context`**: preparing the next cell for execution means the adapter
+  may add/edit the input cell (default args, resolve `fn` slug/contract,
+  normalize source) AND provides the accompanying context. `execute` now
+  takes the context explicitly: `execute(&self, cell, ctx: &dyn Context)`.
+- **The runner has no concept of hooks, run info, or execution kind.**
+  `Runner::run` = `locate → prepare → execute(cell, prepared.context)`;
+  `execute_cell` is the same two kernel calls, reused by adapters for DAG
+  next cells. Hooks (`dynrt:hooks`) are driven by the kernel adapter around
+  its own `execute` (helpers in `adapters::hooks`); run info (`dynrt:run`)
+  is minted by the adapter (`adapters::run::RunInfo`); `ExecutionKind` moved
+  to `adapters::kind`. Consequently `domain/keys.rs` moved to
+  `adapters/keys.rs` — domain keeps only its own wire-contract keys
+  (`domain::nbformat`); `RunnerError` lost its `Callback` stage (hook
+  failures are boxed by adapters into `KernelError::Adapter`, e.g.
+  `CallbackError`).
+- **`BoxFuture` is gone**: ports use `#[async_trait(?Send)]` (`async fn`),
+  runner/helper functions are plain `async fn`; the macro is re-exported at
+  the crate root for downstream impls. `block_on` stays a generic std-only
+  test driver in adapters.

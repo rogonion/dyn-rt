@@ -1,25 +1,25 @@
 //! Application suite for the runner module (ADR 0004/0009):
 //! tests/application.rs mirrors src/application/ — the one-cell `Runner`
-//! (locate → next_context → hooks from dynrt:hooks → execute) and the
-//! reusable `execute_cell`, over the testkit fakes (including a mock kernel
-//! driving a DAG flow underneath a single run).
+//! (locate → prepare → execute) and the reusable `execute_cell`, over the
+//! testkit fakes (including a mock kernel driving hooks + a DAG flow itself).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use dyn_rt_reflect::{Reflect, as_sequence};
 use dyn_rt_runner::adapters::block_on::block_on;
+use dyn_rt_runner::adapters::hooks::hooks_entity;
+use dyn_rt_runner::adapters::keys::{CTX_CELL, CTX_KERNEL_LAST_CELL, CTX_RUN};
+use dyn_rt_runner::adapters::kind::ExecutionKind;
 use dyn_rt_runner::adapters::runners::testkit::{
-    MockHandler, MockKernel, MockLocator, TestkitError, handler, recording_handler,
+    Handler, MockKernel, MockLocator, TestkitError, handler, recording_handler,
 };
-use dyn_rt_runner::domain::keys::{CTX_CELL, CTX_HOOKS, CTX_KERNEL_LAST_CELL, CTX_RUN};
 use dyn_rt_runner::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
     DYNRT_METADATA,
 };
 use dyn_rt_runner::{
-    EntityMap, ExecutionKind, KernelError, Runner, RunnerError, box_reflect, entity_map,
-    hooks_entity,
+    Context, EntityMap, KernelError, Runner, RunnerError, async_trait, box_reflect, entity_map,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -81,21 +81,65 @@ fn stream_item(name: &str) -> EntityMap {
 }
 
 /// A handler that records the `dynrt:kernel.last_cell` id it sees in the ctx.
-fn snoop_last_cell(log: Rc<RefCell<Vec<String>>>) -> MockHandler {
-    Rc::new(move |ctx, _args| {
-        let log = log.clone();
-        Box::pin(async move {
-            let last = ctx
-                .get(CTX_KERNEL_LAST_CELL, None)
-                .await
-                .ok()
-                .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
-                .and_then(|c| c.get_str(CELL_ID).map(|s| s.to_string()));
-            log.borrow_mut()
-                .push(last.unwrap_or_else(|| "<none>".to_string()));
-            Ok(EntityMap::new())
-        })
-    })
+struct SnoopLastCell {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+#[async_trait(?Send)]
+impl Handler for SnoopLastCell {
+    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
+        let last = ctx
+            .get(CTX_KERNEL_LAST_CELL, None)
+            .await
+            .ok()
+            .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
+            .and_then(|c| c.get_str(CELL_ID).map(|s| s.to_string()));
+        self.log
+            .borrow_mut()
+            .push(last.unwrap_or_else(|| "<none>".to_string()));
+        Ok(EntityMap::new())
+    }
+}
+
+fn snoop_last_cell(log: Rc<RefCell<Vec<String>>>) -> Box<dyn Handler> {
+    Box::new(SnoopLastCell { log })
+}
+
+/// A handler that records `dynrt:cell` / `dynrt:run` as seen in the ctx.
+struct CtxSnoop {
+    log: Rc<RefCell<Vec<String>>>,
+}
+
+#[async_trait(?Send)]
+impl Handler for CtxSnoop {
+    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
+        let cell_id = ctx
+            .get(CTX_CELL, None)
+            .await
+            .ok()
+            .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
+            .and_then(|c| c.get_str(CELL_ID).map(|s| s.to_string()));
+        let run = ctx
+            .get(CTX_RUN, None)
+            .await
+            .ok()
+            .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned());
+        let run_id_ok = run
+            .as_ref()
+            .and_then(|r| r.get_str("run_id"))
+            .is_some_and(|id| id.starts_with("run-"));
+        let depth = run.as_ref().and_then(|r| r.get_i64("depth"));
+        self.log
+            .borrow_mut()
+            .push(format!("cell={}", cell_id.unwrap_or_default()));
+        self.log
+            .borrow_mut()
+            .push(format!("run_id_prefix={run_id_ok}"));
+        self.log
+            .borrow_mut()
+            .push(format!("depth={}", depth.unwrap_or(-1)));
+        Ok(entity_map! { "ok" => true })
+    }
 }
 
 /// What one runner case observes after a run.
@@ -284,11 +328,11 @@ fn runner_cases() {
             run: || {
                 let args_log = empty_log();
                 let log = args_log.clone();
-                let add: MockHandler = Rc::new(move |_ctx, args| {
+                let add = handler(move |_ctx, args| {
                     let a = args.get_i64("a").unwrap_or(0);
                     let b = args.get_i64("b").unwrap_or(0);
                     log.borrow_mut().push(format!("a={a},b={b}"));
-                    Box::pin(std::future::ready(Ok(entity_map! { "value" => a + b })))
+                    Ok(entity_map! { "value" => a + b })
                 });
                 let mut locator = MockLocator::new();
                 locator.add("nb", "add", callable_cell("add", "add", entity_map! { "a" => 1i64, "b" => 2i64 }));
@@ -342,14 +386,11 @@ fn runner_cases() {
                         recording_handler(hook_log.clone(), "output", Some(entity_map! { "wrapped" => true })),
                     )
                     .with_handler("hook.end", recording_handler(hook_log.clone(), "end", None))
-                    .with_capability(
-                        CTX_HOOKS,
-                        hooks_entity(
-                            Some(hook_cell("hook.begin")),
-                            Some(hook_cell("hook.output")),
-                            Some(hook_cell("hook.end")),
-                        ),
-                    );
+                    .with_hooks(hooks_entity(
+                        Some(hook_cell("hook.begin")),
+                        Some(hook_cell("hook.output")),
+                        Some(hook_cell("hook.end")),
+                    ));
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
@@ -376,7 +417,7 @@ fn runner_cases() {
                 let kernel = MockKernel::new()
                     .with_script_outputs("c1", vec![stream_item("a")])
                     .with_handler("hook.output", recording_handler(hook_log.clone(), "output", None))
-                    .with_capability(CTX_HOOKS, hooks_entity(None, Some(hook_cell("hook.output")), None));
+                    .with_hooks(hooks_entity(None, Some(hook_cell("hook.output")), None));
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
@@ -397,33 +438,8 @@ fn runner_cases() {
             ),
             run: || {
                 let snoop_log = empty_log();
-                let log = snoop_log.clone();
-                let snoop: MockHandler = Rc::new(move |ctx, _args| {
-                    let log = log.clone();
-                    Box::pin(async move {
-                        let cell_id = ctx
-                            .get(CTX_CELL, None)
-                            .await
-                            .ok()
-                            .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
-                            .and_then(|c| c.get_str(CELL_ID).map(|s| s.to_string()));
-                        let run = ctx
-                            .get(CTX_RUN, None)
-                            .await
-                            .ok()
-                            .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned());
-                        let run_id_ok = run
-                            .as_ref()
-                            .and_then(|r| r.get_str("run_id"))
-                            .is_some_and(|id| id.starts_with("run-"));
-                        let depth = run.as_ref().and_then(|r| r.get_i64("depth"));
-                        log.borrow_mut().push(format!("cell={}", cell_id.unwrap_or_default()));
-                        log.borrow_mut().push(format!("run_id_prefix={run_id_ok}"));
-                        log.borrow_mut().push(format!("depth={}", depth.unwrap_or(-1)));
-                        Ok(entity_map! { "ok" => true })
-                    })
-                });
-                let kernel = MockKernel::new().with_handler("snoop", snoop);
+                let snoop = CtxSnoop { log: snoop_log.clone() };
+                let kernel = MockKernel::new().with_handler("snoop", Box::new(snoop));
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "main", callable_cell("main", "snoop", entity_map! {}));
@@ -455,7 +471,7 @@ fn runner_cases() {
                     .with_script_outputs("c3", vec![stream_item("3")])
                     .with_flow(vec![script_cell("c1"), script_cell("c2"), script_cell("c3")])
                     .with_handler("hook.snoop", snoop_last_cell(snoop_log.clone()))
-                    .with_capability(CTX_HOOKS, hooks_entity(Some(hook_cell("hook.snoop")), None, None));
+                    .with_hooks(hooks_entity(Some(hook_cell("hook.snoop")), None, None));
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
@@ -563,7 +579,7 @@ fn runner_cases() {
             },
         },
         RunnerCase {
-            test_title: Some("a failing hook cell aborts the run with RunnerError::Callback".to_string()),
+            test_title: Some("a failing hook cell aborts the run (hooks are adapter-driven, so the error surfaces at the kernel stage)".to_string()),
             run: || {
                 let kernel = MockKernel::new()
                     .with_script_outputs("c1", vec![stream_item("a")])
@@ -571,7 +587,7 @@ fn runner_cases() {
                         "hook.output",
                         handler(|_ctx, _args| Err(KernelError::Execute("hook boom".to_string()))),
                     )
-                    .with_capability(CTX_HOOKS, hooks_entity(None, Some(hook_cell("hook.output")), None));
+                    .with_hooks(hooks_entity(None, Some(hook_cell("hook.output")), None));
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
@@ -582,7 +598,7 @@ fn runner_cases() {
             },
             expected: Expected {
                 error_contains: Some(
-                    "callback: adapter error: kernel execution failed: hook boom".to_string(),
+                    "kernel: kernel execution failed: hook boom".to_string(),
                 ),
                 ..Expected::default()
             },

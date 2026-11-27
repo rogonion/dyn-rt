@@ -7,7 +7,11 @@
 
 pub mod block_on;
 pub mod contexts;
+pub mod hooks;
+pub mod keys;
+pub mod kind;
 pub mod locators;
 #[cfg(feature = "file-store")]
 pub mod nbformat;
+pub mod run;
 pub mod runners;

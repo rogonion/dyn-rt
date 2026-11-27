@@ -138,13 +138,14 @@ impl std::error::Error for CallbackError {
     }
 }
 
-/// The runner-level error: which stage of the one-cell pipeline failed.
+/// The runner-level error: which stage of the one-cell pipeline failed. (The
+/// runner has no hook stage — hooks are adapter-driven — so adapters box
+/// [`CallbackError`] into [`KernelError::Adapter`] instead.)
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum RunnerError {
     Locator(LocatorError),
     Kernel(KernelError),
-    Callback(CallbackError),
 }
 
 impl fmt::Display for RunnerError {
@@ -152,7 +153,6 @@ impl fmt::Display for RunnerError {
         match self {
             RunnerError::Locator(e) => write!(f, "locator: {e}"),
             RunnerError::Kernel(e) => write!(f, "kernel: {e}"),
-            RunnerError::Callback(e) => write!(f, "callback: {e}"),
         }
     }
 }
@@ -162,7 +162,6 @@ impl std::error::Error for RunnerError {
         match self {
             RunnerError::Locator(e) => Some(e),
             RunnerError::Kernel(e) => Some(e),
-            RunnerError::Callback(e) => Some(e),
         }
     }
 }
@@ -176,11 +175,5 @@ impl From<LocatorError> for RunnerError {
 impl From<KernelError> for RunnerError {
     fn from(e: KernelError) -> Self {
         RunnerError::Kernel(e)
-    }
-}
-
-impl From<CallbackError> for RunnerError {
-    fn from(e: CallbackError) -> Self {
-        RunnerError::Callback(e)
     }
 }

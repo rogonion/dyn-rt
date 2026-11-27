@@ -2,18 +2,19 @@
 //! wire into `Runner::new` in tests and examples.
 //!
 //! - `MockLocator`: map-backed `Locator` (reference `{notebook, cell}` → key).
-//! - `MockKernel`: a small registry serving BOTH execution kinds — `script`
-//!   cells get canned nbformat-keyed output entities, `callable` cells
-//!   (`metadata.dynrt.fn` slug) dispatch to a `MockHandler`. It tracks
-//!   lineage (`cells`, exposed via its `MockContext` under the `dynrt:kernel.*`
-//!   keys) and can drive a DAG `flow` chain underneath a single `execute`
-//!   call, reusing `application::execute_cell` for each next cell — exactly
-//!   how real notebook/job-system kernel adapters work.
+//! - `MockKernel`: a small registry — `script` cells get canned
+//!   nbformat-keyed output entities, `callable` cells (`metadata.dynrt.fn`
+//!   slug) dispatch to a [`Handler`]. It drives the `dynrt:hooks` hooks
+//!   ITSELF around its own `execute` (begin/output/end) — demonstrating that
+//!   hooks are adapter policy, not runner policy — tracks lineage
+//!   (`cells`, exposed via its `MockContext` under the `dynrt:kernel.*`
+//!   keys), and can drive a DAG `flow` chain underneath a single `execute`
+//!   call, reusing `application::execute_cell` for each next cell.
 //! - `TestkitError`: the adapter-OWNED error enum, boxed into
 //!   `KernelError::Adapter` (the standard extension mechanism).
 //!
 //! Drive runs with [`crate::adapters::block_on::block_on`], a std-only driver
-//! for the ports' futures (fine for fakes whose futures never pend on IO).
+//! for futures (fine for fakes whose futures never pend on IO).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -23,17 +24,19 @@ use std::rc::Rc;
 use async_trait::async_trait;
 use dyn_rt_reflect::{Reflect, as_sequence};
 
-use crate::application::execute_cell;
-use crate::domain::keys::{
+use crate::adapters::hooks::{hook_cell, hook_cell_with_input, hooks_from};
+use crate::adapters::keys::{
     CTX_CELL, CTX_DYNRT, CTX_HOOKS, CTX_KERNEL_CELL, CTX_KERNEL_CELLS, CTX_KERNEL_DESCRIPTOR,
-    CTX_KERNEL_KERNELS, CTX_KERNEL_LAST_CELL, CTX_RUN,
+    CTX_KERNEL_KERNELS, CTX_KERNEL_LAST_CELL, CTX_RUN, HOOK_BEGIN, HOOK_END, HOOK_OUTPUT,
 };
+use crate::adapters::kind::ExecutionKind;
+use crate::application::execute_cell;
 use crate::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_METADATA,
 };
 use crate::domain::{
-    BoxFuture, CapabilityNotFound, Context, EntityMap, ExecutionKind, Kernel, KernelError, Locator,
-    LocatorError, RunInfo, box_reflect,
+    CapabilityNotFound, Context, EntityMap, Kernel, KernelError, Locator, LocatorError,
+    PreparedCell, box_reflect,
 };
 use crate::entity_map;
 
@@ -63,6 +66,11 @@ impl std::error::Error for TestkitError {}
 /// Box a testkit error into the base kernel error (standard extension).
 pub fn adapter_error(err: TestkitError) -> KernelError {
     KernelError::Adapter(Box::new(err))
+}
+
+/// The standard capability-miss error (recognized by hooks lookups etc.).
+fn cnf(key: &str) -> KernelError {
+    KernelError::Adapter(Box::new(CapabilityNotFound(key.to_string())))
 }
 
 // ---------------------------------------------------------------------------
@@ -106,19 +114,34 @@ impl Locator for MockLocator {
 }
 
 // ---------------------------------------------------------------------------
-// MockHandler: a callable handler — (context, args) → future of result
+// Handler: a callable handler — (context, args) → result (async_trait)
 // ---------------------------------------------------------------------------
 
-pub type MockHandler = Rc<
-    dyn for<'a> Fn(&'a dyn Context, &'a EntityMap) -> BoxFuture<'a, Result<EntityMap, KernelError>>,
->;
+#[async_trait(?Send)]
+pub trait Handler {
+    async fn call(&self, ctx: &dyn Context, args: &EntityMap) -> Result<EntityMap, KernelError>;
+}
 
-/// Wrap a synchronous handler as a `MockHandler`.
-pub fn handler<F>(f: F) -> MockHandler
+/// Wrap a synchronous closure as a boxed [`Handler`].
+pub fn handler<F>(f: F) -> Box<dyn Handler>
 where
-    F: for<'a> Fn(&'a dyn Context, &'a EntityMap) -> Result<EntityMap, KernelError> + 'static,
+    F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError> + 'static,
 {
-    Rc::new(move |ctx, args| Box::pin(std::future::ready(f(ctx, args))))
+    struct FnHandler<F>(F);
+    #[async_trait(?Send)]
+    impl<F> Handler for FnHandler<F>
+    where
+        F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError>,
+    {
+        async fn call(
+            &self,
+            ctx: &dyn Context,
+            args: &EntityMap,
+        ) -> Result<EntityMap, KernelError> {
+            (self.0)(ctx, args)
+        }
+    }
+    Box::new(FnHandler(f))
 }
 
 /// A handler that records `label` (plus `(input)` when args carry an `input`)
@@ -127,29 +150,39 @@ pub fn recording_handler(
     log: Rc<RefCell<Vec<String>>>,
     label: &'static str,
     respond: Option<EntityMap>,
-) -> MockHandler {
-    Rc::new(move |_ctx, args| {
-        // the handler receives the cell's metadata.dynrt.args entity directly
-        let has_input = args.contains_key("input");
-        log.borrow_mut().push(if has_input {
-            format!("{label}(input)")
-        } else {
-            label.to_string()
-        });
-        let result = respond.clone().unwrap_or_default();
-        Box::pin(std::future::ready(Ok(result)))
+) -> Box<dyn Handler> {
+    struct Rec {
+        log: Rc<RefCell<Vec<String>>>,
+        label: &'static str,
+        respond: Option<EntityMap>,
+    }
+    #[async_trait(?Send)]
+    impl Handler for Rec {
+        async fn call(
+            &self,
+            _ctx: &dyn Context,
+            args: &EntityMap,
+        ) -> Result<EntityMap, KernelError> {
+            // the handler receives the cell's metadata.dynrt.args entity directly
+            let has_input = args.contains_key("input");
+            self.log.borrow_mut().push(if has_input {
+                format!("{}(input)", self.label)
+            } else {
+                self.label.to_string()
+            });
+            Ok(self.respond.clone().unwrap_or_default())
+        }
+    }
+    Box::new(Rec {
+        log,
+        label,
+        respond,
     })
 }
 
 // ---------------------------------------------------------------------------
-// MockContext: host capabilities + dynrt:kernel.* lineage keys
+// MockContext: host capabilities + dynrt:cell/run + dynrt:kernel.* lineage
 // ---------------------------------------------------------------------------
-
-/// The standard capability-miss error (recognized by the runner's
-/// `is_capability_not_found`).
-fn cnf(key: &str) -> KernelError {
-    KernelError::Adapter(Box::new(CapabilityNotFound(key.to_string())))
-}
 
 pub struct MockContext {
     pub host: EntityMap,
@@ -213,16 +246,18 @@ impl Context for MockContext {
 }
 
 // ---------------------------------------------------------------------------
-// MockKernel: registry serving script + callable, with lineage and a DAG flow
+// MockKernel: registry serving script + callable, driving its own hooks,
+// with lineage and a DAG flow
 // ---------------------------------------------------------------------------
 
 pub struct MockKernel {
     pub descriptor: EntityMap,
     pub kernels: Vec<String>,
-    /// Host capabilities exposed through the kernel's contexts.
+    /// Host capabilities exposed through the kernel's contexts (including
+    /// `dynrt:hooks` when hooks are wanted).
     pub capabilities: EntityMap,
     /// callable slug → handler.
-    pub handlers: HashMap<String, MockHandler>,
+    pub handlers: HashMap<String, Box<dyn Handler>>,
     /// script cell id → canned output items.
     pub script_outputs: HashMap<String, Vec<EntityMap>>,
     /// script cell id → canned failure.
@@ -261,7 +296,13 @@ impl MockKernel {
         self
     }
 
-    pub fn with_handler(mut self, slug: &str, handler: MockHandler) -> Self {
+    /// Convenience: register the `dynrt:hooks` context entity.
+    pub fn with_hooks(mut self, hooks: EntityMap) -> Self {
+        self.capabilities.insert(CTX_HOOKS, box_reflect(hooks));
+        self
+    }
+
+    pub fn with_handler(mut self, slug: &str, handler: Box<dyn Handler>) -> Self {
         self.handlers.insert(slug.to_string(), handler);
         self
     }
@@ -298,7 +339,7 @@ impl MockKernel {
             kernels: self.kernels.clone(),
             cells: self.cells.clone(),
             cell: cell.cloned(),
-            run: Some(RunInfo::new().to_entity()),
+            run: Some(crate::adapters::run::RunInfo::new().to_entity()),
         }
     }
 
@@ -355,11 +396,15 @@ impl Kernel for MockKernel {
         Ok(Box::new(self.mock_context(None)))
     }
 
-    async fn next_context(&self, cell: &EntityMap) -> Result<Box<dyn Context>, KernelError> {
-        Ok(Box::new(self.mock_context(Some(cell))))
+    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelError> {
+        // the mock passes the cell through unchanged, with a per-cell context
+        Ok(PreparedCell {
+            cell: cell.clone(),
+            context: Box::new(self.mock_context(Some(cell))),
+        })
     }
 
-    async fn execute(&self, cell: &EntityMap) -> Result<EntityMap, KernelError> {
+    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelError> {
         let kind = ExecutionKind::of(cell);
         if !self.served.contains(&kind) {
             return Err(adapter_error(TestkitError::UnsupportedSignature(
@@ -367,7 +412,19 @@ impl Kernel for MockKernel {
             )));
         }
         let is_hook = Self::dynrt_of(cell).is_some_and(|dynrt| dynrt.contains_key(DYNRT_HOOK));
-        let result = match kind {
+        // hooks are THIS adapter's policy: drive begin before, output/end after
+        let hooks = if is_hook {
+            None
+        } else {
+            hooks_from(ctx).await?
+        };
+        if let Some(hooks) = &hooks {
+            if let Some(begin) = hook_cell(hooks, HOOK_BEGIN) {
+                self.execute(&hook_cell_with_input(begin, HOOK_BEGIN, None), ctx)
+                    .await?;
+            }
+        }
+        let mut result = match kind {
             ExecutionKind::Callable => {
                 let slug = Self::dynrt_of(cell)
                     .and_then(|dynrt| dynrt.get_str(DYNRT_FN))
@@ -377,9 +434,7 @@ impl Kernel for MockKernel {
                 let handler = self.handlers.get(slug).ok_or_else(|| {
                     KernelError::NotFound(format!("no handler for slug {slug:?}"))
                 })?;
-                let args = Self::args_of(cell);
-                let ctx = self.next_context(cell).await?;
-                handler(ctx.as_ref(), &args).await?
+                handler.call(ctx, &Self::args_of(cell)).await?
             }
             ExecutionKind::Script => {
                 let id = cell.get_str(CELL_ID).unwrap_or("");
@@ -393,9 +448,9 @@ impl Kernel for MockKernel {
                 }
             }
         };
-        // lineage: record non-hook cells, then follow the DAG flow underneath
-        // this same execute call
         if !is_hook {
+            // lineage: record non-hook cells, then follow the DAG flow
+            // underneath this same execute call
             self.executions
                 .borrow_mut()
                 .push(cell.get_str(CELL_ID).unwrap_or("").to_string());
@@ -410,9 +465,29 @@ impl Kernel for MockKernel {
                     .map_err(|err| KernelError::Adapter(Box::new(err)))?;
                 let mut all_outputs = outputs_of(&result);
                 all_outputs.extend(outputs_of(&merged));
-                return Ok(entity_map! { "outputs" => all_outputs });
+                result = entity_map! { "outputs" => all_outputs };
+            }
+            if let Some(hooks) = &hooks {
+                if let Some(output) = hook_cell(hooks, HOOK_OUTPUT) {
+                    let transformed = self
+                        .execute(
+                            &hook_cell_with_input(output, HOOK_OUTPUT, Some(&result)),
+                            ctx,
+                        )
+                        .await?;
+                    if !transformed.is_empty() {
+                        result = transformed;
+                    }
+                }
+                if let Some(end) = hook_cell(hooks, HOOK_END) {
+                    self.execute(&hook_cell_with_input(end, HOOK_END, None), ctx)
+                        .await?;
+                }
             }
         }
         Ok(result)
     }
 }
+
+// keep the hooks_entity re-export handy for tests/examples
+pub use crate::adapters::hooks::hooks_entity as build_hooks_entity;

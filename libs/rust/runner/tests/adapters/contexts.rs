@@ -5,7 +5,7 @@
 use dyn_rt_reflect::Reflect;
 use dyn_rt_runner::adapters::block_on::block_on;
 use dyn_rt_runner::adapters::contexts::map::MapContext;
-use dyn_rt_runner::domain::keys::CTX_CELL;
+use dyn_rt_runner::adapters::keys::CTX_CELL;
 use dyn_rt_runner::{CapabilityNotFound, Context, EntityMap, KernelError, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 

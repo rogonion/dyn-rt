@@ -2,11 +2,9 @@
 //! src/domain/. Entities, the standardized key registry, the error vocabulary
 //! (base enums + adapter extension), and the execution-kind dispatch.
 
-use dyn_rt_runner::domain::nbformat::{DYNRT_CONTRACT, DYNRT_METADATA};
 use dyn_rt_runner::{
-    CTX_CELL, CTX_HOOKS, CTX_KERNEL_LAST_CELL, CTX_RUN, CallbackError, CapabilityNotFound,
-    EntityMap, ExecutionKind, HOOK_BEGIN, HOOK_END, HOOK_OUTPUT, KernelError, LocatorError,
-    RunnerError, UnsupportedSignature, box_reflect, entity_map,
+    CallbackError, CapabilityNotFound, KernelError, LocatorError, RunnerError,
+    UnsupportedSignature, box_reflect, entity_map,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -115,41 +113,6 @@ fn entity_map_cases() {
 }
 
 // ---------------------------------------------------------------------------
-// Key registry: the standardized spelling (consts are the contract)
-// ---------------------------------------------------------------------------
-
-#[test]
-fn key_registry_cases() {
-    let cases: Vec<(&str, &str)> = vec![
-        ("dynrt:cell", CTX_CELL),
-        ("dynrt:run", CTX_RUN),
-        ("dynrt:hooks", CTX_HOOKS),
-        (
-            "dynrt:kernel.descriptor",
-            dyn_rt_runner::CTX_KERNEL_DESCRIPTOR,
-        ),
-        ("dynrt:kernel.kernels", dyn_rt_runner::CTX_KERNEL_KERNELS),
-        ("dynrt:kernel.last_cell", CTX_KERNEL_LAST_CELL),
-        ("dynrt:kernel.cells", dyn_rt_runner::CTX_KERNEL_CELLS),
-        ("dynrt:kernel.cell", dyn_rt_runner::CTX_KERNEL_CELL),
-        ("begin", HOOK_BEGIN),
-        ("output", HOOK_OUTPUT),
-        ("end", HOOK_END),
-    ];
-    let mut report = TestReport::new(
-        "key_registry_cases",
-        "Domain suite for `src/domain/keys.rs`: standardized context/hook key spellings",
-    );
-    for (i, (want, got)) in cases.iter().enumerate() {
-        report.begin_case(new_test_title!(Some(format!("key {i}: {want}"))));
-        if want != got {
-            report.fail_case(format!("expected {want:?}, got {got:?}"));
-        }
-    }
-    report.finish();
-}
-
-// ---------------------------------------------------------------------------
 // Error vocabulary: base enums + Adapter extension, Display (local contract —
 // inline per ADR 0004 tier 3, like shared's error suite)
 // ---------------------------------------------------------------------------
@@ -181,14 +144,6 @@ fn error_display_covers_all_variants() {
             KernelError::Adapter(Box::new(UnsupportedSignature("script".into()))).into(),
             "kernel: adapter error: unsupported signature: script",
         ),
-        (
-            CallbackError::Failed("io".into()).into(),
-            "callback: callback failed: io",
-        ),
-        (
-            CallbackError::Adapter(Box::new(CapabilityNotFound("dom.element".into()))).into(),
-            "callback: adapter error: capability not found: dom.element",
-        ),
     ];
     for (err, expected) in cases {
         assert_eq!(err.to_string(), expected);
@@ -197,6 +152,16 @@ fn error_display_covers_all_variants() {
     assert_eq!(
         LocatorError::NotFound("x".into()).to_string(),
         "reference not found: x"
+    );
+    // CallbackError is a standalone standard error adapters box into
+    // KernelError::Adapter (the runner has no callback stage)
+    assert_eq!(
+        CallbackError::Failed("io".into()).to_string(),
+        "callback failed: io"
+    );
+    assert_eq!(
+        CallbackError::Adapter(Box::new(CapabilityNotFound("dom.element".into()))).to_string(),
+        "adapter error: capability not found: dom.element"
     );
     // the Adapter variant chains through Error::source() (the typical
     // extension mechanism)
@@ -208,54 +173,3 @@ fn error_display_covers_all_variants() {
 }
 
 // ---------------------------------------------------------------------------
-// ExecutionKind: dispatch from the cell's metadata.dynrt.contract
-// ---------------------------------------------------------------------------
-
-/// A cell with the given `metadata.dynrt` map.
-fn cell_with_dynrt(dynrt: EntityMap) -> EntityMap {
-    let mut metadata = EntityMap::new();
-    metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
-    entity_map! {
-        "cell_type" => "code".to_string(),
-        "metadata" => metadata,
-    }
-}
-
-#[test]
-fn execution_kind_cases() {
-    let mut report = TestReport::new(
-        "execution_kind_cases",
-        "Domain suite for `src/domain/run.rs`: ExecutionKind::of reads metadata.dynrt.contract",
-    );
-
-    report.begin_case(new_test_title!(Some(
-        "metadata.dynrt.contract = \"fn\" is Callable".to_string()
-    )));
-    let cell = cell_with_dynrt(entity_map! { DYNRT_CONTRACT => "fn".to_string() });
-    if ExecutionKind::of(&cell) != ExecutionKind::Callable {
-        report.fail_case(format!(
-            "expected Callable, got {:?}",
-            ExecutionKind::of(&cell)
-        ));
-    }
-
-    report.begin_case(new_test_title!(Some(
-        "contract = \"script\" (or absent) is Script".to_string()
-    )));
-    let script = cell_with_dynrt(entity_map! { DYNRT_CONTRACT => "script".to_string() });
-    let bare = entity_map! { "cell_type" => "code".to_string() };
-    if ExecutionKind::of(&script) != ExecutionKind::Script
-        || ExecutionKind::of(&bare) != ExecutionKind::Script
-    {
-        report.fail_case("expected Script for script/absent contract".to_string());
-    }
-
-    report.begin_case(new_test_title!(Some(
-        "variant names are the adapter vocabulary for unsupported_signature".to_string()
-    )));
-    if ExecutionKind::Script.as_str() != "script" || ExecutionKind::Callable.as_str() != "callable"
-    {
-        report.fail_case("ExecutionKind::as_str must be script/callable".to_string());
-    }
-    report.finish();
-}
