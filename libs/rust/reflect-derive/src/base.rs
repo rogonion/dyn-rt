@@ -89,6 +89,10 @@ pub fn base_impl(
 
             #zero_body
 
+            fn reflect_stable_string(&self) -> ::std::string::String {
+                #crate_path::application::stable_string(self)
+            }
+
             fn reflect_apply(&mut self, value: &dyn #crate_path::Reflect)
                 -> ::core::result::Result<(), #crate_path::ReflectError>
             {

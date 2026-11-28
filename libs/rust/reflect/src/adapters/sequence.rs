@@ -16,6 +16,10 @@ impl<T: Reflect> Reflect for Vec<T> {
         type_name::<Self>()
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         ReflectRef::Sequence(self)
     }
@@ -131,6 +135,10 @@ impl<T: Reflect> ReflectNew for Vec<T> {
 impl<T: Reflect + Clone + Default, const N: usize> Reflect for [T; N] {
     fn reflect_type_name(&self) -> &'static str {
         type_name::<Self>()
+    }
+
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
     }
 
     fn reflect_ref(&self) -> ReflectRef<'_> {

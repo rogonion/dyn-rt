@@ -131,6 +131,14 @@ pub trait Reflect: Any {
         register_type_info(TypeId::of::<Self>(), TypeInfo::of::<Self>)
     }
 
+    /// A stable string representation of this value, for signatures/keys
+    /// (groupindex) and display. REQUIRED — every `Reflect` participant must
+    /// provide it. The derive macro emits the generic recursive renderer
+    /// ([`crate::application::stable_string`]); manual adapter impls should
+    /// delegate to it (`crate::application::stable_string(self)`) and may
+    /// override for a canonical form of their type.
+    fn reflect_stable_string(&self) -> String;
+
     /// Scalar extraction for schema-layer conversion: the value as i64, when
     /// the scalar is an integer. Default `None`; scalar adapters override.
     fn reflect_scalar_i64(&self) -> Option<i64> {

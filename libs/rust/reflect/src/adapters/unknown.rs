@@ -68,6 +68,10 @@ impl Reflect for Native {
         self.name
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         ReflectRef::Unknown(self)
     }
@@ -122,6 +126,10 @@ macro_rules! impl_reflect_unknown {
             impl Reflect for $t {
                 fn reflect_type_name(&self) -> &'static str {
                     $name
+                }
+
+                fn reflect_stable_string(&self) -> String {
+                    crate::application::stable_string(self)
                 }
 
                 fn reflect_ref(&self) -> ReflectRef<'_> {

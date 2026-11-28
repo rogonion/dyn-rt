@@ -31,6 +31,10 @@ impl<T: Reflect> Reflect for Option<T> {
         type_name::<Self>()
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         ReflectRef::Enum(self)
     }

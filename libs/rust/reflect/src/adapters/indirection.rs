@@ -21,6 +21,10 @@ impl Reflect for Box<dyn Reflect> {
         (**self).reflect_type_name()
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         (**self).reflect_ref()
     }
@@ -77,6 +81,10 @@ impl Reflect for Box<dyn Reflect> {
 impl<T: Reflect> Reflect for Box<T> {
     fn reflect_type_name(&self) -> &'static str {
         type_name::<Self>()
+    }
+
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
     }
 
     fn reflect_ref(&self) -> ReflectRef<'_> {
@@ -167,6 +175,10 @@ macro_rules! impl_reflect_shared_ptr {
         impl<T: Reflect> Reflect for $t {
             fn reflect_type_name(&self) -> &'static str {
                 type_name::<Self>()
+            }
+
+            fn reflect_stable_string(&self) -> String {
+                crate::application::stable_string(self)
             }
 
             fn reflect_ref(&self) -> ReflectRef<'_> {
@@ -263,6 +275,10 @@ impl_reflect_shared_ptr!(Arc<T>);
 impl<T: Reflect> Reflect for RefCell<T> {
     fn reflect_type_name(&self) -> &'static str {
         type_name::<Self>()
+    }
+
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
     }
 
     fn reflect_ref(&self) -> ReflectRef<'_> {
@@ -367,6 +383,10 @@ impl<T: Reflect> ReflectIndirection for RefCell<T> {
 impl<T: Reflect> Reflect for Mutex<T> {
     fn reflect_type_name(&self) -> &'static str {
         type_name::<Self>()
+    }
+
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
     }
 
     fn reflect_ref(&self) -> ReflectRef<'_> {

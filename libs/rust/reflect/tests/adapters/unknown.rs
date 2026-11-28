@@ -72,6 +72,10 @@ impl Reflect for Foreign {
         "Foreign"
     }
 
+    fn reflect_stable_string(&self) -> String {
+        dyn_rt_reflect::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         ReflectRef::Unknown(self)
     }

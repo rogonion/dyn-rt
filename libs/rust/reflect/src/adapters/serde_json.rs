@@ -30,6 +30,10 @@ impl Reflect for Value {
         }
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         match self {
             Value::Object(_) => ReflectRef::Map(self),
@@ -460,6 +464,10 @@ impl Reflect for Number {
         "number"
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         ReflectRef::Scalar(self)
     }
@@ -520,6 +528,10 @@ impl Reflect for Number {
 impl Reflect for Map<String, Value> {
     fn reflect_type_name(&self) -> &'static str {
         type_name::<Self>()
+    }
+
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
     }
 
     fn reflect_ref(&self) -> ReflectRef<'_> {

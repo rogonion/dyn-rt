@@ -17,7 +17,10 @@ struct User {
 let user = User { id: vec![1], session_token: "s".into() };
 assert_eq!(kind_of(&user), dyn_rt::reflect::ReflectKind::Struct);
 assert!(user.reflect_zero().is_some()); // #[reflect(new)]
+assert!(user.reflect_stable_string().contains("ID:[1]")); // TypeName#{field:v,...}
 ```
+
+`reflect_stable_string` is a required `Reflect` method: every participant provides a stable string form (derive emits the generic recursive renderer `application::stable_string`; manual impls delegate to it). Used for signatures/keys (metadatamodel groupindex) and display.
 
 ## Native — values with no `Reflect` impl
 

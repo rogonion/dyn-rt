@@ -14,6 +14,10 @@ macro_rules! impl_reflect_scalar {
                     $name
                 }
 
+                fn reflect_stable_string(&self) -> String {
+                    crate::application::stable_string(self)
+                }
+
                 fn reflect_ref(&self) -> ReflectRef<'_> {
                     ReflectRef::Scalar(self)
                 }

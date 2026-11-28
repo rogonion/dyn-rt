@@ -12,6 +12,83 @@ pub fn kind_of(value: &dyn Reflect) -> ReflectKind {
     value.reflect_ref().kind()
 }
 
+/// Renders one reflected value as a STABLE string (the default body of
+/// [`Reflect::reflect_stable_string`]; adapters may override for a canonical
+/// form). Indirections and `Option::Some` payloads are unwrapped
+/// recursively; `String` renders as-is, `i64`/`f64`/`bool` via `to_string`;
+/// a sequence renders as `[a|b|...]`; a map as `{k:v,...}` in iteration
+/// order; a struct as `TypeName#{field:v,...}` in field-declaration order;
+/// an enum as `Variant(payload)` (or bare `Variant`); anything else renders
+/// as its `reflect_type_name`. Stable for a given value — usable for
+/// signatures/keys (e.g. groupindex).
+pub fn stable_string(value: &dyn Reflect) -> String {
+    // unwrap indirections (Box/Rc/...) and Option-Some payloads recursively
+    let mut current = value;
+    loop {
+        match current.reflect_ref() {
+            ReflectRef::Indirection(indirection) => match indirection.reflect_inner_ref() {
+                Some(inner) => current = inner,
+                None => break,
+            },
+            ReflectRef::Enum(enumeration) if enumeration.reflect_active_variant() == "Some" => {
+                match enumeration.reflect_active_variant_payload() {
+                    Some(payload) => current = payload,
+                    None => break,
+                }
+            }
+            _ => break,
+        }
+    }
+    // scalars with a known stable form (specific forms before the generic
+    // string form, which several scalar adapters also provide)
+    if let Some(b) = current.reflect_scalar_bool() {
+        return b.to_string();
+    }
+    if let Some(i) = current.reflect_scalar_i64() {
+        return i.to_string();
+    }
+    if let Some(f) = current.reflect_scalar_f64() {
+        return f.to_string();
+    }
+    if let Some(s) = current.reflect_scalar_string() {
+        return s;
+    }
+    match current.reflect_ref() {
+        ReflectRef::Sequence(sequence) => {
+            let parts: Vec<String> = sequence.reflect_iter().map(stable_string).collect();
+            format!("[{}]", parts.join("|"))
+        }
+        ReflectRef::Map(map) => {
+            let parts: Vec<String> = map
+                .reflect_iter()
+                .map(|(key, value)| format!("{}:{}", stable_string(key), stable_string(value)))
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+        ReflectRef::Struct(structure) => {
+            // field-declaration order (reflect_field_infos) is stable
+            let parts: Vec<String> = structure
+                .reflect_field_infos()
+                .iter()
+                .filter_map(|info| {
+                    structure
+                        .reflect_field(info.name)
+                        .map(|field| format!("{}:{}", info.name, stable_string(field)))
+                })
+                .collect();
+            format!("{}#{{{}}}", current.reflect_type_name(), parts.join(","))
+        }
+        ReflectRef::Enum(enumeration) => {
+            let variant = enumeration.reflect_active_variant();
+            match enumeration.reflect_active_variant_payload() {
+                Some(payload) => format!("{variant}({})", stable_string(payload)),
+                None => variant.to_string(),
+            }
+        }
+        _ => current.reflect_type_name().to_string(),
+    }
+}
+
 /// The children of a container value: map values in key order, or sequence
 /// elements in order. Scalars, indirections and unknowns have no children
 /// here. Used by recursive-descent traversal.

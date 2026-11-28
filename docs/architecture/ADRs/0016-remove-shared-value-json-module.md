@@ -34,9 +34,14 @@ Vec<Box<dyn Reflect>>`; the flattener only CLONES the source value into the
   cell — no conversion to a JSON shape. `unflattener` reads cells as
   `&dyn Reflect`.
 - **GroupIndex signatures** render any `&dyn Reflect` to a stable string via
-  `groupindex::render_stable_string` (recursive: unwrap indirections, scalars
-  to their string form, sequences `[a|b]`, maps `{k:v}`, else the type name).
-  A future core `Reflect::to_stable_string` method may replace it.
+  the core required method `Reflect::reflect_stable_string` (recursive
+  renderer `reflect::application::stable_string`: unwrap indirections and
+  `Option::Some`, scalars to their string form, sequences `[a|b]`, maps
+  `{k:v}`, structs `TypeName#{field:v,...}`, enums `Variant(payload)`, else
+  the type name). It is a REQUIRED trait method — the derive emits the
+  generic renderer, manual `impl Reflect` blocks delegate to it — so every
+  `dyn Reflect` participant is guaranteed to provide it and groupindex just
+  calls `value.reflect_stable_string()`.
 - **Filter query documents are `EntityMap`** (model-like documents), so
   complex built-in values can appear in conditions.
 - **metadatamodel model is `EntityMap`** (ADR 0015) — already landed.

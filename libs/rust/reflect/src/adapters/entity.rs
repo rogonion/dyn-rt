@@ -117,6 +117,10 @@ impl Reflect for EntityMap {
         "dyn_rt_notebook_runtime::EntityMap"
     }
 
+    fn reflect_stable_string(&self) -> String {
+        crate::application::stable_string(self)
+    }
+
     fn reflect_ref(&self) -> ReflectRef<'_> {
         ReflectRef::Map(self)
     }
