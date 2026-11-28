@@ -6,10 +6,10 @@
 //! take-first) and a flatten->unflatten round-trip.
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
-use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, props};
+use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::flattener::Flattener;
 use dyn_rt_metadatamodel::unflattener::{SingleCellMode, Unflattener};
-use dyn_rt_reflect::ReflectStruct;
+use dyn_rt_reflect::{EntityMap, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -74,157 +74,141 @@ pub struct UserWithBio {
 // sample models (same shapes as the flattener suite)
 // ---------------------------------------------------------------------------
 
-fn fld(path_key: &str, name: &str, data_type: &str) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::FIELD_DATA_TYPE, Value::from(data_type)),
-    ])])
+/// A field/group entry in the model: an array whose first element is the
+/// props entity map.
+fn fld(path_key: &str, name: &str, data_type: &str) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::FIELD_DATA_TYPE => data_type.to_string(),
+    }]
 }
 
-fn fld_primary(path_key: &str, name: &str, data_type: &str) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::FIELD_DATA_TYPE, Value::from(data_type)),
-        (props::GROUP_IS_PRIMARY_KEY, Value::from(true)),
-    ])])
+fn fld_primary(path_key: &str, name: &str, data_type: &str) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::FIELD_DATA_TYPE => data_type.to_string(),
+        props::GROUP_IS_PRIMARY_KEY => true,
+    }]
 }
 
-fn fld_single(path_key: &str, name: &str, data_type: &str) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::FIELD_DATA_TYPE, Value::from(data_type)),
-        (props::FIELD_CARDINALITY, Value::from("single")),
-    ])])
+fn fld_single(path_key: &str, name: &str, data_type: &str) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::FIELD_DATA_TYPE => data_type.to_string(),
+        props::FIELD_CARDINALITY => "single".to_string(),
+    }]
 }
 
-fn grp(path_key: &str, name: &str, fields: Vec<(&str, Value)>) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (FIELDS_KEY, Value::from(vec![Value::object(fields)])),
-    ])])
+/// The `group:fields[0]` map: field-name → field/group entry.
+fn fields_map(fields: Vec<(&str, Vec<EntityMap>)>) -> EntityMap {
+    let mut map = EntityMap::new();
+    for (key, entry) in fields {
+        map.insert(key, box_reflect(entry));
+    }
+    map
 }
 
-fn user_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("User")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object(vec![
-                (
-                    "ID",
-                    fld_primary("$['group:fields'][*].ID[*]", "ID", "Number"),
-                ),
-                ("Name", fld("$['group:fields'][*].Name[*]", "Name", "Text")),
-                (
-                    "Email",
-                    fld("$['group:fields'][*].Email[*]", "Email", "Text"),
-                ),
-            ])]),
-        ),
-    ])
+fn grp(path_key: &str, name: &str, fields: Vec<(&str, Vec<EntityMap>)>) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        FIELDS_KEY => vec![fields_map(fields)],
+    }]
 }
 
-fn employee_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Employee")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object(vec![
-                (
-                    "ID",
-                    fld_primary("$['group:fields'][*].ID[*]", "ID", "Number"),
-                ),
-                (
+fn user_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "User".to_string(),
+        FIELDS_KEY => vec![fields_map(vec![
+            ("ID", fld_primary("$['group:fields'][*].ID[*]", "ID", "Number")),
+            ("Name", fld("$['group:fields'][*].Name[*]", "Name", "Text")),
+            ("Email", fld("$['group:fields'][*].Email[*]", "Email", "Text")),
+        ])],
+    }
+}
+
+fn employee_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Employee".to_string(),
+        FIELDS_KEY => vec![fields_map(vec![
+            ("ID", fld_primary("$['group:fields'][*].ID[*]", "ID", "Number")),
+            (
+                "Profile",
+                grp(
+                    "$['group:fields'][*].Profile[*]",
                     "Profile",
-                    grp(
-                        "$['group:fields'][*].Profile[*]",
-                        "Profile",
-                        vec![
-                            (
+                    vec![
+                        (
+                            "Name",
+                            fld(
+                                "$['group:fields'][*].Profile[*]['group:fields'][*].Name[*]",
                                 "Name",
-                                fld(
-                                    "$['group:fields'][*].Profile[*]['group:fields'][*].Name[*]",
-                                    "Name",
-                                    "Text",
-                                ),
+                                "Text",
                             ),
-                            (
+                        ),
+                        (
+                            "Age",
+                            fld(
+                                "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
                                 "Age",
-                                fld(
-                                    "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
-                                    "Age",
-                                    "Number",
-                                ),
+                                "Number",
                             ),
-                            (
+                        ),
+                        (
+                            "Address",
+                            grp(
+                                "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]",
                                 "Address",
-                                grp(
-                                    "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]",
-                                    "Address",
-                                    vec![
-                                        (
+                                vec![
+                                    (
+                                        "Street",
+                                        fld(
+                                            "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
                                             "Street",
-                                            fld(
-                                                "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
-                                                "Street",
-                                                "Text",
-                                            ),
+                                            "Text",
                                         ),
-                                        (
+                                    ),
+                                    (
+                                        "City",
+                                        fld(
+                                            "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].City[*]",
                                             "City",
-                                            fld(
-                                                "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].City[*]",
-                                                "City",
-                                                "Text",
-                                            ),
+                                            "Text",
                                         ),
-                                        (
+                                    ),
+                                    (
+                                        "ZipCode",
+                                        fld(
+                                            "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].ZipCode[*]",
                                             "ZipCode",
-                                            fld(
-                                                "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].ZipCode[*]",
-                                                "ZipCode",
-                                                "Text",
-                                            ),
+                                            "Text",
                                         ),
-                                    ],
-                                ),
+                                    ),
+                                ],
                             ),
-                        ],
-                    ),
+                        ),
+                    ],
                 ),
-                (
-                    "Skills",
-                    fld("$['group:fields'][*].Skills[*]", "Skills", "Text"),
-                ),
-            ])]),
-        ),
-    ])
+            ),
+            ("Skills", fld("$['group:fields'][*].Skills[*]", "Skills", "Text")),
+        ])],
+    }
 }
 
-fn user_bio_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("User")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object(vec![
-                (
-                    "ID",
-                    fld_primary("$['group:fields'][*].ID[*]", "ID", "Number"),
-                ),
-                (
-                    "Bio",
-                    fld_single("$['group:fields'][*].Bio[*]", "Bio", "Boolean"),
-                ),
-            ])]),
-        ),
-    ])
+fn user_bio_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "User".to_string(),
+        FIELDS_KEY => vec![fields_map(vec![
+            ("ID", fld_primary("$['group:fields'][*].ID[*]", "ID", "Number")),
+            ("Bio", fld_single("$['group:fields'][*].Bio[*]", "Bio", "Boolean")),
+        ])],
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -269,7 +253,7 @@ enum UnflattenOp {
 
 struct UnflattenCase {
     test_title: Option<String>,
-    model: fn() -> Value,
+    model: fn() -> MetadataModel,
     op: UnflattenOp,
 }
 

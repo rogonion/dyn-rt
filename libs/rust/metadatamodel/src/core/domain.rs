@@ -1,19 +1,20 @@
-//! Core domain: the metadata model as a JSON-like structure and its
+//! Core domain: the metadata model as an entity-map structure and its
 //! vocabulary.
 //!
-//! The metadata model is NOT a concrete struct: it is a `shared::Value`
-//! tree (objects/arrays/scalars), so it is extensible (unknown properties
-//! are carried along untouched) and can itself be traversed, validated and
-//! converted with the json modules. A *group* is an object; its fields live
-//! under the structural key [`FIELDS_KEY`], which is ALWAYS an array whose
-//! first element is the object mapping field-name → field/group. Field
-//! props are likewise always an array (one props object), so a field's
-//! `group:path_key` template carries `[*]` all the way to the end, e.g.
-//! `$['group:fields'][*].Bio[*]`. The same template fetches the field/group
-//! props (schema path, with indices substituted) and is post-processed into
-//! the actual path to data (see `application`).
+//! The metadata model is NOT a concrete struct: it is an [`EntityMap`] tree
+//! (entity maps / sequences / scalars / any reflected value), so it is
+//! extensible (unknown properties are carried along untouched) and its props
+//! can hold ANY reflected value — not just JSON — e.g. a hook locator
+//! reference carrying a real in-program function. A *group* is an entity map;
+//! its fields live under the structural key [`FIELDS_KEY`], which is ALWAYS
+//! an array whose first element is the map mapping field-name →
+//! field/group. Field props are likewise always an array (one props map), so
+//! a field's `group:path_key` template carries `[*]` all the way to the end,
+//! e.g. `$['group:fields'][*].Bio[*]`. The same template fetches the
+//! field/group props (schema path, with indices substituted) and is
+//! post-processed into the actual path to data (see `application`).
 
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::EntityMap;
 
 /// Structural key holding a group's fields (always an array in the model).
 /// Namespaced like the other keys, so templates use the bracket form:
@@ -123,6 +124,8 @@ impl Cardinality {
     }
 }
 
-/// The metadata model document: a JSON-like [`Value`] tree. Not a concrete
-/// struct — see the module docs.
-pub type MetadataModel = Value;
+/// The metadata model document: an [`EntityMap`] tree (maps, sequences of
+/// entities, scalars, and any other reflected prop values — e.g. hook
+/// references with real functions). Not a concrete struct — see the module
+/// docs.
+pub type MetadataModel = EntityMap;

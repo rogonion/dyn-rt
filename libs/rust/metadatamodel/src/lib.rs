@@ -6,8 +6,9 @@
 //! `iter`, `flattener`, `unflattener`, plus the reusable `groupindex`
 //! (instance/signature machinery extracted from `unflattener`).
 //!
-//! The metadata model is a JSON-like `shared::Value` tree, not a concrete
-//! struct (extensibility), and field/group property keys are namespaced
+//! The metadata model is an `EntityMap` tree, not a concrete struct
+//! (extensibility; props may hold any reflected value, e.g. hook references
+//! with real functions), and field/group property keys are namespaced
 //! `<section>:<key>`.
 
 pub mod core;

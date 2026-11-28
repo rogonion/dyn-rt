@@ -112,18 +112,11 @@ fn build_group_index_tree(
     };
 
     let order = read_order_of(group)?;
-    let fields_obj =
-        fields_of(group)?
-            .as_object()
-            .ok_or_else(|| MetadatamodelError::InvalidModel {
-                message: format!("{FIELDS_KEY}[0] is not an object"),
-            })?;
+    let fields = fields_of(group)?;
 
     for key in &order {
-        let entry = fields_obj
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, entry)| entry)
+        let entry = fields
+            .get(key)
             .ok_or_else(|| MetadatamodelError::InvalidModel {
                 message: format!("field {key:?} not found in {FIELDS_KEY}[0]"),
             })?;
@@ -132,7 +125,7 @@ fn build_group_index_tree(
 
         if is_group(props) {
             let as_single = prop(props, props::EXTRACT_AS_SINGLE_FIELD)
-                .and_then(Value::as_bool)
+                .and_then(|value| value.reflect_scalar_bool())
                 .unwrap_or(false);
             if as_single {
                 continue; // processed as a plain field (its columns are already indexed)
@@ -300,7 +293,7 @@ fn leaf_target_path(
 /// cell's first element.
 fn value_for_cell(
     cell: &Value,
-    field_props: &Value,
+    field_props: &MetadataModel,
     single_cell_mode: SingleCellMode,
 ) -> Result<Value, MetadatamodelError> {
     let cardinality = cardinality_of(field_props);

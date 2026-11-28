@@ -14,12 +14,11 @@ use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_path::{AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectKind};
 use dyn_rt_schema::SchemaRuntime;
-use dyn_rt_shared::Value;
 
 use super::domain::ColumnFields;
 use crate::core::application::{
-    cardinality_of, data_path, fields_of, is_group, parse_template, path_key_of, prop, props_of,
-    read_order_of,
+    cardinality_of, data_path, fields_of, is_group, parse_template, path_key_of, prop, prop_str,
+    props_of, read_order_of,
 };
 use crate::core::domain::{FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -76,17 +75,10 @@ fn walk_fields(
 ) -> Result<(), MetadatamodelError> {
     let fields = fields_of(model)?;
     let order = read_order_of(model)?;
-    let fields_obj = fields
-        .as_object()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!("{FIELDS_KEY}[0] is not an object"),
-        })?;
 
     for key in &order {
-        let entry = fields_obj
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, entry)| entry)
+        let entry = fields
+            .get(key)
             .ok_or_else(|| MetadatamodelError::InvalidModel {
                 message: format!("field {key:?} not found in {FIELDS_KEY}[0]"),
             })?;
@@ -110,13 +102,12 @@ fn walk_fields(
 
         // the table collection criterion
         let matches = if let Some(uid) = &options.table_collection_uid {
-            prop(props, props::DB_TABLE_COLLECTION_UID).and_then(Value::as_str)
-                == Some(uid.as_str())
+            prop_str(props, props::DB_TABLE_COLLECTION_UID) == Some(uid.as_str())
         } else {
             let depth_matches = prop(props, props::DB_JOIN_DEPTH)
-                .and_then(Value::as_f64)
+                .and_then(|value| value.reflect_scalar_f64())
                 .is_some_and(|depth| depth as i64 == options.join_depth.unwrap_or(i64::MIN));
-            let name_matches = prop(props, props::DB_TABLE_COLLECTION_NAME).and_then(Value::as_str)
+            let name_matches = prop_str(props, props::DB_TABLE_COLLECTION_NAME)
                 == options.table_collection_name.as_deref();
             depth_matches && name_matches
         };
@@ -130,9 +121,7 @@ fn walk_fields(
             continue;
         }
 
-        let column_name = prop(props, props::DB_COLUMN_NAME)
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        let column_name = prop_str(props, props::DB_COLUMN_NAME).unwrap_or("");
         if column_name.is_empty() {
             return Err(MetadatamodelError::GetColumnFields {
                 message: format!("db:column_name not found in field/group property {key:?}"),

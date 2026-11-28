@@ -6,13 +6,16 @@ Module crate: `dyn-rt-metadatamodel` (`libs/rust/metadatamodel`), facade
 Subdomains: `core`, `fieldcolumns`, `database`, `iter`, `filter`,
 `flattener`, `unflattener`, `groupindex`.
 
-The metadata model is an extensible **JSON-like `Value` tree** (not a fixed
-struct). Field/group properties use `<section>:<key>` names (`core::props`).
-Structural keys are always arrays: `group:fields` is an array whose `[0]` is
-the fields object; each field entry is an array whose `[0]` is the field's
-props object. `group:path_key` templates keep their `[*]` placeholders
-(e.g. `$['group:fields'][*].ID[*]`); `core::data_path` post-processes a
-template into the actual path to data.
+The metadata model is an extensible **`EntityMap` tree** (not a fixed
+struct) — props may hold any reflected value, not just JSON scalars (e.g. a
+hook locator reference carrying a real function). Field/group properties use
+`<section>:<key>` names (`core::props`). Structural keys are always arrays:
+`group:fields` is an array whose `[0]` is the fields map; each field entry is
+an array whose `[0]` is the field's props map. `group:path_key` templates
+keep their `[*]` placeholders (e.g. `$['group:fields'][*].ID[*]`);
+`core::data_path` post-processes a template into the actual path to data.
+(Query-condition documents and flattened table cells remain plain JSON
+`Value`s — they are data, not model.)
 
 Cardinality: every field/group declares `group:cardinality` /
 `field:cardinality` — `"array"` (default; every value is a list) or
@@ -27,37 +30,30 @@ columns) and the full JSON structure of filter query conditions.
 ## The model (core vocabulary)
 
 ```rust
-use dyn_rt::json::Value;
 use dyn_rt::metadatamodel::core;
+use dyn_rt::reflect::entity_map;
 
-let model = Value::object([
-    (core::props::GROUP_PATH_KEY, Value::from("$")),
-    (
-        core::FIELDS_KEY, // "group:fields"
-        Value::from(vec![Value::object([
-            (
-                "ID",
-                Value::from(vec![Value::object([
-                    (core::props::GROUP_PATH_KEY, Value::from("$['group:fields'][*].ID[*]")),
-                    (core::props::GROUP_IS_PRIMARY_KEY, Value::from(true)),
-                    (core::props::DB_TABLE_COLLECTION_UID, Value::from("users")),
-                    (core::props::DB_COLUMN_NAME, Value::from("id")),
-                ])]),
-            ),
-            (
-                "Name",
-                Value::from(vec![Value::object([
-                    (core::props::GROUP_PATH_KEY, Value::from("$['group:fields'][*].Name[*]")),
-                    (core::props::DB_TABLE_COLLECTION_UID, Value::from("users")),
-                    (core::props::DB_COLUMN_NAME, Value::from("name")),
-                ])]),
-            ),
-        ])]),
-    ),
-]);
+// the model is an EntityMap tree (props may hold ANY reflected value, e.g. a
+// hook reference with a real function — not just JSON scalars)
+let model = entity_map! {
+    core::props::GROUP_PATH_KEY => "$".to_string(),
+    core::FIELDS_KEY => vec![entity_map! { // "group:fields" array, [0] = fields map
+        "ID" => vec![entity_map! {
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+            core::props::GROUP_IS_PRIMARY_KEY => true,
+            core::props::DB_TABLE_COLLECTION_UID => "users".to_string(),
+            core::props::DB_COLUMN_NAME => "id".to_string(),
+        }],
+        "Name" => vec![entity_map! {
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*].Name[*]".to_string(),
+            core::props::DB_TABLE_COLLECTION_UID => "users".to_string(),
+            core::props::DB_COLUMN_NAME => "name".to_string(),
+        }],
+    }],
+};
 
 assert_eq!(core::path_key_of(&model).unwrap(), "$");
-assert!(core::fields_of(&model).unwrap().as_object().is_some());
+assert!(core::fields_of(&model).is_ok());
 assert_eq!(core::cardinality_of(&model), core::Cardinality::Array); // default
 ```
 
@@ -156,38 +152,27 @@ A nested group with `group:cardinality: "single"` whose field is also
 `"single"` — data values are plain objects/scalars, not lists:
 
 ```rust
-use dyn_rt::json::Value;
 use dyn_rt::metadatamodel::core;
+use dyn_rt::reflect::entity_map;
 
-let model = Value::object([
-    (core::props::GROUP_PATH_KEY, Value::from("$")),
-    (
-        core::FIELDS_KEY,
-        Value::from(vec![Value::object([
-            ("ID", Value::from(vec![Value::object([(
-                core::props::GROUP_PATH_KEY,
-                Value::from("$['group:fields'][*].ID[*]"),
-            )])])),
-            ("Profile", Value::from(vec![Value::object([
-                (core::props::GROUP_PATH_KEY, Value::from("$['group:fields'][*].Profile")),
-                (core::props::GROUP_CARDINALITY, Value::from("single")),
-                (
-                    core::FIELDS_KEY,
-                    Value::from(vec![Value::object([(
-                        "Age",
-                        Value::from(vec![Value::object([
-                            (
-                                core::props::GROUP_PATH_KEY,
-                                Value::from("$['group:fields'][*].Profile['group:fields'][*].Age"),
-                            ),
-                            (core::props::FIELD_CARDINALITY, Value::from("single")),
-                        ])]),
-                    )])]),
-                ),
-            ])]),
-        ])]),
-    ),
-]);
+let model = entity_map! {
+    core::props::GROUP_PATH_KEY => "$".to_string(),
+    core::FIELDS_KEY => vec![entity_map! {
+        "ID" => vec![entity_map! {
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+        }],
+        "Profile" => vec![entity_map! {
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile".to_string(),
+            core::props::GROUP_CARDINALITY => "single".to_string(),
+            core::FIELDS_KEY => vec![entity_map! {
+                "Age" => vec![entity_map! {
+                    core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile['group:fields'][*].Age".to_string(),
+                    core::props::FIELD_CARDINALITY => "single".to_string(),
+                }],
+            }],
+        }],
+    }],
+};
 
 // Single trims the trailing [*]: "$.Profile.Age" (vs "$.ID[0]" for array)
 let p = core::data_path(
@@ -249,7 +234,7 @@ use dyn_rt::metadatamodel::iter;
 
 let mut keys = Vec::new();
 iter::for_each(&model, &mut |props| {
-    if let Some(k) = props.get(core::props::GROUP_PATH_KEY).and_then(|v| v.as_str()) {
+    if let Some(k) = props.get_str(core::props::GROUP_PATH_KEY) {
         keys.push(k.to_string());
     }
     iter::Visit::default() // set terminate/skip_fields to control the walk

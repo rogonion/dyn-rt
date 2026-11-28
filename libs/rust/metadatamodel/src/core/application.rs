@@ -14,8 +14,7 @@ use dyn_rt_path::{
     AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments,
     RegexPathTokenizer, parse_path,
 };
-use dyn_rt_reflect::{Reflect, ReflectRef};
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectRef};
 
 use super::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -24,17 +23,21 @@ use crate::error::MetadatamodelError;
 // property getters
 // ---------------------------------------------------------------------------
 
-/// Reads property `key` from a field/group object.
-pub fn prop<'a>(field_group: &'a MetadataModel, key: &str) -> Option<&'a Value> {
+/// Reads property `key` from a field/group entity map (any reflected value —
+/// scalar, entity map, sequence, or e.g. a hook reference with a real
+/// function inside).
+pub fn prop<'a>(field_group: &'a MetadataModel, key: &str) -> Option<&'a dyn Reflect> {
     field_group.get(key)
+}
+
+/// Reads property `key` as a string, when it is one.
+pub fn prop_str<'a>(field_group: &'a MetadataModel, key: &str) -> Option<&'a str> {
+    field_group.get_str(key)
 }
 
 /// The templated JSONPath of a field/group (`group:path_key`).
 pub fn path_key_of(field_group: &MetadataModel) -> Result<&str, MetadatamodelError> {
-    match field_group
-        .get(props::GROUP_PATH_KEY)
-        .and_then(Value::as_str)
-    {
+    match field_group.get_str(props::GROUP_PATH_KEY) {
         Some(key) if !key.is_empty() => Ok(key),
         _ => Err(MetadatamodelError::MissingProperty {
             key: props::GROUP_PATH_KEY,
@@ -45,7 +48,7 @@ pub fn path_key_of(field_group: &MetadataModel) -> Result<&str, MetadatamodelErr
 /// Display name of a field/group: `group:name`, else the last template
 /// segment, else `default` (go's GetFieldGroupName).
 pub fn name_of(field_group: &MetadataModel, default: &str) -> String {
-    if let Some(name) = field_group.get(props::GROUP_NAME).and_then(Value::as_str)
+    if let Some(name) = field_group.get_str(props::GROUP_NAME)
         && !name.is_empty()
     {
         return name.to_string();
@@ -65,43 +68,51 @@ pub fn name_of(field_group: &MetadataModel, default: &str) -> String {
     default.to_string()
 }
 
-/// The fields object of a group: `group:fields` is always an array whose
-/// first element is the object mapping field-name → field/group.
-pub fn fields_of(field_group: &MetadataModel) -> Result<&Value, MetadatamodelError> {
+/// Downcast a reflected value to an entity map, when it is one.
+fn as_entity_map(value: &dyn Reflect) -> Option<&EntityMap> {
+    value.reflect_as_any().downcast_ref::<EntityMap>()
+}
+
+/// The first element of a sequence value, when it is a non-empty sequence.
+fn sequence_first(value: &dyn Reflect) -> Option<&dyn Reflect> {
+    match value.reflect_ref() {
+        ReflectRef::Sequence(sequence) => sequence.reflect_iter().next(),
+        _ => None,
+    }
+}
+
+/// The fields map of a group: `group:fields` is always an array whose first
+/// element is the entity map mapping field-name → field/group.
+pub fn fields_of(field_group: &MetadataModel) -> Result<&EntityMap, MetadatamodelError> {
     let fields = field_group
         .get(FIELDS_KEY)
         .ok_or_else(|| MetadatamodelError::InvalidModel {
             message: format!("group has no {FIELDS_KEY:?} array"),
         })?;
-    let array = fields
-        .as_array()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!("{FIELDS_KEY:?} is not an array"),
-        })?;
-    array
-        .first()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!("{FIELDS_KEY:?} array is empty"),
-        })
+    let first = sequence_first(fields).ok_or_else(|| MetadatamodelError::InvalidModel {
+        message: format!("{FIELDS_KEY:?} is not a non-empty array"),
+    })?;
+    as_entity_map(first).ok_or_else(|| MetadatamodelError::InvalidModel {
+        message: format!("{FIELDS_KEY}[0] is not an entity map"),
+    })
 }
 
-/// The props object of a field: the field entry is always an array whose
-/// first element is the props object.
-pub fn props_of(field: &Value) -> Result<&Value, MetadatamodelError> {
-    let array = field
-        .as_array()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: "field entry is not an array of props".to_string(),
-        })?;
-    array
-        .first()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: "field props array is empty".to_string(),
-        })
+/// The props map of a field: the field entry is always an array whose first
+/// element is the props entity map.
+pub fn props_of(field: &dyn Reflect) -> Result<&EntityMap, MetadatamodelError> {
+    let first = sequence_first(field).ok_or_else(|| MetadatamodelError::InvalidModel {
+        message: "field entry is not a non-empty array of props".to_string(),
+    })?;
+    as_entity_map(first).ok_or_else(|| MetadatamodelError::InvalidModel {
+        message: "field props array[0] is not an entity map".to_string(),
+    })
 }
 
-/// Mutable variant of [`fields_of`].
-pub fn fields_of_mut(field_group: &mut MetadataModel) -> Result<&mut Value, MetadatamodelError> {
+/// Mutable variant of [`fields_of`] (the model tree is built from
+/// `EntityMap`/`Vec<EntityMap>`, so the `group:fields` array downcasts).
+pub fn fields_of_mut(
+    field_group: &mut MetadataModel,
+) -> Result<&mut EntityMap, MetadatamodelError> {
     let fields =
         field_group
             .get_mut(FIELDS_KEY)
@@ -109,7 +120,8 @@ pub fn fields_of_mut(field_group: &mut MetadataModel) -> Result<&mut Value, Meta
                 message: format!("group has no {FIELDS_KEY:?} array"),
             })?;
     let array = fields
-        .as_array_mut()
+        .reflect_as_any_mut()
+        .downcast_mut::<Vec<EntityMap>>()
         .ok_or_else(|| MetadatamodelError::InvalidModel {
             message: format!("{FIELDS_KEY:?} is not an array"),
         })?;
@@ -121,9 +133,10 @@ pub fn fields_of_mut(field_group: &mut MetadataModel) -> Result<&mut Value, Meta
 }
 
 /// Mutable variant of [`props_of`].
-pub fn props_of_mut(field: &mut Value) -> Result<&mut Value, MetadatamodelError> {
+pub fn props_of_mut(field: &mut dyn Reflect) -> Result<&mut EntityMap, MetadatamodelError> {
     let array = field
-        .as_array_mut()
+        .reflect_as_any_mut()
+        .downcast_mut::<Vec<EntityMap>>()
         .ok_or_else(|| MetadatamodelError::InvalidModel {
             message: "field entry is not an array of props".to_string(),
         })?;
@@ -138,7 +151,7 @@ pub fn props_of_mut(field: &mut Value) -> Result<&mut Value, MetadatamodelError>
 /// `group:cardinality`, defaulting to [`Cardinality::Array`].
 pub fn cardinality_of(field_group: &MetadataModel) -> Cardinality {
     for key in [props::FIELD_CARDINALITY, props::GROUP_CARDINALITY] {
-        if let Some(value) = field_group.get(key).and_then(Value::as_str)
+        if let Some(value) = field_group.get_str(key)
             && let Some(cardinality) = Cardinality::parse(value)
         {
             return cardinality;
@@ -184,53 +197,43 @@ pub fn check_value_cardinality(
 pub fn is_group(field_group: &MetadataModel) -> bool {
     field_group
         .get(FIELDS_KEY)
-        .and_then(Value::as_array)
-        .is_some_and(|fields| !fields.is_empty())
+        .is_some_and(|fields| matches!(fields.reflect_ref(), ReflectRef::Sequence(seq) if seq.reflect_length() > 0))
 }
 
 /// The read order of a group's fields: `group:read_order_of_fields` when
-/// present, else the `group:fields[0]` object's key order (Rust refinement —
+/// present, else the `group:fields[0]` map's key order (Rust refinement —
 /// go errors when the property is absent).
 pub fn read_order_of(field_group: &MetadataModel) -> Result<Vec<String>, MetadatamodelError> {
     if let Some(order) = field_group.get(props::GROUP_READ_ORDER_OF_FIELDS) {
-        let array = order
-            .as_array()
-            .ok_or_else(|| MetadatamodelError::InvalidModel {
+        let ReflectRef::Sequence(sequence) = order.reflect_ref() else {
+            return Err(MetadatamodelError::InvalidModel {
                 message: format!("{:?} is not an array", props::GROUP_READ_ORDER_OF_FIELDS),
-            })?;
-        let mut out = Vec::with_capacity(array.len());
-        for entry in array {
-            let key = entry
-                .as_str()
-                .ok_or_else(|| MetadatamodelError::InvalidModel {
-                    message: format!(
-                        "{:?} entry is not a string",
-                        props::GROUP_READ_ORDER_OF_FIELDS
-                    ),
-                })?;
-            out.push(key.to_string());
+            });
+        };
+        let mut out = Vec::new();
+        for entry in sequence.reflect_iter() {
+            let key =
+                entry
+                    .reflect_scalar_string()
+                    .ok_or_else(|| MetadatamodelError::InvalidModel {
+                        message: format!(
+                            "{:?} entry is not a string",
+                            props::GROUP_READ_ORDER_OF_FIELDS
+                        ),
+                    })?;
+            out.push(key);
         }
         return Ok(out);
     }
     let fields = fields_of(field_group)?;
-    let object = fields
-        .as_object()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!("{FIELDS_KEY}[0] is not an object"),
-        })?;
-    Ok(object.iter().map(|(key, _)| key.clone()).collect())
+    Ok(fields.iter().map(|(key, _)| key.to_string()).collect())
 }
 
 /// Whether any of the group's fields is itself a group (go's
 /// DoesFieldGroupFieldsContainNestedGroupFields).
 pub fn contains_nested_groups(field_group: &MetadataModel) -> Result<bool, MetadatamodelError> {
     let fields = fields_of(field_group)?;
-    let object = fields
-        .as_object()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!("{FIELDS_KEY}[0] is not an object"),
-        })?;
-    for (_, entry) in object {
+    for (_, entry) in fields.iter() {
         if let Ok(props) = props_of(entry)
             && is_group(props)
         {
@@ -240,26 +243,17 @@ pub fn contains_nested_groups(field_group: &MetadataModel) -> Result<bool, Metad
     Ok(false)
 }
 
-/// Sets property `key` on an object value, replacing any existing entry.
-pub fn set_prop(object: &mut Value, key: &str, value: Value) {
-    if let Some(obj) = object.as_object_mut() {
-        match obj.iter_mut().find(|(k, _)| k == key) {
-            Some((_, slot)) => *slot = value,
-            None => obj.push((key.to_string(), value)),
-        }
-    }
+/// Sets property `key` on a props map, replacing any existing entry (order
+/// preserved).
+pub fn set_prop(object: &mut EntityMap, key: &str, value: Box<dyn Reflect>) {
+    object.insert(key, value);
 }
 
-/// Merges `from`'s properties into `into` (right wins), object-to-object.
+/// Merges `from`'s properties into `into` (right wins, insertion order kept).
 /// go's MergeRightJsonObjectIntoLeft.
-pub fn merge_props(into: &mut Value, from: &Value) {
-    if let (Some(into_obj), Some(from_obj)) = (into.as_object_mut(), from.as_object()) {
-        for (key, value) in from_obj {
-            match into_obj.iter_mut().find(|(k, _)| k == key) {
-                Some((_, slot)) => *slot = value.clone(),
-                None => into_obj.push((key.clone(), value.clone())),
-            }
-        }
+pub fn merge_props(into: &mut EntityMap, from: &EntityMap) {
+    for (key, value) in from.iter() {
+        into.insert(key, value.reflect_clone());
     }
 }
 
@@ -424,14 +418,7 @@ pub fn data_path_model_aware(
             }
             PathSelector::Key(key) => {
                 // find the field/group in the current group to learn its cardinality
-                let entry = fields_of(current_group)?
-                    .as_object()
-                    .ok_or_else(|| MetadatamodelError::InvalidModel {
-                        message: format!("{FIELDS_KEY}[0] is not an object"),
-                    })?
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .map(|(_, entry)| entry);
+                let entry = fields_of(current_group)?.get(key);
                 let props = match entry {
                     Some(entry) => props_of(entry)?,
                     None => {

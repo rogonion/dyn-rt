@@ -8,7 +8,7 @@
 //! - `{"Type": "FieldGroup", "Negate": bool, "Value": {"<schema path key>": {"<condition>": {...}}}}`
 
 use dyn_rt_manipulation::application::DynObject;
-use dyn_rt_reflect::{Reflect, ReflectKind};
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectKind};
 use dyn_rt_shared::Value;
 
 use super::conditions::default_filter_processors;
@@ -282,7 +282,7 @@ impl<'a> DataFilter<'a> {
 }
 
 impl FilterContext for DataFilter<'_> {
-    fn get_field_group_by_path_key(&self, path_key: &str) -> Result<Value, MetadatamodelError> {
+    fn get_field_group_by_path_key(&self, path_key: &str) -> Result<EntityMap, MetadatamodelError> {
         let segments = parse_template(path_key)?;
         let model_obj = DynObject::read_only(self.metadata_model);
         let values = model_obj
@@ -293,10 +293,10 @@ impl FilterContext for DataFilter<'_> {
         let first = values.first().ok_or_else(|| MetadatamodelError::Filter {
             message: "get field/group failed".to_string(),
         })?;
-        match first.reflect_as_any().downcast_ref::<Value>() {
-            Some(value) => Ok(value.clone()),
+        match first.reflect_as_any().downcast_ref::<EntityMap>() {
+            Some(props) => Ok(props.clone()),
             None => Err(MetadatamodelError::Filter {
-                message: "value found is not a model Value".to_string(),
+                message: "value found is not a model entity map".to_string(),
             }),
         }
     }

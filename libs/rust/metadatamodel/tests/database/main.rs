@@ -5,10 +5,10 @@
 //! through those columns (`FieldValue`, port of go's FieldValue).
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
-use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, props};
+use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::database::{FieldValue, GetColumnFieldsOptions, get_column_fields};
 use dyn_rt_metadatamodel::fieldcolumns::PropMatch;
-use dyn_rt_reflect::{Reflect, ReflectStruct};
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -38,8 +38,8 @@ fn render(r: &dyn Reflect) -> String {
 // with the section:key property names and fields-as-arrays)
 // ---------------------------------------------------------------------------
 
-/// A field entry: array whose first element is the props object, carrying
-/// the db:* properties like go's testdata models.
+/// A field entry: array whose first element is the props entity map,
+/// carrying the db:* properties like go's testdata models.
 fn db_field(
     path_key: &str,
     name: &str,
@@ -48,218 +48,175 @@ fn db_field(
     depth: i64,
     table: &str,
     primary: bool,
-) -> Value {
-    let mut entries: Vec<(&str, Value)> = vec![
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::DB_TABLE_COLLECTION_UID, Value::from(uid)),
-        (props::DB_JOIN_DEPTH, Value::from(depth)),
-        (props::DB_TABLE_COLLECTION_NAME, Value::from(table)),
-        (props::DB_COLUMN_NAME, Value::from(column)),
-    ];
+) -> Vec<EntityMap> {
+    let mut entries = entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::DB_TABLE_COLLECTION_UID => uid.to_string(),
+        props::DB_JOIN_DEPTH => depth,
+        props::DB_TABLE_COLLECTION_NAME => table.to_string(),
+        props::DB_COLUMN_NAME => column.to_string(),
+    };
     if primary {
-        entries.push((props::GROUP_IS_PRIMARY_KEY, Value::from(true)));
+        entries.insert(props::GROUP_IS_PRIMARY_KEY, box_reflect(true));
     }
-    Value::from(vec![Value::object(entries)])
+    vec![entries]
 }
 
-/// A group entry (array with props object) holding nested fields.
+/// A group entry (array with props entity map) holding nested fields.
 fn db_group(
     path_key: &str,
     name: &str,
     uid: &str,
     depth: i64,
     table: &str,
-    fields: Vec<(&str, Value)>,
-) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::DB_TABLE_COLLECTION_UID, Value::from(uid)),
-        (props::DB_JOIN_DEPTH, Value::from(depth)),
-        (props::DB_TABLE_COLLECTION_NAME, Value::from(table)),
-        (FIELDS_KEY, Value::from(vec![Value::object(fields)])),
-    ])])
+    fields: EntityMap,
+) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::DB_TABLE_COLLECTION_UID => uid.to_string(),
+        props::DB_JOIN_DEPTH => depth,
+        props::DB_TABLE_COLLECTION_NAME => table.to_string(),
+        FIELDS_KEY => vec![fields],
+    }]
 }
 
 /// Root group "Product" (uid Product, join depth 0) with fields ID, Name,
 /// Price — port of go's testdata.ProductMetadataModel.
-fn product_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Product")),
-        (props::DB_TABLE_COLLECTION_UID, Value::from("Product")),
-        (props::DB_JOIN_DEPTH, Value::from(0i64)),
-        (props::DB_TABLE_COLLECTION_NAME, Value::from("Product")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                (
-                    "ID",
-                    db_field(
-                        "$['group:fields'][*].ID[*]",
-                        "ID",
-                        "ID",
-                        "Product",
-                        0,
-                        "Product",
-                        true,
-                    ),
-                ),
-                (
-                    "Name",
-                    db_field(
-                        "$['group:fields'][*].Name[*]",
-                        "Name",
-                        "Name",
-                        "Product",
-                        0,
-                        "Product",
-                        false,
-                    ),
-                ),
-                (
-                    "Price",
-                    db_field(
-                        "$['group:fields'][*].Price[*]",
-                        "Price",
-                        "Price",
-                        "Product",
-                        0,
-                        "Product",
-                        false,
-                    ),
-                ),
-            ])]),
-        ),
-    ])
+fn product_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Product".to_string(),
+        props::DB_TABLE_COLLECTION_UID => "Product".to_string(),
+        props::DB_JOIN_DEPTH => 0i64,
+        props::DB_TABLE_COLLECTION_NAME => "Product".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "ID" => db_field(
+                "$['group:fields'][*].ID[*]",
+                "ID",
+                "ID",
+                "Product",
+                0,
+                "Product",
+                true,
+            ),
+            "Name" => db_field(
+                "$['group:fields'][*].Name[*]",
+                "Name",
+                "Name",
+                "Product",
+                0,
+                "Product",
+                false,
+            ),
+            "Price" => db_field(
+                "$['group:fields'][*].Price[*]",
+                "Price",
+                "Price",
+                "Product",
+                0,
+                "Product",
+                false,
+            ),
+        }],
+    }
 }
 
 /// Root group "Employee" (uid Employee, join depth 0) with field ID and a
 /// nested group "Profile" (uid Profile, join depth 1) holding Age and Bio —
 /// port of go's testdata.EmployeeMetadataModel.
-fn employee_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Employee")),
-        (props::DB_TABLE_COLLECTION_UID, Value::from("Employee")),
-        (props::DB_JOIN_DEPTH, Value::from(0i64)),
-        (props::DB_TABLE_COLLECTION_NAME, Value::from("Employee")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                (
-                    "ID",
-                    db_field(
-                        "$['group:fields'][*].ID[*]",
-                        "ID",
-                        "ID",
-                        "Employee",
-                        0,
-                        "Employee",
-                        true,
-                    ),
-                ),
-                (
-                    "Profile",
-                    db_group(
-                        "$['group:fields'][*].Profile[*]",
-                        "Profile",
+fn employee_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Employee".to_string(),
+        props::DB_TABLE_COLLECTION_UID => "Employee".to_string(),
+        props::DB_JOIN_DEPTH => 0i64,
+        props::DB_TABLE_COLLECTION_NAME => "Employee".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "ID" => db_field(
+                "$['group:fields'][*].ID[*]",
+                "ID",
+                "ID",
+                "Employee",
+                0,
+                "Employee",
+                true,
+            ),
+            "Profile" => db_group(
+                "$['group:fields'][*].Profile[*]",
+                "Profile",
+                "Profile",
+                1,
+                "Profile",
+                entity_map! {
+                    "Age" => db_field(
+                        "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
+                        "Age",
+                        "Age",
                         "Profile",
                         1,
                         "Profile",
-                        vec![
-                            (
-                                "Age",
-                                db_field(
-                                    "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
-                                    "Age",
-                                    "Age",
-                                    "Profile",
-                                    1,
-                                    "Profile",
-                                    false,
-                                ),
-                            ),
-                            (
-                                "Bio",
-                                db_field(
-                                    "$['group:fields'][*].Profile[*]['group:fields'][*].Bio[*]",
-                                    "Bio",
-                                    "Bio",
-                                    "Profile",
-                                    1,
-                                    "Profile",
-                                    false,
-                                ),
-                            ),
-                        ],
+                        false,
                     ),
-                ),
-            ])]),
-        ),
-    ])
+                    "Bio" => db_field(
+                        "$['group:fields'][*].Profile[*]['group:fields'][*].Bio[*]",
+                        "Bio",
+                        "Bio",
+                        "Profile",
+                        1,
+                        "Profile",
+                        false,
+                    ),
+                },
+            ),
+        }],
+    }
 }
 
 /// Small model whose field has no db:column_name.
-fn no_column_name_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Broken")),
-        (props::DB_TABLE_COLLECTION_UID, Value::from("Broken")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([(
-                "A",
-                Value::from(vec![Value::object([
-                    (
-                        props::GROUP_PATH_KEY,
-                        Value::from("$['group:fields'][*].A[*]"),
-                    ),
-                    (props::GROUP_NAME, Value::from("A")),
-                    (props::DB_TABLE_COLLECTION_UID, Value::from("Broken")),
-                ])]),
-            )])]),
-        ),
-    ])
+fn no_column_name_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Broken".to_string(),
+        props::DB_TABLE_COLLECTION_UID => "Broken".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "A" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$['group:fields'][*].A[*]".to_string(),
+                props::GROUP_NAME => "A".to_string(),
+                props::DB_TABLE_COLLECTION_UID => "Broken".to_string(),
+            }],
+        }],
+    }
 }
 
 /// Small model with two fields sharing one db:column_name.
-fn duplicate_column_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Dup")),
-        (props::DB_TABLE_COLLECTION_UID, Value::from("Dup")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                (
-                    "A",
-                    db_field(
-                        "$['group:fields'][*].A[*]",
-                        "A",
-                        "Dup",
-                        "Dup",
-                        0,
-                        "Dup",
-                        false,
-                    ),
-                ),
-                (
-                    "B",
-                    db_field(
-                        "$['group:fields'][*].B[*]",
-                        "B",
-                        "Dup",
-                        "Dup",
-                        0,
-                        "Dup",
-                        false,
-                    ),
-                ),
-            ])]),
-        ),
-    ])
+fn duplicate_column_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Dup".to_string(),
+        props::DB_TABLE_COLLECTION_UID => "Dup".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "A" => db_field(
+                "$['group:fields'][*].A[*]",
+                "A",
+                "Dup",
+                "Dup",
+                0,
+                "Dup",
+                false,
+            ),
+            "B" => db_field(
+                "$['group:fields'][*].B[*]",
+                "B",
+                "Dup",
+                "Dup",
+                0,
+                "Dup",
+                false,
+            ),
+        }],
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -268,7 +225,7 @@ fn duplicate_column_model() -> Value {
 
 struct GetColumnFieldsCase {
     test_title: Option<String>,
-    model: fn() -> Value,
+    model: fn() -> MetadataModel,
     options: GetColumnFieldsOptions,
     /// expected column names in read order, each with the field's path_key
     expected: Option<Vec<(&'static str, &'static str)>>,
@@ -376,7 +333,10 @@ fn get_column_fields_cases() {
             GetColumnFieldsOptions {
                 table_collection_uid: Some("Profile".to_string()),
                 add: Some(PropMatch {
-                    entries: vec![(props::DB_COLUMN_NAME.to_string(), Value::from("Age"))],
+                    entries: vec![(
+                        props::DB_COLUMN_NAME.to_string(),
+                        box_reflect("Age".to_string()),
+                    )],
                 }),
                 ..Default::default()
             },
@@ -391,7 +351,10 @@ fn get_column_fields_cases() {
             GetColumnFieldsOptions {
                 table_collection_uid: Some("Profile".to_string()),
                 skip: Some(PropMatch {
-                    entries: vec![(props::GROUP_NAME.to_string(), Value::from("Bio"))],
+                    entries: vec![(
+                        props::GROUP_NAME.to_string(),
+                        box_reflect("Bio".to_string()),
+                    )],
                 }),
                 ..Default::default()
             },
@@ -444,8 +407,7 @@ fn get_column_fields_cases() {
                         match fields.get(name) {
                             Some(props_value) => {
                                 let got_key = props_value
-                                    .get(props::GROUP_PATH_KEY)
-                                    .and_then(Value::as_str)
+                                    .get_str(props::GROUP_PATH_KEY)
                                     .unwrap_or("<missing>");
                                 if got_key != *path_key {
                                     report.fail_case(format!(
@@ -605,7 +567,7 @@ enum FieldValueOp {
 struct FieldValueCase {
     test_title: Option<String>,
     /// the metadata model to extract the columns from
-    model: fn() -> Value,
+    model: fn() -> MetadataModel,
     options: GetColumnFieldsOptions,
     /// fresh source data to manipulate
     source: fn() -> Box<dyn Reflect>,

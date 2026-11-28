@@ -2,21 +2,27 @@
 //! (ADR 0004/0009): src/fieldcolumns/{domain,application}.rs — extraction
 //! of model fields as flat 2D columns, skip, and reposition.
 
-use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, props};
+use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::fieldcolumns::{ColumnFields, ExtractOptions, PropMatch, extract};
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
 // sample model
 // ---------------------------------------------------------------------------
 
-fn field(path_key: &str, name: &str, data_type: &str) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::FIELD_DATA_TYPE, Value::from(data_type)),
-    ])])
+/// The props map of a plain field.
+fn field_props(path_key: &str, name: &str, data_type: &str) -> EntityMap {
+    entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::FIELD_DATA_TYPE => data_type.to_string(),
+    }
+}
+
+/// A field entry: an array whose first element is the props map.
+fn field(path_key: &str, name: &str, data_type: &str) -> Vec<EntityMap> {
+    vec![field_props(path_key, name, data_type)]
 }
 
 /// Root group with read order [SourceId, Bio, Skills, Site, Geo]:
@@ -25,137 +31,86 @@ fn field(path_key: &str, name: &str, data_type: &str) -> Value {
 /// - Skills: field with 2 separate columns (header format "skill [*]")
 /// - Site: nested group with fields Country, City
 /// - Geo: non-nested group expanded into 2 separate columns (Lat, Lng)
-fn sample_model() -> Value {
+fn sample_model() -> MetadataModel {
     let source_id = field("$['group:fields'][*].SourceId[*]", "source id", "Number");
-    let bio_props = field("$['group:fields'][*].Bio[*]", "bio", "Boolean")
-        .as_array()
-        .unwrap()[0]
-        .clone();
-    let mut bio = bio_props;
-    if let Some(obj) = bio.as_object_mut() {
-        obj.push((
-            props::VIEW_COLUMN_POSITION.to_string(),
-            Value::object([
-                (
-                    props::GROUP_PATH_KEY,
-                    Value::from("$['group:fields'][*].SourceId[*]"),
-                ),
-                (props::VIEW_POSITION_BEFORE, Value::from(true)),
-            ]),
-        ));
+
+    let mut bio_props = field_props("$['group:fields'][*].Bio[*]", "bio", "Boolean");
+    bio_props.insert(
+        props::VIEW_COLUMN_POSITION,
+        box_reflect(entity_map! {
+            props::GROUP_PATH_KEY => "$['group:fields'][*].SourceId[*]".to_string(),
+            props::VIEW_POSITION_BEFORE => true,
+        }),
+    );
+    let bio = vec![bio_props];
+
+    let mut skills_props = field_props("$['group:fields'][*].Skills[*]", "skill", "Text");
+    skills_props.insert(props::VIEW_VALUES_IN_SEPARATE_COLUMNS, box_reflect(true));
+    skills_props.insert(
+        props::VIEW_MAX_VALUES_IN_SEPARATE_COLUMNS,
+        box_reflect(2i64),
+    );
+    skills_props.insert(
+        props::VIEW_SEPARATE_COLUMNS_HEADER_FORMAT,
+        box_reflect("skill [*]".to_string()),
+    );
+    let skills = vec![skills_props];
+
+    let site = vec![entity_map! {
+        props::GROUP_PATH_KEY => "$['group:fields'][*].Site[*]".to_string(),
+        props::GROUP_NAME => "site".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "Country" => field(
+                "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
+                "country",
+                "Text",
+            ),
+            "City" => field(
+                "$['group:fields'][*].Site[*]['group:fields'][*].City[*]",
+                "city",
+                "Text",
+            ),
+        }],
+    }];
+
+    let geo_inner = entity_map! {
+        props::GROUP_PATH_KEY => "$['group:fields'][*].Geo[*]".to_string(),
+        props::GROUP_NAME => "geo".to_string(),
+        props::VIEW_VALUES_IN_SEPARATE_COLUMNS => true,
+        props::VIEW_MAX_VALUES_IN_SEPARATE_COLUMNS => 2i64,
+        FIELDS_KEY => vec![entity_map! {
+            "Lat" => field(
+                "$['group:fields'][*].Geo[*]['group:fields'][*].Lat[*]",
+                "lat",
+                "Number",
+            ),
+            "Lng" => field(
+                "$['group:fields'][*].Geo[*]['group:fields'][*].Lng[*]",
+                "lng",
+                "Number",
+            ),
+        }],
+    };
+    let geo = vec![geo_inner];
+
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "root".to_string(),
+        props::GROUP_READ_ORDER_OF_FIELDS => vec![
+            "SourceId".to_string(),
+            "Bio".to_string(),
+            "Skills".to_string(),
+            "Site".to_string(),
+            "Geo".to_string(),
+        ],
+        FIELDS_KEY => vec![entity_map! {
+            "SourceId" => source_id,
+            "Bio" => bio,
+            "Skills" => skills,
+            "Site" => site,
+            "Geo" => geo,
+        }],
     }
-    let bio = Value::from(vec![bio]);
-
-    let mut skills_inner = field("$['group:fields'][*].Skills[*]", "skill", "Text")
-        .as_array()
-        .unwrap()[0]
-        .clone();
-    if let Some(obj) = skills_inner.as_object_mut() {
-        obj.push((
-            props::VIEW_VALUES_IN_SEPARATE_COLUMNS.to_string(),
-            Value::from(true),
-        ));
-        obj.push((
-            props::VIEW_MAX_VALUES_IN_SEPARATE_COLUMNS.to_string(),
-            Value::from(2i64),
-        ));
-        obj.push((
-            props::VIEW_SEPARATE_COLUMNS_HEADER_FORMAT.to_string(),
-            Value::from("skill [*]"),
-        ));
-    }
-    let skills = Value::from(vec![skills_inner]);
-
-    let site = Value::from(vec![Value::object([
-        (
-            props::GROUP_PATH_KEY,
-            Value::from("$['group:fields'][*].Site[*]"),
-        ),
-        (props::GROUP_NAME, Value::from("site")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                (
-                    "Country",
-                    field(
-                        "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
-                        "country",
-                        "Text",
-                    ),
-                ),
-                (
-                    "City",
-                    field(
-                        "$['group:fields'][*].Site[*]['group:fields'][*].City[*]",
-                        "city",
-                        "Text",
-                    ),
-                ),
-            ])]),
-        ),
-    ])]);
-
-    let mut geo_inner = Value::object([
-        (
-            props::GROUP_PATH_KEY,
-            Value::from("$['group:fields'][*].Geo[*]"),
-        ),
-        (props::GROUP_NAME, Value::from("geo")),
-        (props::VIEW_VALUES_IN_SEPARATE_COLUMNS, Value::from(true)),
-        (
-            props::VIEW_MAX_VALUES_IN_SEPARATE_COLUMNS,
-            Value::from(2i64),
-        ),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                (
-                    "Lat",
-                    field(
-                        "$['group:fields'][*].Geo[*]['group:fields'][*].Lat[*]",
-                        "lat",
-                        "Number",
-                    ),
-                ),
-                (
-                    "Lng",
-                    field(
-                        "$['group:fields'][*].Geo[*]['group:fields'][*].Lng[*]",
-                        "lng",
-                        "Number",
-                    ),
-                ),
-            ])]),
-        ),
-    ]);
-    // mark one sub-field disabled for the skip case
-    let geo = Value::from(vec![geo_inner.clone()]);
-    let _ = &mut geo_inner;
-
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("root")),
-        (
-            props::GROUP_READ_ORDER_OF_FIELDS,
-            Value::from(vec![
-                Value::from("SourceId"),
-                Value::from("Bio"),
-                Value::from("Skills"),
-                Value::from("Site"),
-                Value::from("Geo"),
-            ]),
-        ),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                ("SourceId", source_id),
-                ("Bio", bio),
-                ("Skills", skills),
-                ("Site", site),
-                ("Geo", geo),
-            ])]),
-        ),
-    ])
 }
 
 // ---------------------------------------------------------------------------
@@ -204,8 +159,7 @@ fn column_names(fields: &ColumnFields, order: &[usize]) -> Vec<String> {
         .map(|original| {
             fields
                 .get_by_index_in_original_read_order(*original)
-                .and_then(|f| f.props.get(props::GROUP_NAME))
-                .and_then(Value::as_str)
+                .and_then(|f| f.props.get_str(props::GROUP_NAME))
                 .unwrap_or("<missing>")
                 .to_string()
         })
@@ -248,7 +202,10 @@ fn fieldcolumns_cases() {
         fc_case!(
             FieldColumnsOp::ExtractSkip {
                 skip: PropMatch {
-                    entries: vec![(props::GROUP_NAME.to_string(), Value::from("bio"),)],
+                    entries: vec![(
+                        props::GROUP_NAME.to_string(),
+                        box_reflect("bio".to_string()),
+                    )],
                 },
                 expected_keys: vec![
                     "$['group:fields'][*].SourceId[*]",

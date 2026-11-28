@@ -1,14 +1,15 @@
 //! Per-module usage tour of the `dyn-rt` facade crate: json, path, reflect,
 //! schema, manipulation, metadatamodel.
 //!
-//! Run: cargo run -p dyn-rt --example modules --features metadatamodel
+//! Run: cargo run -p dyn-rt --example modules --features metadatamodel,schema-fn,path-notebook
 
 use dyn_rt::json::Value;
 use dyn_rt::manipulation::DynObject;
 use dyn_rt::metadatamodel::core;
 use dyn_rt::metadatamodel::flattener::Flattener;
-use dyn_rt::reflect::{ReflectStruct, kind_of};
-use dyn_rt::schema::{Schema, SchemaNode, convert, validate};
+use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+use dyn_rt::reflect::{ReflectStruct, entity_map, kind_of};
+use dyn_rt::schema::{ComposedSchemaRuntime, ConvertOptions, SchemaRuntime};
 
 #[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
 #[reflect(new)]
@@ -37,49 +38,58 @@ fn main() {
     };
     println!("reflect kind: {:?}", kind_of(&user));
 
-    // -- schema: validate + convert -----------------------------------------
-    let schema = Schema::Node(SchemaNode::scalar::<i64>());
-    let outcome = validate(&42i64, &schema).unwrap();
-    println!(
-        "schema validate valid_set_keys: {:?}",
-        outcome.valid_set_keys
+    // -- schema: converter registry over path-notebook (ADR 0014) -----------
+    let runtime = ComposedSchemaRuntime::new(
+        Box::new(
+            dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
+                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+            ),
+        ),
+        Box::new(
+            dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
+                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+            ),
+        ),
     );
-    let mut target = 0i64;
-    convert(&42i64, &schema, &mut target).unwrap();
-    println!("schema convert target: {target}");
+    let path = dyn_rt::path::parse("$.ID[0]");
+    let has = runtime.has_converter_at(&path, false);
+    println!("schema has_converter_at $.ID[0]: {has}");
+    let converted = block_on(runtime.convert_at(
+        &dyn_rt::path::parse("$.nope"),
+        &dyn_rt::reflect::box_reflect(1i64),
+        &ConvertOptions::new(),
+    ));
+    match converted {
+        Ok(value) => println!("schema convert_at $.nope -> {}", value.reflect_type_name()),
+        Err(err) => println!("schema convert_at with no entry errors: {err}"),
+    }
 
     // -- manipulation: DynObject get / set / delete at a JSONPath -----------
     {
         let mut obj = DynObject::new(&mut doc);
         let found = obj.get("$.ID[0]").unwrap();
         println!("manipulation get count: {}", found.len());
-        obj.set("$.Name[0]", &Value::from("Alicia")).unwrap();
+        block_on(obj.set("$.Name[0]", &Value::from("Alicia"))).unwrap();
         obj.delete("$.ID").unwrap();
     }
     println!("manipulation after set/delete: {doc:?}");
 
     // -- metadatamodel: templated group:path_key + flatten to a 2D table ----
-    let model = Value::object([
-        (core::props::GROUP_PATH_KEY, Value::from("$")),
-        (
-            core::FIELDS_KEY,
-            Value::from(vec![Value::object([(
-                "ID",
-                Value::from(vec![Value::object([
-                    (
-                        core::props::GROUP_PATH_KEY,
-                        Value::from("$['group:fields'][*].ID[*]"),
-                    ),
-                    (core::props::GROUP_IS_PRIMARY_KEY, Value::from(true)),
-                ])]),
-            )])]),
-        ),
-    ]);
+    // the model is an EntityMap tree now (props may hold any reflected value)
+    let model = entity_map! {
+        core::props::GROUP_PATH_KEY => "$".to_string(),
+        core::FIELDS_KEY => vec![entity_map! {
+            "ID" => vec![entity_map! {
+                core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+                core::props::GROUP_IS_PRIMARY_KEY => true,
+            }],
+        }],
+    };
     let data_path =
         core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Array).unwrap();
     println!("metadatamodel data_path: {data_path}");
 
     let mut flattener = Flattener::new(&model).unwrap();
-    flattener.flatten(&DynObject::read_only(&user)).unwrap();
+    block_on(flattener.flatten(&DynObject::read_only(&user))).unwrap();
     println!("metadatamodel table: {:?}", flattener.result());
 }

@@ -2,7 +2,7 @@
 //! operator, and the condition-processor port (go's `FilterContext` /
 //! `ConditionTrue`).
 
-use dyn_rt_reflect::Reflect;
+use dyn_rt_reflect::{EntityMap, Reflect};
 use dyn_rt_shared::Value;
 
 use crate::error::MetadatamodelError;
@@ -79,9 +79,9 @@ impl LogicalOperator {
 
 /// Context available to condition processors (go's `FilterContext`).
 pub trait FilterContext {
-    /// Retrieves the field/group props at a schema path key inside the
-    /// metadata model.
-    fn get_field_group_by_path_key(&self, path_key: &str) -> Result<Value, MetadatamodelError>;
+    /// Retrieves the field/group props entity map at a schema path key inside
+    /// the metadata model.
+    fn get_field_group_by_path_key(&self, path_key: &str) -> Result<EntityMap, MetadatamodelError>;
     /// When `true`, processor errors default the condition to `false`
     /// instead of propagating.
     fn silence_errors(&self) -> bool;

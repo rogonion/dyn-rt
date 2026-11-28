@@ -5,10 +5,10 @@
 //! (port of go-metadatamodel/filter's filter_data_test.go).
 
 use dyn_rt_manipulation::application::DynObject;
-use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, props};
+use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::filter::DataFilter;
 use dyn_rt_metadatamodel::filter::domain::{condition, condition_props, field_type, query};
-use dyn_rt_reflect::{Reflect, ReflectStruct};
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, entity_map};
 use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -54,84 +54,63 @@ pub struct UserProfileRow {
 // sample models (section:key props, fields-as-arrays, [*] templates)
 // ---------------------------------------------------------------------------
 
-fn fld(path_key: &str, name: &str, data_type: &str) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (props::FIELD_DATA_TYPE, Value::from(data_type)),
-    ])])
+fn fld(path_key: &str, name: &str, data_type: &str) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        props::FIELD_DATA_TYPE => data_type.to_string(),
+    }]
 }
 
-fn grp(path_key: &str, name: &str, fields: Vec<(&str, Value)>) -> Value {
-    Value::from(vec![Value::object([
-        (props::GROUP_PATH_KEY, Value::from(path_key)),
-        (props::GROUP_NAME, Value::from(name)),
-        (FIELDS_KEY, Value::from(vec![Value::object(fields)])),
-    ])])
+fn grp(path_key: &str, name: &str, fields: EntityMap) -> Vec<EntityMap> {
+    vec![entity_map! {
+        props::GROUP_PATH_KEY => path_key.to_string(),
+        props::GROUP_NAME => name.to_string(),
+        FIELDS_KEY => vec![fields],
+    }]
 }
 
 /// Product model with fields ID, Name, Price, Created.
-fn product_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Product")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object(vec![
-                ("ID", fld("$['group:fields'][*].ID[*]", "ID", "Number")),
-                ("Name", fld("$['group:fields'][*].Name[*]", "Name", "Text")),
-                (
-                    "Price",
-                    fld("$['group:fields'][*].Price[*]", "Price", "Number"),
-                ),
-                (
-                    "Created",
-                    fld("$['group:fields'][*].Created[*]", "Created", "Timestamp"),
-                ),
-            ])]),
-        ),
-    ])
+fn product_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Product".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "ID" => fld("$['group:fields'][*].ID[*]", "ID", "Number"),
+            "Name" => fld("$['group:fields'][*].Name[*]", "Name", "Text"),
+            "Price" => fld("$['group:fields'][*].Price[*]", "Price", "Number"),
+            "Created" => fld("$['group:fields'][*].Created[*]", "Created", "Timestamp"),
+        }],
+    }
 }
 
 /// UserProfile model with fields Name, Age and nested group Address
 /// (Street, City).
-fn user_profile_model() -> Value {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("UserProfile")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object(vec![
-                ("Name", fld("$['group:fields'][*].Name[*]", "Name", "Text")),
-                ("Age", fld("$['group:fields'][*].Age[*]", "Age", "Number")),
-                (
-                    "Address",
-                    grp(
-                        "$['group:fields'][*].Address[*]",
-                        "Address",
-                        vec![
-                            (
-                                "Street",
-                                fld(
-                                    "$['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
-                                    "Street",
-                                    "Text",
-                                ),
-                            ),
-                            (
-                                "City",
-                                fld(
-                                    "$['group:fields'][*].Address[*]['group:fields'][*].City[*]",
-                                    "City",
-                                    "Text",
-                                ),
-                            ),
-                        ],
+fn user_profile_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "UserProfile".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "Name" => fld("$['group:fields'][*].Name[*]", "Name", "Text"),
+            "Age" => fld("$['group:fields'][*].Age[*]", "Age", "Number"),
+            "Address" => grp(
+                "$['group:fields'][*].Address[*]",
+                "Address",
+                entity_map! {
+                    "Street" => fld(
+                        "$['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
+                        "Street",
+                        "Text",
                     ),
-                ),
-            ])]),
-        ),
-    ])
+                    "City" => fld(
+                        "$['group:fields'][*].Address[*]['group:fields'][*].City[*]",
+                        "City",
+                        "Text",
+                    ),
+                },
+            ),
+        }],
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -257,7 +236,7 @@ fn user_profiles() -> Box<dyn Reflect> {
 struct FilterCase {
     test_title: Option<String>,
     source: fn() -> Box<dyn Reflect>,
-    model: fn() -> Value,
+    model: fn() -> MetadataModel,
     query: Value,
     root_json_path_key: &'static str,
     root_json_path_to_value: &'static str,

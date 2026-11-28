@@ -1,24 +1,19 @@
 # dyn-rt-metadatamodel
 
-The metadata model as an extensible JSON-like `Value` tree on top of the dynamic layer, with subdomains: `core` (model vocabulary, `<section>:<key>` props, path-template post-processing `data_path`/`schema_path`, cardinality single/array), `fieldcolumns`, `database`, `iter`, `filter` (query conditions), `flattener` / `unflattener` (nested data <-> 2D table), `groupindex`. Facade: `dyn_rt::metadatamodel`.
+The metadata model as an extensible `EntityMap` tree on top of the dynamic layer (props may hold any reflected value, e.g. hook references with real functions — not just JSON), with subdomains: `core` (model vocabulary, `<section>:<key>` props, path-template post-processing `data_path`/`schema_path`, cardinality single/array), `fieldcolumns`, `database`, `iter`, `filter` (query conditions), `flattener` / `unflattener` (nested data <-> 2D table), `groupindex`. Facade: `dyn_rt::metadatamodel`.
 
 ```rust
-use dyn_rt::json::Value;
 use dyn_rt::metadatamodel::core;
+use dyn_rt::reflect::entity_map;
 
-let model = Value::object([
-    (core::props::GROUP_PATH_KEY, Value::from("$")),
-    (
-        core::FIELDS_KEY,
-        Value::from(vec![Value::object([(
-            "ID",
-            Value::from(vec![Value::object([(
-                core::props::GROUP_PATH_KEY,
-                Value::from("$['group:fields'][*].ID[*]"),
-            )])]),
-        )])]),
-    ),
-]);
+let model = entity_map! {
+    core::props::GROUP_PATH_KEY => "$".to_string(),
+    core::FIELDS_KEY => vec![entity_map! {
+        "ID" => vec![entity_map! {
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+        }],
+    }],
+};
 
 // template -> actual path to data:
 let path = core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Array).unwrap();

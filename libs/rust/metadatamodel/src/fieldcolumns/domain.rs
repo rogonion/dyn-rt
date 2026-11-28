@@ -2,7 +2,6 @@
 //! 2D table (port of go-metadatamodel/fieldcolumns core.go).
 
 use dyn_rt_reflect::EntityMap;
-use dyn_rt_shared::Value;
 
 /// Where a column sits: the field's `group:path_key`, optionally expanded
 /// into separate columns (one per value index) for fields/groups with
@@ -47,7 +46,7 @@ impl FieldColumnPosition {
 #[derive(Debug, Clone)]
 pub struct ColumnField {
     /// The field/group props object (owned copy — the model is not mutated).
-    pub props: Value,
+    pub props: EntityMap,
     /// The converter reference matched for the field's data path, when an
     /// extraction schema runtime was provided (from its converter registry).
     pub converter: Option<EntityMap>,

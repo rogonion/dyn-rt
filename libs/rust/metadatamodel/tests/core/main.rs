@@ -8,7 +8,7 @@ use dyn_rt_metadatamodel::core::application::{
     props_of, schema_path,
 };
 use dyn_rt_metadatamodel::core::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
-use dyn_rt_reflect::Reflect;
+use dyn_rt_reflect::{Reflect, entity_map};
 use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -179,62 +179,32 @@ fn template_cases() {
 /// A small metadata model: root group with fields SourceId (single) and
 /// Bio (array, default), and a nested group Site with field Country.
 fn sample_model() -> MetadataModel {
-    Value::object([
-        (props::GROUP_PATH_KEY, Value::from("$")),
-        (props::GROUP_NAME, Value::from("Vector Data")),
-        (
-            FIELDS_KEY,
-            Value::from(vec![Value::object([
-                (
-                    "SourceId",
-                    Value::from(vec![Value::object([
-                        (
-                            props::GROUP_PATH_KEY,
-                            Value::from("$['group:fields'][*].SourceId[*]"),
-                        ),
-                        (props::GROUP_NAME, Value::from("source id")),
-                        (props::FIELD_DATA_TYPE, Value::from("Number")),
-                        (props::FIELD_CARDINALITY, Value::from("single")),
-                    ])]),
-                ),
-                (
-                    "Bio",
-                    Value::from(vec![Value::object([
-                        (
-                            props::GROUP_PATH_KEY,
-                            Value::from("$['group:fields'][*].Bio[*]"),
-                        ),
-                        (props::FIELD_DATA_TYPE, Value::from("Boolean")),
-                    ])]),
-                ),
-                (
-                    "Site",
-                    Value::from(vec![Value::object([
-                        (
-                            props::GROUP_PATH_KEY,
-                            Value::from("$['group:fields'][*].Site[*]"),
-                        ),
-                        (props::GROUP_CARDINALITY, Value::from("array")),
-                        (
-                            FIELDS_KEY,
-                            Value::from(vec![Value::object([(
-                                "Country",
-                                Value::from(vec![Value::object([
-                                    (
-                                        props::GROUP_PATH_KEY,
-                                        Value::from(
-                                            "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
-                                        ),
-                                    ),
-                                    (props::FIELD_DATA_TYPE, Value::from("Text")),
-                                ])]),
-                            )])]),
-                        ),
-                    ])]),
-                ),
-            ])]),
-        ),
-    ])
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        props::GROUP_NAME => "Vector Data".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "SourceId" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$['group:fields'][*].SourceId[*]".to_string(),
+                props::GROUP_NAME => "source id".to_string(),
+                props::FIELD_DATA_TYPE => "Number".to_string(),
+                props::FIELD_CARDINALITY => "single".to_string(),
+            }],
+            "Bio" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$['group:fields'][*].Bio[*]".to_string(),
+                props::FIELD_DATA_TYPE => "Boolean".to_string(),
+            }],
+            "Site" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$['group:fields'][*].Site[*]".to_string(),
+                props::GROUP_CARDINALITY => "array".to_string(),
+                FIELDS_KEY => vec![entity_map! {
+                    "Country" => vec![entity_map! {
+                        props::GROUP_PATH_KEY => "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]".to_string(),
+                        props::FIELD_DATA_TYPE => "Text".to_string(),
+                    }],
+                }],
+            }],
+        }],
+    }
 }
 
 enum ModelOp {
@@ -379,10 +349,9 @@ fn model_cases() {
                 let fields = fields_of(&model).expect("fields_of");
                 let entry = prop(fields, field).expect("field entry");
                 let props = props_of(entry).expect("props_of");
-                let got = prop(props, props::FIELD_DATA_TYPE)
-                    .and_then(Value::as_str)
-                    .unwrap_or("<missing>");
-                if got != *expected {
+                let got =
+                    prop(props, props::FIELD_DATA_TYPE).and_then(|v| v.reflect_scalar_string());
+                if got.as_deref() != Some(*expected) {
                     report.fail_case(format!("expected {expected:?}, got {got:?}"));
                 }
             }

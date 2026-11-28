@@ -165,17 +165,10 @@ fn build_conversion_tree(
 
     let order = read_order_of(group)?;
     let fields = fields_of(group)?;
-    let fields_obj = fields
-        .as_object()
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!("{FIELDS_KEY}[0] is not an object"),
-        })?;
 
     for key in &order {
-        let entry = fields_obj
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, entry)| entry)
+        let entry = fields
+            .get(key)
             .ok_or_else(|| MetadatamodelError::InvalidModel {
                 message: format!("field {key:?} not found in {FIELDS_KEY}[0]"),
             })?;
@@ -184,26 +177,20 @@ fn build_conversion_tree(
 
         if is_group(props) {
             let as_single = prop(props, props::EXTRACT_AS_SINGLE_FIELD)
-                .and_then(Value::as_bool)
+                .and_then(|value| value.reflect_scalar_bool())
                 .unwrap_or(false);
             let max_columns = max_flat_columns(props)?;
             if !as_single && max_columns > 0 && !contains_nested_groups(props)? {
                 // group-as-separate-columns: one leaf per nested field per column
                 let nested_order = read_order_of(props)?;
-                let nested_obj = fields_of(props)?.as_object().ok_or_else(|| {
-                    MetadatamodelError::InvalidModel {
-                        message: format!("{FIELDS_KEY}[0] is not an object"),
-                    }
-                })?;
+                let nested_fields = fields_of(props)?;
                 for column_index in 0..max_columns as usize {
                     for nested_suffix in &nested_order {
-                        let nested_entry = nested_obj
-                            .iter()
-                            .find(|(k, _)| k == nested_suffix)
-                            .map(|(_, e)| e)
-                            .ok_or_else(|| MetadatamodelError::InvalidModel {
+                        let nested_entry = nested_fields.get(nested_suffix).ok_or_else(|| {
+                            MetadatamodelError::InvalidModel {
                                 message: format!("nested field {nested_suffix:?} not found"),
-                            })?;
+                            }
+                        })?;
                         let nested_key = path_key_of(props_of(nested_entry)?)?.to_string();
                         let position = FieldColumnPosition {
                             path_key: nested_key,
