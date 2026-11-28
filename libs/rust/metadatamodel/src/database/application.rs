@@ -13,7 +13,7 @@
 use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_path::{AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectKind};
-use dyn_rt_schema::Schema;
+use dyn_rt_schema::SchemaRuntime;
 use dyn_rt_shared::Value;
 
 use super::domain::ColumnFields;
@@ -263,19 +263,20 @@ impl<'a> FieldValue<'a> {
     }
 
     /// Sets `value` at column `column_name` (go's `FieldValue.Set`). A schema
-    /// guides coercion and creation of missing intermediate structures.
+    /// runtime's converter registry guides coercion at the concrete path.
     /// Returns how many values were set.
-    pub fn set(
+    pub async fn set(
         &mut self,
         column_name: &str,
         value: &dyn Reflect,
         suffix_path: &str,
         indices: &[usize],
-        schema: Option<&Schema>,
+        runtime: Option<&dyn SchemaRuntime>,
     ) -> Result<usize, MetadatamodelError> {
         let segments = self.path_segments(column_name, suffix_path, indices)?;
         self.obj
-            .set_with_schema(&segments, value, schema.cloned())
+            .set_with_runtime(&segments, value, runtime)
+            .await
             .map_err(|err| MetadatamodelError::Manipulation {
                 message: err.to_string(),
             })

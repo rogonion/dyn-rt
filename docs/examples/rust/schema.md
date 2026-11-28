@@ -1,109 +1,148 @@
 # Examples — `schema` (Rust)
 
 Module crate: `dyn-rt-schema` (`libs/rust/schema`), facade `dyn_rt::schema`.
-Feature `schema` (in `default`); text deserialization adapters need feature
-`deser`.
+Feature `schema` (in `default`); the in-process fn wiring needs feature
+`schema-fn` (+ `path-notebook`, `notebook-runtime`); text deserialization
+adapters need feature `deser`.
 
-A `Schema` is either a single `SchemaNode` or a `SchemaSet` (alternatives,
-go's `DynamicSchema`). Schemas describe reflected data structurally — leaf
-nodes pin a concrete scalar type by `TypeId` (identity), structure nodes
-describe sequences, maps, structs, enums, indirections.
+Per ADR 0014 the schema module has no entity tree: it is **converter and
+validator registries keyed by JSONPath** — path-notebook registries (a
+`PathRegistry` of locator references + the executing notebook runtime), driven
+through a `SchemaRuntime` port whose `validate_at` / `convert_at` use cases are
+default methods on the port. Matching is closest-first by path score (exact >
+wildcard > descent > root-level); the explicit default slot runs only with
+`include_default`; `try_all` walks lesser matches when a conversion fails.
 
-## Scalar node: validate + convert
+All examples below drive the async use cases with notebook-runtime's std-only
+test `block_on` (`dyn_rt::notebook_runtime::adapters::block_on::block_on`); in a
+real app you would use your own executor.
 
-```rust
-use dyn_rt::schema::{Schema, SchemaNode, convert, validate};
-
-let schema = Schema::Node(SchemaNode::scalar::<i64>());
-
-let outcome = validate(&42i64, &schema).unwrap();
-println!("{:?}", outcome.valid_set_keys); // [] (no Set involved)
-assert!(validate(&String::from("nope"), &schema).is_err());
-
-let mut target = 0i64;
-convert(&42i64, &schema, &mut target).unwrap();
-assert_eq!(target, 42);
-```
-
-## Struct node over a derived type
+## Converter registry over the fn kernel
 
 ```rust
-use dyn_rt::reflect::ReflectStruct;
-use dyn_rt::schema::{Schema, SchemaNode, validate};
+use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::path::SetMode;
+use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
+use dyn_rt::schema::adapters::composed::ComposedSchemaRuntime;
+use dyn_rt::schema::domain::{ConvertOptions, SchemaRuntime};
 
-#[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
-#[reflect(new)]
-struct User {
-    #[reflect(rename = "ID")]
-    id: Vec<i64>,
-    #[reflect(rename = "Name")]
-    name: Vec<String>,
-}
+// a converter entry at $.price: dollars -> cents
+let kernel = FnKernel::new().register(
+    "to_cents",
+    &["value"],
+    handler(|_ctx, args| {
+        let dollars = args.get("value").unwrap().reflect_scalar_f64().unwrap();
+        Ok(entity_map! { "value" => box_reflect((dollars * 100.0) as i64) })
+    }),
+);
+let mut converters = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)?;
+let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
-let user_schema = Schema::Node(SchemaNode::struct_node::<User>(vec![
-    ("ID", Schema::Node(SchemaNode::sequence_node::<Vec<i64>>(
-        Schema::Node(SchemaNode::scalar::<i64>())))),
-    ("Name", Schema::Node(SchemaNode::sequence_node::<Vec<String>>(
-        Schema::Node(SchemaNode::scalar::<String>())))),
-]));
-
-let user = User { id: vec![1], name: vec!["Alice".to_string()] };
-assert!(validate(&user, &user_schema).is_ok());
+let path = dyn_rt::path::parse("$.price");
+let converted = block_on(runtime.convert_at(&path, &box_reflect(1.5f64), &ConvertOptions::new()))?;
+assert_eq!(converted.reflect_scalar_i64(), Some(150));
 ```
 
-Node constructors: `scalar::<T>()`, `json_scalar("string"|"number"|...)`,
-`any()`, `sequence_node::<Vec<T>>(elements)`, `map_node::<HashMap<K,V>>(key,
-value)`, `struct_node::<T>(fields)`, `enum_node::<T>(variants)`,
-`indirection_node::<Box<T>>(inner)`.
+Entry conventions: each entry runs with args `{value, path}`; a converter
+returns `{value: converted}` (or the whole entity), a validator returns
+`{valid: false, error: ...}` or `Err` when the value is invalid.
 
-## Schema sets (polymorphic values)
+## Best match wins; `try_all` falls through; default is explicit
 
 ```rust
-use dyn_rt::schema::{Schema, SchemaSet, SchemaNode, validate};
+# use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+# use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+# use dyn_rt::path::SetMode;
+# use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+# use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
+# use dyn_rt::schema::adapters::composed::ComposedSchemaRuntime;
+# use dyn_rt::schema::domain::{ConvertOptions, SchemaRuntime};
+# use dyn_rt::schema::error::SchemaError;
+# let double = handler(|_ctx, args: &dyn_rt::reflect::EntityMap| {
+#     let v = args.get("value").unwrap().reflect_scalar_i64().unwrap();
+#     Ok(entity_map! { "value" => box_reflect(v * 2) })
+# });
+# let triple = handler(|_ctx, args: &dyn_rt::reflect::EntityMap| {
+#     let v = args.get("value").unwrap().reflect_scalar_i64().unwrap();
+#     Ok(entity_map! { "value" => box_reflect(v * 3) })
+# });
+# let kernel = FnKernel::new().register("double", &["value"], double).register("triple", &["value"], triple);
+// exact beats wildcard: $.a.b runs "double" (10), not "triple" (15)
+let mut converters = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+converters.register_ref("exact", "$.a.b", fn_ref("double", entity_map! {}), SetMode::FailIfExists)?;
+converters.register_ref("wild", "$.a.*", fn_ref("triple", entity_map! {}), SetMode::FailIfExists)?;
+let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
-let set = Schema::Set(SchemaSet {
-    default_key: Some("int".to_string()),
-    nodes: vec![
-        ("int".to_string(), SchemaNode::scalar::<i64>()),
-        ("text".to_string(), SchemaNode::json_scalar("string")),
-    ],
-});
-let outcome = validate(&7i64, &set).unwrap();
-println!("{:?}", outcome.valid_set_keys); // ["int"] — which alternative matched
+let path = dyn_rt::path::parse("$.a.b");
+let got = block_on(runtime.convert_at(&path, &box_reflect(5i64), &ConvertOptions::new()))?;
+assert_eq!(got.reflect_scalar_i64(), Some(10));
+
+// no entry at $.x and no default slot set -> NoConverter
+let err = block_on(runtime.convert_at(&dyn_rt::path::parse("$.x"), &box_reflect(1i64), &ConvertOptions::new().include_default(true))).unwrap_err();
+assert!(matches!(err, SchemaError::NoConverter { .. }));
 ```
 
-## 2-step deserialization (feature `deser`)
-
-Parse JSON/YAML/TOML text into a reflect-able value (serde `Value` under the
-hood, via the serde adapter), then convert it into a typed struct with a
-schema:
+## Validators: `validate_at` + the tree walk
 
 ```rust
-use dyn_rt::reflect::{Reflect, ReflectStruct};
-use dyn_rt::schema::{Schema, SchemaNode, convert, from_json_str, from_yaml_str, from_toml_str};
+# use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+# use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+# use dyn_rt::path::SetMode;
+# use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+# use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
+# use dyn_rt::schema::adapters::composed::ComposedSchemaRuntime;
+# use dyn_rt::schema::application::{validate_tree, ValidateOptions};
+# use dyn_rt::schema::domain::SchemaRuntime;
+// a validator at $..b (descent): value must be >= 0
+let kernel = FnKernel::new().register(
+    "non_negative",
+    &["value"],
+    handler(|_ctx, args| {
+        let v = args.get("value").unwrap().reflect_scalar_i64().unwrap();
+        Ok(entity_map! { "valid" => box_reflect(v >= 0) })
+    }),
+);
+let mut validators = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+validators.register_ref("b", "$..b", fn_ref("non_negative", entity_map! {}), SetMode::FailIfExists)?;
+let converters = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
-#[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
-#[reflect(new)]
-struct User {
-    #[reflect(rename = "ID")]
-    id: i64,
-    #[reflect(rename = "Name")]
-    name: String,
-}
-
-let schema = Schema::Node(SchemaNode::struct_node::<User>(vec![
-    ("ID", Schema::Node(SchemaNode::scalar::<i64>())),
-    ("Name", Schema::Node(SchemaNode::scalar::<String>())),
-]));
-
-let parsed = from_json_str(r#"{"ID": 1, "Name": "amy"}"#).unwrap(); // Box<dyn Reflect>
-let mut user = User::default();
-convert(parsed.as_ref(), &schema, &mut user).unwrap();
-assert_eq!(user.id, 1);
-
-// same with from_yaml_str("ID: 1\nName: amy\n") and from_toml_str(...)
+// the static walk over collection kinds dispatches the registry at each
+// concrete path: {a: {b: -1}} -> one error at $.a.b
+let data = entity_map! { "a" => entity_map! { "b" => box_reflect(-1i64) } };
+let root = dyn_rt::path::parse("$");
+let outcome = block_on(validate_tree(&runtime, &data, &root, &ValidateOptions::new()))?;
+assert!(!outcome.valid());
+assert_eq!(outcome.errors.len(), 1);
 ```
 
-A runnable version of this lives at
+## Default TypeInfo converter/validator (no registry entry)
+
+```rust
+use dyn_rt::reflect::{Reflect, box_reflect, type_info};
+use dyn_rt::schema::{convert_by_type_info, validate_by_type_info};
+
+// scalar coercions ported from go-json; used by manipulation's set when no
+// runtime/entry matches
+let n = convert_by_type_info(&box_reflect("42".to_string()), type_info::<i64>())?;
+assert_eq!(n.reflect_scalar_i64(), Some(42));
+assert!(validate_by_type_info(&box_reflect(1i64), type_info::<i64>(), "$.a").is_ok());
+```
+
+## Text deserialization (feature `deser`)
+
+```rust
+use dyn_rt::schema::from_json_str; // also from_yaml_str, from_toml_str
+
+let parsed = from_json_str(r#"{"a": 1, "b": "x"}"#).unwrap(); // Box<dyn Reflect>
+// convert/validate the parsed value via the registry use cases above
+```
+
+A runnable version of the deser step lives at
 `packages/rust/dyn-rt/examples/schema_deser.rs`:
 `cargo run -p dyn-rt --example schema_deser --features deser`.

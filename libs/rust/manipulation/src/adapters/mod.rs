@@ -4,7 +4,7 @@
 
 use dyn_rt_path::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_schema::Schema;
+use dyn_rt_schema::SchemaRuntime;
 
 use crate::application::{delete, for_each, get, set};
 use crate::error::ManipulationError;
@@ -19,14 +19,14 @@ pub fn get_str<'a>(
 }
 
 /// Parses `path` and sets `value` at it in `source` (see [`set`]).
-pub fn set_str(
+pub async fn set_str(
     source: &mut dyn Reflect,
     path: &str,
     value: &dyn Reflect,
-    schema: Option<&Schema>,
+    runtime: Option<&dyn SchemaRuntime>,
 ) -> Result<usize, ManipulationError> {
     let segments: RecursiveDescentSegments = parse_path(&RegexPathTokenizer, path);
-    set(source, &segments, value, schema)
+    set(source, &segments, value, runtime).await
 }
 
 /// Parses `path` and deletes the value(s) at it from `source` (see [`delete`]).

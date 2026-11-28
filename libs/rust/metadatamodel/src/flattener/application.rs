@@ -4,10 +4,17 @@
 //! for column order/skip, and optionally write the table to a destination
 //! 2D collection (`write_to_destination`).
 
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_path::RecursiveDescentSegments;
 use dyn_rt_reflect::{Reflect, ReflectRef};
 use dyn_rt_shared::Value;
+
+/// Boxed future: `recursive_convert` recurses over the conversion tree
+/// (mirroring its structure), so the async fn is boxed (non-Send).
+type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 use super::domain::{ConversionNode, FlattenedRow, FlattenedTable};
 use crate::core::application::{
@@ -66,7 +73,7 @@ impl<'a> Flattener<'a> {
     /// Flattens `source` and appends the rows to the result. When the source
     /// root is a sequence, each element is flattened individually (go's
     /// `Flatten`).
-    pub fn flatten(&mut self, source: &DynObject) -> Result<(), MetadatamodelError> {
+    pub async fn flatten(&mut self, source: &DynObject<'_>) -> Result<(), MetadatamodelError> {
         let source: &dyn Reflect = source.source();
         if matches!(
             source.reflect_ref().kind(),
@@ -80,11 +87,25 @@ impl<'a> Flattener<'a> {
                 let Some(element) = sequence.reflect_get(index) else {
                     continue;
                 };
-                let rows = recursive_convert(&self.tree, self.model, element, &[], Vec::new())?;
+                let rows = Box::pin(recursive_convert(
+                    &self.tree,
+                    self.model,
+                    element,
+                    &[],
+                    Vec::new(),
+                ))
+                .await?;
                 self.result.extend(rows);
             }
         } else {
-            let rows = recursive_convert(&self.tree, self.model, source, &[], Vec::new())?;
+            let rows = Box::pin(recursive_convert(
+                &self.tree,
+                self.model,
+                source,
+                &[],
+                Vec::new(),
+            ))
+            .await?;
             self.result.extend(rows);
         }
         Ok(())
@@ -94,9 +115,9 @@ impl<'a> Flattener<'a> {
     /// `$[row][col]`, honoring the unskipped current column read order
     /// (go's `WriteToDestination`). The destination's attached schema (if
     /// any) guides coercion/creation.
-    pub fn write_to_destination(
+    pub async fn write_to_destination(
         &self,
-        destination: &mut DynObject,
+        destination: &mut DynObject<'_>,
     ) -> Result<(), MetadatamodelError> {
         let read_order = self.column_fields.current_read_order();
         for (row_index, row) in self.result.iter().enumerate() {
@@ -110,7 +131,7 @@ impl<'a> Flattener<'a> {
                     });
                 };
                 let target = parse_template(&format!("$[{row_index}][{dest_col}]"))?;
-                destination.set(&target, source_col).map_err(|err| {
+                destination.set(&target, source_col).await.map_err(|err| {
                     MetadatamodelError::Manipulation {
                         message: format!("write failed at row {row_index} col {dest_col}: {err}"),
                     }
@@ -314,76 +335,90 @@ fn group_data_path(
 
 /// Converts `source` into rows according to `node`, branching per array
 /// element of nested groups (Cartesian product across group arrays).
-fn recursive_convert(
-    node: &ConversionNode,
-    model: &MetadataModel,
-    source: &dyn Reflect,
-    linear_indexes: &[usize],
+fn recursive_convert<'a>(
+    node: &'a ConversionNode,
+    model: &'a MetadataModel,
+    source: &'a dyn Reflect,
+    linear_indexes: &'a [usize],
     incoming_rows: FlattenedTable,
-) -> Result<FlattenedTable, MetadatamodelError> {
-    let mut current_rows = incoming_rows;
-    if current_rows.is_empty() {
-        current_rows.push(Vec::new());
-    }
+) -> BoxFuture<'a, Result<FlattenedTable, MetadatamodelError>> {
+    Box::pin(async move {
+        let mut current_rows = incoming_rows;
+        if current_rows.is_empty() {
+            current_rows.push(Vec::new());
+        }
 
-    for child in &node.children {
-        // resolve the child's own value at the current position
-        let child_segments = if child.children.is_empty() {
-            leaf_data_path(&child.position, model, linear_indexes)?
-        } else {
-            // group node: read the WHOLE group value (trailing [*] trimmed);
-            // branching per array element happens below on the actual kind
-            group_data_path(&child.position.path_key, model, linear_indexes)?
-        };
-        let source_obj = DynObject::read_only(source);
-        let values =
-            source_obj
-                .get(&child_segments)
-                .map_err(|err| MetadatamodelError::Manipulation {
-                    message: err.to_string(),
-                })?;
-        let field_data: Option<&dyn Reflect> = values.first().copied();
-
-        if !child.children.is_empty() {
-            // nested group: branch per array element
-            let is_sequence = field_data
-                .map(|v| {
-                    matches!(
-                        v.reflect_ref().kind(),
-                        dyn_rt_reflect::ReflectKind::Sequence
-                    )
-                })
-                .unwrap_or(false);
-            if is_sequence {
-                let sequence = match field_data.unwrap().reflect_ref() {
-                    ReflectRef::Sequence(seq) => seq,
-                    _ => unreachable!(),
-                };
-                let mut collected: FlattenedTable = Vec::new();
-                for i in 0..sequence.reflect_length() {
-                    let mut indexes = linear_indexes.to_vec();
-                    indexes.push(i);
-                    let branch_rows =
-                        recursive_convert(child, model, source, &indexes, current_rows.clone())?;
-                    collected.extend(branch_rows);
-                }
-                current_rows = collected;
+        for child in &node.children {
+            // resolve the child's own value at the current position
+            let child_segments = if child.children.is_empty() {
+                leaf_data_path(&child.position, model, linear_indexes)?
             } else {
-                let mut indexes = linear_indexes.to_vec();
-                indexes.push(0);
-                current_rows = recursive_convert(child, model, source, &indexes, current_rows)?;
+                // group node: read the WHOLE group value (trailing [*] trimmed);
+                // branching per array element happens below on the actual kind
+                group_data_path(&child.position.path_key, model, linear_indexes)?
+            };
+            let source_obj = DynObject::read_only(source);
+            let values = source_obj.get(&child_segments).map_err(|err| {
+                MetadatamodelError::Manipulation {
+                    message: err.to_string(),
+                }
+            })?;
+            let field_data: Option<&dyn Reflect> = values.first().copied();
+
+            if !child.children.is_empty() {
+                // nested group: branch per array element
+                let is_sequence = field_data
+                    .map(|v| {
+                        matches!(
+                            v.reflect_ref().kind(),
+                            dyn_rt_reflect::ReflectKind::Sequence
+                        )
+                    })
+                    .unwrap_or(false);
+                if is_sequence {
+                    let sequence = match field_data.unwrap().reflect_ref() {
+                        ReflectRef::Sequence(seq) => seq,
+                        _ => unreachable!(),
+                    };
+                    let mut collected: FlattenedTable = Vec::new();
+                    for i in 0..sequence.reflect_length() {
+                        let mut indexes = linear_indexes.to_vec();
+                        indexes.push(i);
+                        let branch_rows = Box::pin(recursive_convert(
+                            child,
+                            model,
+                            source,
+                            &indexes,
+                            current_rows.clone(),
+                        ))
+                        .await?;
+                        collected.extend(branch_rows);
+                    }
+                    current_rows = collected;
+                } else {
+                    let mut indexes = linear_indexes.to_vec();
+                    indexes.push(0);
+                    current_rows = Box::pin(recursive_convert(
+                        child,
+                        model,
+                        source,
+                        &indexes,
+                        current_rows,
+                    ))
+                    .await?;
+                }
+                continue;
             }
-            continue;
+
+            // leaf: append the cell to every current row
+            let cell = cell_value(field_data);
+            for row in &mut current_rows {
+                row.push(cell.clone());
+            }
         }
 
-        // leaf: append the cell to every current row
-        let cell = cell_value(field_data);
-        for row in &mut current_rows {
-            row.push(cell.clone());
-        }
-    }
-
-    Ok(current_rows)
+        Ok(current_rows)
+    })
 }
 
 /// Normalizes a found value into a cell: sequences stay whole, scalars are

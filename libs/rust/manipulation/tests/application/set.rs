@@ -1,12 +1,13 @@
 //! Data-driven suite for src/application/set.rs (ADR 0004/0009): cases ported
-//! from go-json's object/set_test.go — including schema-driven creation of
-//! intermediate structures.
+//! from go-json's object/set_test.go. The old schema-entity cases now run
+//! without a runtime (the TypeInfo fallback) — coercion/creation through a
+//! converter registry is covered by passing a `SchemaRuntime` (see the
+//! schema crate's own suites).
 
 use crate::common::*;
 use dyn_rt_manipulation::application::{are_equal, set};
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_schema::Schema;
 use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -15,7 +16,6 @@ struct SetCase {
     root: Box<dyn Reflect>,
     path: &'static str,
     value: Box<dyn Reflect>,
-    schema: Option<Schema>,
     expected_count: usize,
     /// expected root after the set, compared with `are_equal` (deep
     /// comparison, like go's tests)
@@ -26,13 +26,12 @@ struct SetCase {
 }
 
 macro_rules! set_case {
-    ($root:expr, $path:expr, $value:expr, $schema:expr, $count:expr, $expected_root:expr $(, expect_error = $err:expr)? $(, render = $render:expr)? $(, test_title = $title:expr)?) => {
+    ($root:expr, $path:expr, $value:expr, $_schema:expr, $count:expr, $expected_root:expr $(, expect_error = $err:expr)? $(, render = $render:expr)? $(, test_title = $title:expr)?) => {
         SetCase {
             test_title: None $(.or(Some($title.to_string())))?,
             root: Box::new($root),
             path: $path,
             value: Box::new($value),
-            schema: $schema,
             expected_count: $count,
             expected_root: Box::new($expected_root) as Box<dyn Reflect>,
             render_root: {
@@ -112,37 +111,32 @@ fn set_cases() {
             ])),
             test_title = "set past the end expands with defaults (go expansion)"
         ),
-        // set a struct field through its schema
+        // set a struct field directly (TypeInfo fallback, no runtime)
         set_case!(
             UserProfile::default(),
             "$.Name",
             Value::from("amy"),
-            Some(Schema::Node(user_profile_schema())),
+            None,
             1,
             UserProfile {
                 name: "amy".to_string(),
                 ..Default::default()
             },
             render = render_debug::<UserProfile>,
-            test_title = "set struct field via schema (go auto-init struct)"
+            test_title = "set struct field via TypeInfo fallback (no runtime)"
         ),
-        // schema-driven creation of a nested struct through a nilable field
+        // descending through an empty Option (nilable field) errors without a
+        // converter registry to create the intermediate struct (ADR 0014)
         set_case!(
             UserProfile::default(),
             "$.Address.ZipCode",
             Value::from("1234"),
-            Some(Schema::Node(user_profile_schema())),
-            1,
-            UserProfile {
-                address: Address {
-                    zip_code: Some("1234".to_string()),
-                    ..Default::default()
-                },
-                ..Default::default()
-            },
+            None,
+            0,
+            UserProfile::default(),
+            expect_error = "conversion failed",
             render = render_debug::<UserProfile>,
-            test_title =
-                "set creates nested struct + Some payload via schema (go implicit creation)"
+            test_title = "set into an Option<String> field needs a converter registry (TypeInfo fallback cannot)"
         ),
         // union set on a struct: both fields set
         set_case!(
@@ -369,13 +363,13 @@ fn set_cases() {
 
     let mut report = TestReport::new(
         "set_cases",
-        "set at a JSONPath with schema-driven coercion/creation (src/application/set.rs)",
+        "set at a JSONPath with TypeInfo-fallback coercion (src/application/set.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
         let mut root = case.root.reflect_clone();
         let segments = parse_path(&RegexPathTokenizer, case.path);
-        let result = set(&mut *root, &segments, &*case.value, case.schema.as_ref());
+        let result = block_on(set(&mut *root, &segments, &*case.value, None));
         match (&case.expect_error, result) {
             (Some(fragment), Err(err)) => {
                 if !err.to_string().contains(fragment) {

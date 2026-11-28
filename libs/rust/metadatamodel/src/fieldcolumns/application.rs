@@ -9,8 +9,10 @@
 //! `view:max_values_in_separate_columns` > 0 and no nested groups). A field
 //! with that view prop expands into one column per value index.
 
+use std::rc::Rc;
+
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
-use dyn_rt_schema::{Schema, schema_at_path};
+use dyn_rt_schema::SchemaRuntime;
 use dyn_rt_shared::Value;
 
 use super::domain::{ColumnField, ColumnFields, FieldColumnPosition};
@@ -62,15 +64,29 @@ impl PropMatch {
 // ---------------------------------------------------------------------------
 
 /// Options for [`extract`].
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct ExtractOptions {
-    /// Schema of the data the model describes; when set, each column carries
-    /// the schema at its data path.
-    pub schema: Option<Schema>,
+    /// The schema runtime whose registries are consulted per field: each
+    /// column carries the converter/validator reference matched at its data
+    /// path (closest path match in the respective registry).
+    pub runtime: Option<Rc<dyn SchemaRuntime>>,
     /// When valid, matching fields/groups get the match merged into their
     /// nested fields (go's skip/add propagation).
     pub skip: Option<PropMatch>,
     pub add: Option<PropMatch>,
+}
+
+impl std::fmt::Debug for ExtractOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExtractOptions")
+            .field(
+                "runtime",
+                &self.runtime.as_ref().map(|_| "<dyn SchemaRuntime>"),
+            )
+            .field("skip", &self.skip)
+            .field("add", &self.add)
+            .finish()
+    }
 }
 
 /// Extracts the model's fields as columns. `model` is the root group's props
@@ -333,20 +349,38 @@ fn append_field(
     out: &mut ColumnFields,
     options: &ExtractOptions,
 ) -> Result<(), MetadatamodelError> {
-    // per-column schema: the schema node at the field's data path
-    let schema = options.schema.as_ref().and_then(|schema| {
-        let cardinality = cardinality_of(field);
-        let template = path_key_of(field).ok()?;
-        let path = data_path(template, &[], cardinality).ok()?;
-        let segments = parse_path(&RegexPathTokenizer, &path);
-        let group = segments.0.into_iter().next()?;
-        schema_at_path(&group, schema)
-            .ok()
-            .map(|result| Schema::Node(result.node))
-    });
+    // per-column registry references: the converter/validator entries matched
+    // at the field's data path in the extraction runtime's registries
+    let (converter, validator) = match &options.runtime {
+        Some(runtime) => {
+            let parsed = (|| {
+                let cardinality = cardinality_of(field);
+                let template = path_key_of(field).ok()?;
+                let path = data_path(template, &[], cardinality).ok()?;
+                Some(parse_path(&RegexPathTokenizer, &path))
+            })();
+            match parsed {
+                Some(segments) => (
+                    runtime
+                        .provider()
+                        .converters()
+                        .reference_at(&segments)
+                        .map(|entry| entry.value.clone()),
+                    runtime
+                        .provider()
+                        .validators()
+                        .reference_at(&segments)
+                        .map(|entry| entry.value.clone()),
+                ),
+                None => (None, None),
+            }
+        }
+        None => (None, None),
+    };
     let column = ColumnField {
         props: field.clone(),
-        schema,
+        converter,
+        validator,
         index_in_read_order: out.read_order.len(),
         index_in_repositioned: 0,
         skip: false,

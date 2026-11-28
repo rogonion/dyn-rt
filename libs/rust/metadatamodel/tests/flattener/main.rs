@@ -582,18 +582,20 @@ fn flatten_cases() {
         let model = (case.model)();
         let source = (case.source)();
         match Flattener::new(&model) {
-            Ok(mut flattener) => match flattener.flatten(&DynObject::read_only(source.as_ref())) {
-                Ok(()) => {
-                    let got = table_of(flattener.result());
-                    if !are_equal(&got, &case.expected) {
-                        report.fail_case(format!(
-                            "table: expected {:?}, got {:?}",
-                            case.expected, got
-                        ));
+            Ok(mut flattener) => {
+                match block_on(flattener.flatten(&DynObject::read_only(source.as_ref()))) {
+                    Ok(()) => {
+                        let got = table_of(flattener.result());
+                        if !are_equal(&got, &case.expected) {
+                            report.fail_case(format!(
+                                "table: expected {:?}, got {:?}",
+                                case.expected, got
+                            ));
+                        }
                     }
+                    Err(err) => report.fail_case(format!("flatten failed: {err}")),
                 }
-                Err(err) => report.fail_case(format!("flatten failed: {err}")),
-            },
+            }
             Err(err) => report.fail_case(format!("new failed: {err}")),
         }
     }
@@ -618,7 +620,7 @@ fn write_to_destination_case() {
             return;
         }
     };
-    if let Err(err) = flattener.flatten(&DynObject::read_only(source.as_ref())) {
+    if let Err(err) = block_on(flattener.flatten(&DynObject::read_only(source.as_ref()))) {
         report.fail_case(format!("flatten failed: {err}"));
         report.finish();
         return;
@@ -629,7 +631,9 @@ fn write_to_destination_case() {
         Value::from(vec![Value::Null, Value::Null, Value::Null]),
         Value::from(vec![Value::Null, Value::Null, Value::Null]),
     ]);
-    if let Err(err) = flattener.write_to_destination(&mut DynObject::new(&mut destination)) {
+    if let Err(err) =
+        block_on(flattener.write_to_destination(&mut DynObject::new(&mut destination)))
+    {
         report.fail_case(format!("write_to_destination failed: {err}"));
     } else {
         let expected = table_of(flattener.result());
@@ -641,4 +645,27 @@ fn write_to_destination_case() {
         }
     }
     report.finish();
+}
+
+/// Drive a future to completion with a no-op waker (std-only test helper).
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    use std::pin::Pin;
+    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+
+    fn clone_raw(_: *const ()) -> RawWaker {
+        RawWaker::new(std::ptr::null(), &VTABLE)
+    }
+    fn no_op(_: *const ()) {}
+    static VTABLE: RawWakerVTable = RawWakerVTable::new(clone_raw, no_op, no_op, no_op);
+
+    // SAFETY: the vtable functions never dereference the null data pointer.
+    let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
+    let mut cx = Context::from_waker(&waker);
+    let mut future = Box::pin(future);
+    loop {
+        match Pin::new(&mut future).poll(&mut cx) {
+            Poll::Ready(output) => return output,
+            Poll::Pending => std::thread::yield_now(),
+        }
+    }
 }

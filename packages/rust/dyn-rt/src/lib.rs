@@ -64,8 +64,11 @@ pub mod path {
 
 #[cfg(feature = "schema")]
 pub mod schema {
-    //! Schemas over reflected data: model (domain), validation + schema-path
-    //! + conversion (application), format deserialization adapters.
+    //! The schema module (ADR 0014): converter/validator registries keyed by
+    //! JSONPath (ports over path-notebook), a schema runtime that executes
+    //! them (`validate_at`/`convert_at`), the default TypeInfo converter/
+    //! validator + tree walks (application), and the composed + deser
+    //! adapters.
     pub use dyn_rt_schema::adapters::*;
     pub use dyn_rt_schema::application::*;
     pub use dyn_rt_schema::domain::*;

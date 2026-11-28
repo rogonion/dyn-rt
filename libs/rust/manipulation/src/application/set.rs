@@ -2,15 +2,17 @@
 //!
 //! Port of go-json's `object.Set` / `recursiveSet` / `getDefaultValueAtPathSegment`
 //! / `recursiveDescentSet`. The value being set is coerced into the destination
-//! type via schema conversion; when a schema is provided, missing
-//! intermediate structures (maps, structs, sequence elements, indirection
-//! inners) are created from the schema node at the current path.
+//! type: when a [`SchemaRuntime`] is given, the converter registry is consulted
+//! at each concrete path (closest match first, `try_all` walk, explicit default
+//! last); otherwise the default TypeInfo converter runs. Missing intermediate
+//! structures (map entries, sequence elements) are created from the
+//! destination type's constructor / zero value.
 //!
 //! Returns the number of values set.
 
 use dyn_rt_path::{PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments};
-use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut};
-use dyn_rt_schema::{Schema, SchemaNode, convert_node, schema_at_path};
+use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, TypeInfo, as_sequence_mut};
+use dyn_rt_schema::{ConvertOptions, SchemaRuntime, convert_by_type_info};
 
 use super::{
     convert_path_key, is_root_only, key_matches, resolve_set_index, selector_label, slice_indices,
@@ -18,14 +20,14 @@ use super::{
 use crate::domain::PathCursor;
 use crate::error::ManipulationError;
 
-/// Sets `value` at `segments` in `source`, optionally guided by `schema` for
-/// type coercion and intermediate-structure creation. A lone `$`/empty path
+/// Sets `value` at `segments` in `source`, optionally guided by a schema
+/// `runtime` (converter registry) for type coercion. A lone `$`/empty path
 /// replaces the source (via `reflect_apply`). Returns how many values were set.
-pub fn set(
+pub async fn set(
     source: &mut dyn Reflect,
     segments: &RecursiveDescentSegments,
     value: &dyn Reflect,
-    schema: Option<&Schema>,
+    runtime: Option<&dyn SchemaRuntime>,
 ) -> Result<usize, ManipulationError> {
     if is_root_only(segments) {
         source
@@ -41,95 +43,109 @@ pub fn set(
     let cursor = PathCursor::start(segments.0.len());
     if cursor.recursive == cursor.last_recursive {
         linear_set(
-            source, segments, &cursor, value, schema, &mut path, &mut count,
-        )?;
+            source, segments, &cursor, value, runtime, &mut path, &mut count,
+        )
+        .await?;
     } else {
         descent_set(
-            source, segments, &cursor, value, schema, &mut path, &mut count,
-        )?;
+            source, segments, &cursor, value, runtime, &mut path, &mut count,
+        )
+        .await?;
     }
     Ok(count)
 }
 
-/// The schema node at `path`, when a schema was provided and resolves.
-fn schema_node_at(path: &[PathSegment], schema: Option<&Schema>) -> Option<SchemaNode> {
-    let schema = schema?;
-    schema_at_path(&RecursiveDescentSegment(path.to_vec()), schema)
-        .ok()
-        .map(|resolved| resolved.node)
+/// The concrete JSONPath of the current walk position: root + `path`.
+fn concrete_path(path: &[PathSegment]) -> RecursiveDescentSegments {
+    let mut group = vec![PathSegment {
+        access_strategy: dyn_rt_path::domain::AccessStrategy::Mixed,
+        selector: PathSelector::Root,
+    }];
+    group.extend_from_slice(path);
+    RecursiveDescentSegments(vec![RecursiveDescentSegment(group)])
 }
 
-/// A fresh default value for a schema node: its `default` fn when present,
-/// else the node type's `ReflectNew` constructor.
-fn default_for_node(node: Option<&SchemaNode>) -> Option<Box<dyn Reflect>> {
-    match node {
-        Some(node) => {
-            if let Some(default) = node.default {
-                return Some(default());
-            }
-            node.type_info.construct()
-        }
-        None => None,
+/// Converts `value` for the destination at `path` into an owned value: the
+/// converter registry at the concrete path when a runtime is given and has an
+/// entry (closest first, `try_all` walk, explicit default last), else the
+/// default TypeInfo converter.
+async fn convert_owned(
+    value: &dyn Reflect,
+    path: &[PathSegment],
+    runtime: Option<&dyn SchemaRuntime>,
+    dest_type_info: &'static TypeInfo,
+) -> Result<Box<dyn Reflect>, ManipulationError> {
+    let fail = |err: dyn_rt_schema::SchemaError| ManipulationError::ConversionFailed {
+        message: format!(
+            "convert value into {} failed: {err}",
+            dest_type_info.type_name
+        ),
+    };
+    let segments = concrete_path(path);
+    match runtime {
+        Some(rt) if rt.has_converter_at(&segments, true) => rt
+            .convert_at(
+                &segments,
+                value,
+                &ConvertOptions::new().try_all(true).include_default(true),
+            )
+            .await
+            .map_err(fail),
+        _ => convert_by_type_info(value, dest_type_info).map_err(fail),
     }
 }
 
-/// A fallback schema node for a value of the given type: scalar nodes for
-/// scalar types, `Any` (pass-through) otherwise.
-fn fallback_node(type_info: &'static dyn_rt_reflect::TypeInfo) -> SchemaNode {
-    match type_info.kind {
-        dyn_rt_reflect::ReflectKind::Scalar => {
-            super::scalar_node_for(type_info).unwrap_or_else(SchemaNode::any)
-        }
-        _ => SchemaNode::any(),
-    }
-}
-
-/// Converts `value` into `target` in place, using the schema node at `path`
-/// when available and a fallback node for the target's type otherwise.
-fn convert_into(
+/// Converts `value` into `target` in place (apply of the converted value).
+///
+/// A sequence source written into a sequence target of a different concrete
+/// type (e.g. a JSON array into a `Vec<i64>` field) is appended element-wise,
+/// each element coerced to the target's element type (the go behavior for
+/// setting a cell array into a collection field).
+async fn convert_into(
     value: &dyn Reflect,
     target: &mut dyn Reflect,
     path: &[PathSegment],
-    schema: Option<&Schema>,
-    target_type_info: &'static dyn_rt_reflect::TypeInfo,
+    runtime: Option<&dyn SchemaRuntime>,
+    target_type_info: &'static TypeInfo,
 ) -> Result<(), ManipulationError> {
-    let node = schema_node_at(path, schema).unwrap_or_else(|| fallback_node(target_type_info));
-    convert_node(value, &node, target).map_err(|err| ManipulationError::ConversionFailed {
-        message: format!(
-            "convert value into {} failed: {err}",
-            target_type_info.type_name
-        ),
-    })
-}
-
-/// Builds a converted, owned copy of `value` for the given destination node.
-fn convert_to_owned(
-    value: &dyn Reflect,
-    node: Option<&SchemaNode>,
-    path: &[PathSegment],
-    schema: Option<&Schema>,
-    dest_type_info: &'static dyn_rt_reflect::TypeInfo,
-) -> Result<Box<dyn Reflect>, ManipulationError> {
-    let node = match node {
-        Some(node) => node.clone(),
-        None => schema_node_at(path, schema).unwrap_or_else(|| fallback_node(dest_type_info)),
-    };
-    let mut instance =
-        default_for_node(Some(&node)).ok_or_else(|| ManipulationError::ConversionFailed {
-            message: format!(
-                "no constructor for destination type {}",
-                dest_type_info.type_name
-            ),
-        })?;
-    convert_node(value, &node, &mut *instance).map_err(|err| {
-        ManipulationError::ConversionFailed {
+    let target_is_sequence = matches!(target.reflect_ref(), ReflectRef::Sequence(_));
+    let source_is_sequence = matches!(value.reflect_ref(), ReflectRef::Sequence(_));
+    let same_concrete_type = target.reflect_as_any().type_id() == value.reflect_as_any().type_id();
+    if target_is_sequence && source_is_sequence && !same_concrete_type {
+        let elements: Vec<&dyn Reflect> = match value.reflect_ref() {
+            ReflectRef::Sequence(seq) => seq.reflect_iter().collect(),
+            _ => Vec::new(),
+        };
+        let Some(seq) = as_sequence_mut(target) else {
+            return Err(ManipulationError::ConversionFailed {
+                message: format!(
+                    "convert value into {} failed: target is not a mutable sequence",
+                    target_type_info.type_name
+                ),
+            });
+        };
+        let element_type = seq.reflect_element_type_info();
+        for element in elements {
+            let converted = convert_owned(element, path, runtime, element_type).await?;
+            seq.reflect_push(converted)
+                .map_err(|err| ManipulationError::ConversionFailed {
+                    message: format!(
+                        "append converted element to {} failed: {err}",
+                        target_type_info.type_name
+                    ),
+                })?;
+        }
+        return Ok(());
+    }
+    let converted = convert_owned(value, path, runtime, target_type_info).await?;
+    target
+        .reflect_apply(&*converted)
+        .map_err(|err| ManipulationError::ConversionFailed {
             message: format!(
                 "convert value into {} failed: {err}",
-                dest_type_info.type_name
+                target_type_info.type_name
             ),
-        }
-    })?;
-    Ok(instance)
+        })
 }
 
 /// Ensures a map entry exists, creating it with a default value when absent.
@@ -138,16 +154,12 @@ fn ensure_map_entry(
     key_ref: &dyn Reflect,
     path: &[PathSegment],
     segment: &PathSegment,
-    schema: Option<&Schema>,
 ) -> Result<(), ManipulationError> {
     if map.reflect_contains_key(key_ref) {
         return Ok(());
     }
-    let mut entry_path = path.to_vec();
-    entry_path.push(segment.clone());
-    let node = schema_node_at(&entry_path, schema);
-    let default = default_for_node(node.as_ref())
-        .or_else(|| super::construct_value(map.reflect_value_type_info()))
+    let _ = (path, segment);
+    let default = super::construct_value(map.reflect_value_type_info())
         .or_else(|| map.reflect_zero())
         .ok_or_else(|| ManipulationError::ValueAtPathSegmentInvalid {
             message: "cannot create missing map entry: no default for the value type".to_string(),
@@ -160,12 +172,12 @@ fn ensure_map_entry(
 }
 
 /// Linear traversal (no `..`); sets at the current segment.
-fn linear_set(
+async fn linear_set(
     value: &mut dyn Reflect,
     segments: &RecursiveDescentSegments,
     cursor: &PathCursor,
     value_to_set: &dyn Reflect,
-    schema: Option<&Schema>,
+    runtime: Option<&dyn SchemaRuntime>,
     path: &mut Vec<PathSegment>,
     count: &mut usize,
 ) -> Result<(), ManipulationError> {
@@ -173,37 +185,23 @@ fn linear_set(
     let label = selector_label(&segment.selector);
     let terminal = cursor.is_terminal(segments);
 
-    // unwrap indirections / Some payloads; create the inner value of an empty
-    // indirection when the schema (or a constructor) tells us what it should be
+    // unwrap indirections / Some payloads
     if let Some(inner) = super::unwrap_mut(value) {
-        return linear_set(inner, segments, cursor, value_to_set, schema, path, count);
+        return Box::pin(linear_set(
+            inner,
+            segments,
+            cursor,
+            value_to_set,
+            runtime,
+            path,
+            count,
+        ))
+        .await;
     }
     if matches!(value.reflect_ref(), ReflectRef::Indirection(_)) {
-        let mut entry_path = path.clone();
-        entry_path.push(segment.clone());
-        // empty indirection: create the inner from the schema/default
-        let node = schema_node_at(&entry_path, schema);
-        let inner_default = default_for_node(node.as_ref())
-            .or_else(|| {
-                node.as_ref()
-                    .and_then(|n| super::construct_value(&n.type_info))
-            })
-            .ok_or_else(|| ManipulationError::ValueAtPathSegmentInvalid {
-                message: format!("cannot create inner value at segment {label}"),
-            })?;
-        if let ReflectRefMut::Indirection(indirection) = value.reflect_ref_mut() {
-            indirection
-                .reflect_set_inner(inner_default)
-                .map_err(|err| ManipulationError::ValueAtPathSegmentInvalid {
-                    message: format!("set inner failed: {err}"),
-                })?;
-        }
-        let inner = super::unwrap_mut(value).ok_or_else(|| {
-            ManipulationError::ValueAtPathSegmentInvalid {
-                message: format!("inner still empty after creation at segment {label}"),
-            }
-        })?;
-        return linear_set(inner, segments, cursor, value_to_set, schema, path, count);
+        return Err(ManipulationError::ValueAtPathSegmentInvalid {
+            message: format!("cannot create inner value at segment {label}"),
+        });
     }
     if matches!(value.reflect_ref(), ReflectRef::Enum(_)) {
         return Err(ManipulationError::ValueAtPathSegmentInvalid {
@@ -216,11 +214,11 @@ fn linear_set(
             let value_type = map.reflect_value_type_info();
             match &segment.selector {
                 PathSelector::Root => {
-                    advance_set(value, segments, cursor, value_to_set, schema, path, count)
+                    advance_set(value, segments, cursor, value_to_set, runtime, path, count).await
                 }
                 PathSelector::Key(key) => {
                     let key_ref = convert_path_key(key, map.reflect_key_type_info())?;
-                    ensure_map_entry(map, &*key_ref, path, &segment, schema)?;
+                    ensure_map_entry(map, &*key_ref, path, &segment)?;
                     let entry = map.reflect_get_mut(&*key_ref).ok_or_else(|| {
                         ManipulationError::ValueAtPathSegmentInvalid {
                             message: format!("map entry {key:?} vanished"),
@@ -231,22 +229,24 @@ fn linear_set(
                     if terminal {
                         let entry_type = value_type;
                         let result =
-                            convert_into(value_to_set, entry, &entry_path, schema, entry_type);
+                            convert_into(value_to_set, entry, &entry_path, runtime, entry_type)
+                                .await;
                         if result.is_ok() {
                             *count += 1;
                         }
                         result
                     } else {
                         path.push(segment.clone());
-                        let result = linear_set(
+                        let result = Box::pin(linear_set(
                             entry,
                             segments,
                             &cursor.next_in_group(),
                             value_to_set,
-                            schema,
+                            runtime,
                             path,
                             count,
-                        );
+                        ))
+                        .await;
                         path.pop();
                         result
                     }
@@ -255,7 +255,7 @@ fn linear_set(
                     let keys: Vec<Box<dyn Reflect>> =
                         map.reflect_iter().map(|(k, _)| k.reflect_clone()).collect();
                     for key in keys {
-                        ensure_map_entry(map, &*key, path, &segment, schema)?;
+                        ensure_map_entry(map, &*key, path, &segment)?;
                         let Some(entry) = map.reflect_get_mut(&*key) else {
                             continue;
                         };
@@ -263,22 +263,24 @@ fn linear_set(
                         entry_path.push(segment.clone());
                         if terminal {
                             let entry_type = value_type;
-                            if convert_into(value_to_set, entry, &entry_path, schema, entry_type)
+                            if convert_into(value_to_set, entry, &entry_path, runtime, entry_type)
+                                .await
                                 .is_ok()
                             {
                                 *count += 1;
                             }
                         } else {
                             path.push(segment.clone());
-                            linear_set(
+                            Box::pin(linear_set(
                                 entry,
                                 segments,
                                 &cursor.next_in_group(),
                                 value_to_set,
-                                schema,
+                                runtime,
                                 path,
                                 count,
-                            )?;
+                            ))
+                            .await?;
                             path.pop();
                         }
                     }
@@ -292,7 +294,7 @@ fn linear_set(
                                 selector: PathSelector::Key(key.clone()),
                             };
                             let key_ref = convert_path_key(key, map.reflect_key_type_info())?;
-                            ensure_map_entry(map, &*key_ref, path, &member_segment, schema)?;
+                            ensure_map_entry(map, &*key_ref, path, &member_segment)?;
                             let Some(entry) = map.reflect_get_mut(&*key_ref) else {
                                 continue;
                             };
@@ -304,24 +306,26 @@ fn linear_set(
                                     value_to_set,
                                     entry,
                                     &entry_path,
-                                    schema,
+                                    runtime,
                                     entry_type,
                                 )
+                                .await
                                 .is_ok()
                                 {
                                     *count += 1;
                                 }
                             } else {
                                 path.push(member_segment.clone());
-                                linear_set(
+                                Box::pin(linear_set(
                                     entry,
                                     segments,
                                     &cursor.next_in_group(),
                                     value_to_set,
-                                    schema,
+                                    runtime,
                                     path,
                                     count,
-                                )?;
+                                ))
+                                .await?;
                                 path.pop();
                             }
                         }
@@ -335,7 +339,7 @@ fn linear_set(
         }
         ReflectRefMut::Sequence(sequence) => match &segment.selector {
             PathSelector::Root => {
-                advance_set(value, segments, cursor, value_to_set, schema, path, count)
+                advance_set(value, segments, cursor, value_to_set, runtime, path, count).await
             }
             PathSelector::Index(index) => {
                 // unlike get, a set index may be past the end (expansion)
@@ -344,13 +348,13 @@ fn linear_set(
                     segments,
                     cursor,
                     value_to_set,
-                    schema,
+                    runtime,
                     path,
                     segment: &segment,
                     terminal,
                     count,
                 };
-                set_sequence_index(sequence, idx, &mut walk)
+                set_sequence_index(sequence, idx, &mut walk).await
             }
             PathSelector::Wildcard => {
                 let len = sequence.reflect_length();
@@ -359,13 +363,13 @@ fn linear_set(
                     segments,
                     cursor,
                     value_to_set,
-                    schema,
+                    runtime,
                     path,
                     segment: &segment,
                     terminal,
                     count,
                 };
-                set_sequence_indices(sequence, indices, &mut walk)
+                set_sequence_indices(sequence, indices, &mut walk).await
             }
             PathSelector::Union(members) => {
                 // index (incl. negative), slice and wildcard members
@@ -374,13 +378,13 @@ fn linear_set(
                     segments,
                     cursor,
                     value_to_set,
-                    schema,
+                    runtime,
                     path,
                     segment: &segment,
                     terminal,
                     count,
                 };
-                set_sequence_indices(sequence, indices, &mut walk)
+                set_sequence_indices(sequence, indices, &mut walk).await
             }
             PathSelector::Slice(slice) => {
                 let indices = slice_indices(slice, sequence.reflect_length())?;
@@ -388,13 +392,13 @@ fn linear_set(
                     segments,
                     cursor,
                     value_to_set,
-                    schema,
+                    runtime,
                     path,
                     segment: &segment,
                     terminal,
                     count,
                 };
-                set_sequence_indices(sequence, indices, &mut walk)
+                set_sequence_indices(sequence, indices, &mut walk).await
             }
             _ => Err(ManipulationError::PathSegmentInvalid {
                 message: format!("segment {label} unsupported for kind sequence"),
@@ -402,7 +406,7 @@ fn linear_set(
         },
         ReflectRefMut::Struct(structure) => match &segment.selector {
             PathSelector::Root => {
-                advance_set(value, segments, cursor, value_to_set, schema, path, count)
+                advance_set(value, segments, cursor, value_to_set, runtime, path, count).await
             }
             // keys by name; non-negative indices by positional field name
             // (tuples are struct-shaped, so `$[1]` sets tuple element "1")
@@ -421,22 +425,24 @@ fn linear_set(
                 let mut field_path = path.clone();
                 field_path.push(segment.clone());
                 if terminal {
-                    let result = convert_into(value_to_set, field, &field_path, schema, field_type);
+                    let result =
+                        convert_into(value_to_set, field, &field_path, runtime, field_type).await;
                     if result.is_ok() {
                         *count += 1;
                     }
                     result
                 } else {
                     path.push(segment.clone());
-                    let result = linear_set(
+                    let result = Box::pin(linear_set(
                         field,
                         segments,
                         &cursor.next_in_group(),
                         value_to_set,
-                        schema,
+                        runtime,
                         path,
                         count,
-                    );
+                    ))
+                    .await;
                     path.pop();
                     result
                 }
@@ -450,22 +456,24 @@ fn linear_set(
                     let mut field_path = path.clone();
                     field_path.push(segment.clone());
                     if terminal {
-                        if convert_into(value_to_set, field, &field_path, schema, info.type_info)
+                        if convert_into(value_to_set, field, &field_path, runtime, info.type_info)
+                            .await
                             .is_ok()
                         {
                             *count += 1;
                         }
                     } else {
                         path.push(segment.clone());
-                        linear_set(
+                        Box::pin(linear_set(
                             field,
                             segments,
                             &cursor.next_in_group(),
                             value_to_set,
-                            schema,
+                            runtime,
                             path,
                             count,
-                        )?;
+                        ))
+                        .await?;
                         path.pop();
                     }
                 }
@@ -491,7 +499,8 @@ fn linear_set(
                         field_path.push(segment.clone());
                         if terminal {
                             if let Some(info) = field_type {
-                                if convert_into(value_to_set, field, &field_path, schema, info)
+                                if convert_into(value_to_set, field, &field_path, runtime, info)
+                                    .await
                                     .is_ok()
                                 {
                                     *count += 1;
@@ -499,15 +508,16 @@ fn linear_set(
                             }
                         } else {
                             path.push(segment.clone());
-                            linear_set(
+                            Box::pin(linear_set(
                                 field,
                                 segments,
                                 &cursor.next_in_group(),
                                 value_to_set,
-                                schema,
+                                runtime,
                                 path,
                                 count,
-                            )?;
+                            ))
+                            .await?;
                             path.pop();
                         }
                     }
@@ -533,7 +543,7 @@ struct SetWalk<'a> {
     segments: &'a RecursiveDescentSegments,
     cursor: &'a PathCursor,
     value_to_set: &'a dyn Reflect,
-    schema: Option<&'a Schema>,
+    runtime: Option<&'a dyn SchemaRuntime>,
     path: &'a mut Vec<PathSegment>,
     segment: &'a PathSegment,
     terminal: bool,
@@ -542,10 +552,10 @@ struct SetWalk<'a> {
 
 /// Sets one sequence index: replaces in place, pushes at the end, or expands
 /// with defaults up to the index (go's "set slice index with expansion").
-fn set_sequence_index(
+async fn set_sequence_index(
     sequence: &mut dyn dyn_rt_reflect::ReflectSequence,
     idx: usize,
-    walk: &mut SetWalk,
+    walk: &mut SetWalk<'_>,
 ) -> Result<(), ManipulationError> {
     let element_type = sequence.reflect_element_type_info();
     let mut index_path = walk.path.clone();
@@ -553,12 +563,11 @@ fn set_sequence_index(
 
     // expand with defaults when the index is past the end
     while sequence.reflect_length() <= idx {
-        let node = schema_node_at(&index_path, walk.schema);
-        let default = default_for_node(node.as_ref())
-            .or_else(|| super::construct_value(element_type))
-            .ok_or_else(|| ManipulationError::ValueAtPathSegmentInvalid {
+        let default = super::construct_value(element_type).ok_or_else(|| {
+            ManipulationError::ValueAtPathSegmentInvalid {
                 message: format!("cannot expand sequence to index {idx}: no default element"),
-            })?;
+            }
+        })?;
         sequence.reflect_push(default).map_err(|err| {
             ManipulationError::ValueAtPathSegmentInvalid {
                 message: format!("expand sequence failed: {err}"),
@@ -567,13 +576,8 @@ fn set_sequence_index(
     }
 
     if walk.terminal {
-        let converted = convert_to_owned(
-            walk.value_to_set,
-            schema_node_at(&index_path, walk.schema).as_ref(),
-            &index_path,
-            walk.schema,
-            element_type,
-        )?;
+        let converted =
+            convert_owned(walk.value_to_set, &index_path, walk.runtime, element_type).await?;
         sequence.reflect_set_index(idx, converted).map_err(|err| {
             ManipulationError::ValueAtPathSegmentInvalid {
                 message: format!("set index {idx} failed: {err}"),
@@ -589,15 +593,16 @@ fn set_sequence_index(
         };
         let mut owned = element.reflect_clone();
         walk.path.push(walk.segment.clone());
-        let result = linear_set(
+        let result = Box::pin(linear_set(
             &mut *owned,
             walk.segments,
             &walk.cursor.next_in_group(),
             walk.value_to_set,
-            walk.schema,
+            walk.runtime,
             walk.path,
             walk.count,
-        );
+        ))
+        .await;
         walk.path.pop();
         sequence.reflect_set_index(idx, owned).map_err(|err| {
             ManipulationError::ValueAtPathSegmentInvalid {
@@ -609,24 +614,24 @@ fn set_sequence_index(
 }
 
 /// Sets each selected sequence index.
-fn set_sequence_indices(
+async fn set_sequence_indices(
     sequence: &mut dyn dyn_rt_reflect::ReflectSequence,
     indices: Vec<usize>,
-    walk: &mut SetWalk,
+    walk: &mut SetWalk<'_>,
 ) -> Result<(), ManipulationError> {
     for idx in indices {
-        set_sequence_index(sequence, idx, walk)?;
+        set_sequence_index(sequence, idx, walk).await?;
     }
     Ok(())
 }
 
 /// Advances past the current (root) segment.
-fn advance_set(
+async fn advance_set(
     value: &mut dyn Reflect,
     segments: &RecursiveDescentSegments,
     cursor: &PathCursor,
     value_to_set: &dyn Reflect,
-    schema: Option<&Schema>,
+    runtime: Option<&dyn SchemaRuntime>,
     path: &mut Vec<PathSegment>,
     count: &mut usize,
 ) -> Result<(), ManipulationError> {
@@ -639,36 +644,38 @@ fn advance_set(
         *count += 1;
         Ok(())
     } else if cursor.is_group_end(segments) {
-        descent_set(
+        Box::pin(descent_set(
             value,
             segments,
             &cursor.next_group(),
             value_to_set,
-            schema,
+            runtime,
             path,
             count,
-        )
+        ))
+        .await
     } else {
-        linear_set(
+        Box::pin(linear_set(
             value,
             segments,
             &cursor.next_in_group(),
             value_to_set,
-            schema,
+            runtime,
             path,
             count,
-        )
+        ))
+        .await
     }
 }
 
 /// Recursive descent (`..`) set: applies the rest of the path at every level
 /// where the search key matches, and keeps descending into all children.
-fn descent_set(
+async fn descent_set(
     value: &mut dyn Reflect,
     segments: &RecursiveDescentSegments,
     cursor: &PathCursor,
     value_to_set: &dyn Reflect,
-    schema: Option<&Schema>,
+    runtime: Option<&dyn SchemaRuntime>,
     path: &mut Vec<PathSegment>,
     count: &mut usize,
 ) -> Result<(), ManipulationError> {
@@ -676,7 +683,16 @@ fn descent_set(
     let label = selector_label(&segment.selector);
 
     if let Some(inner) = super::unwrap_mut(value) {
-        return descent_set(inner, segments, cursor, value_to_set, schema, path, count);
+        return Box::pin(descent_set(
+            inner,
+            segments,
+            cursor,
+            value_to_set,
+            runtime,
+            path,
+            count,
+        ))
+        .await;
     }
     if matches!(
         value.reflect_ref(),
@@ -689,7 +705,16 @@ fn descent_set(
 
     let key = match &segment.selector {
         PathSelector::Root => {
-            return linear_set(value, segments, cursor, value_to_set, schema, path, count);
+            return Box::pin(linear_set(
+                value,
+                segments,
+                cursor,
+                value_to_set,
+                runtime,
+                path,
+                count,
+            ))
+            .await;
         }
         PathSelector::Key(key) => key.clone(),
         _ => {
@@ -708,7 +733,7 @@ fn descent_set(
                 let matches = key_matches(&*map_key, &key);
                 if matches {
                     // ensure the entry exists before descending/setting into it
-                    ensure_map_entry(map, &*map_key, path, &segment, schema)?;
+                    ensure_map_entry(map, &*map_key, path, &segment)?;
                 }
                 let Some(entry) = map.reflect_get_mut(&*map_key) else {
                     continue;
@@ -719,34 +744,37 @@ fn descent_set(
                         let entry_type = value_type;
                         let entry_path = path.clone();
                         let result =
-                            convert_into(value_to_set, entry, &entry_path, schema, entry_type);
+                            convert_into(value_to_set, entry, &entry_path, runtime, entry_type)
+                                .await;
                         if result.is_ok() {
                             *count += 1;
                         }
                         path.pop();
                         result?;
                     } else if cursor.is_group_end(segments) {
-                        let result = descent_set(
+                        let result = Box::pin(descent_set(
                             entry,
                             segments,
                             &cursor.next_group(),
                             value_to_set,
-                            schema,
+                            runtime,
                             path,
                             count,
-                        );
+                        ))
+                        .await;
                         path.pop();
                         result?;
                     } else {
-                        let result = linear_set(
+                        let result = Box::pin(linear_set(
                             entry,
                             segments,
                             &cursor.next_in_group(),
                             value_to_set,
-                            schema,
+                            runtime,
                             path,
                             count,
-                        );
+                        ))
+                        .await;
                         path.pop();
                         result?;
                     }
@@ -756,7 +784,16 @@ fn descent_set(
                     let Some(entry) = map.reflect_get_mut(&*map_key) else {
                         continue;
                     };
-                    descent_set(entry, segments, cursor, value_to_set, schema, path, count)?;
+                    Box::pin(descent_set(
+                        entry,
+                        segments,
+                        cursor,
+                        value_to_set,
+                        runtime,
+                        path,
+                        count,
+                    ))
+                    .await?;
                 }
             }
             Ok(())
@@ -768,15 +805,16 @@ fn descent_set(
                     continue;
                 };
                 let mut owned = element.reflect_clone();
-                descent_set(
+                Box::pin(descent_set(
                     &mut *owned,
                     segments,
                     cursor,
                     value_to_set,
-                    schema,
+                    runtime,
                     path,
                     count,
-                )?;
+                ))
+                .await?;
                 sequence.reflect_set_index(idx, owned).map_err(|err| {
                     ManipulationError::ValueAtPathSegmentInvalid {
                         message: format!("write back index {idx} failed: {err}"),
@@ -796,39 +834,50 @@ fn descent_set(
                     path.push(segment.clone());
                     if cursor.is_terminal(segments) {
                         let result =
-                            convert_into(value_to_set, field, path, schema, info.type_info);
+                            convert_into(value_to_set, field, path, runtime, info.type_info).await;
                         path.pop();
                         if result.is_ok() {
                             *count += 1;
                         }
                         result?;
                     } else if cursor.is_group_end(segments) {
-                        let result = descent_set(
+                        let result = Box::pin(descent_set(
                             field,
                             segments,
                             &cursor.next_group(),
                             value_to_set,
-                            schema,
+                            runtime,
                             path,
                             count,
-                        );
+                        ))
+                        .await;
                         path.pop();
                         result?;
                     } else {
-                        let result = linear_set(
+                        let result = Box::pin(linear_set(
                             field,
                             segments,
                             &cursor.next_in_group(),
                             value_to_set,
-                            schema,
+                            runtime,
                             path,
                             count,
-                        );
+                        ))
+                        .await;
                         path.pop();
                         result?;
                     }
                 }
-                descent_set(field, segments, cursor, value_to_set, schema, path, count)?;
+                Box::pin(descent_set(
+                    field,
+                    segments,
+                    cursor,
+                    value_to_set,
+                    runtime,
+                    path,
+                    count,
+                ))
+                .await?;
             }
             Ok(())
         }

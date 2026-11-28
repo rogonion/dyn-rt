@@ -22,7 +22,7 @@ use std::any::TypeId;
 
 use dyn_rt_path::{PathSegment, PathSelector, RecursiveDescentSegments, SliceSelector};
 use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, ReflectStruct, TypeInfo};
-use dyn_rt_schema::{SchemaNode, convert_node};
+use dyn_rt_schema::convert_by_type_info;
 use dyn_rt_shared::Value;
 
 use crate::error::ManipulationError;
@@ -233,27 +233,6 @@ pub(crate) fn slice_indices(
     Ok(indices)
 }
 
-/// A scalar schema node for a runtime-known scalar type. `TypeInfo`s built by
-/// reflect's `type_info()` carry no constructor, so besides `scalar_of` the
-/// known scalar types are matched explicitly by `TypeId`.
-pub(crate) fn scalar_node_for(type_info: &'static TypeInfo) -> Option<SchemaNode> {
-    if let Some(node) = SchemaNode::scalar_of(type_info) {
-        return Some(node);
-    }
-    let id = type_info.type_id;
-    if id == TypeId::of::<String>() {
-        Some(SchemaNode::scalar::<String>())
-    } else if id == TypeId::of::<i64>() {
-        Some(SchemaNode::scalar::<i64>())
-    } else if id == TypeId::of::<f64>() {
-        Some(SchemaNode::scalar::<f64>())
-    } else if id == TypeId::of::<bool>() {
-        Some(SchemaNode::scalar::<bool>())
-    } else {
-        None
-    }
-}
-
 /// A fresh instance of a runtime-known type: the carried constructor when
 /// present, else the zero of the known scalar types / `Value::Null`.
 pub(crate) fn construct_value(type_info: &TypeInfo) -> Option<Box<dyn Reflect>> {
@@ -276,8 +255,9 @@ pub(crate) fn construct_value(type_info: &TypeInfo) -> Option<Box<dyn Reflect>> 
     }
 }
 
-/// Converts a path key string into a map's key type via schema conversion
-/// (port of go's `mapKey` conversion with a scalar node of the key type).
+/// Converts a path key string into a map's key type via the default
+/// TypeInfo converter (port of go's `mapKey` conversion with a scalar node
+/// of the key type).
 pub(crate) fn convert_path_key(
     key: &str,
     key_type_info: &'static TypeInfo,
@@ -286,29 +266,15 @@ pub(crate) fn convert_path_key(
     if key_type_info.type_id == std::any::TypeId::of::<String>() {
         return Ok(Box::new(key.to_string()));
     }
-    let node =
-        scalar_node_for(key_type_info).ok_or_else(|| ManipulationError::ConversionFailed {
-            message: format!(
-                "no constructor for map key type {}",
-                key_type_info.type_name
-            ),
-        })?;
-    let mut target =
-        construct_value(key_type_info).ok_or_else(|| ManipulationError::ConversionFailed {
-            message: format!(
-                "no constructor for map key type {}",
-                key_type_info.type_name
-            ),
-        })?;
-    convert_node(&Value::from(key.to_string()), &node, &mut *target).map_err(|err| {
+    let source = Value::from(key.to_string());
+    convert_by_type_info(&source, key_type_info).map_err(|err| {
         ManipulationError::ConversionFailed {
             message: format!(
                 "convert map key {key:?} to type {} failed: {err}",
                 key_type_info.type_name
             ),
         }
-    })?;
-    Ok(target)
+    })
 }
 
 /// Whether a reflected map key equals a path key string (keys render via

@@ -9,7 +9,6 @@ use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, props};
 use dyn_rt_metadatamodel::database::{FieldValue, GetColumnFieldsOptions, get_column_fields};
 use dyn_rt_metadatamodel::fieldcolumns::PropMatch;
 use dyn_rt_reflect::{Reflect, ReflectStruct};
-use dyn_rt_schema::{Schema, SchemaNode};
 use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -508,45 +507,6 @@ pub struct EmployeeData {
     pub profile: Vec<ProfileData>,
 }
 
-fn int_seq_node() -> SchemaNode {
-    SchemaNode::sequence_node::<Vec<i64>>(Schema::Node(SchemaNode::scalar::<i64>()))
-}
-
-fn string_seq_node() -> SchemaNode {
-    SchemaNode::sequence_node::<Vec<String>>(Schema::Node(SchemaNode::scalar::<String>()))
-}
-
-fn float_seq_node() -> SchemaNode {
-    SchemaNode::sequence_node::<Vec<f64>>(Schema::Node(SchemaNode::scalar::<f64>()))
-}
-
-fn product_data_schema() -> SchemaNode {
-    SchemaNode::struct_node::<ProductData>(vec![
-        ("ID", Schema::Node(int_seq_node())),
-        ("Name", Schema::Node(string_seq_node())),
-        ("Price", Schema::Node(float_seq_node())),
-    ])
-}
-
-fn profile_data_schema() -> SchemaNode {
-    SchemaNode::struct_node::<ProfileData>(vec![
-        ("Age", Schema::Node(int_seq_node())),
-        ("Bio", Schema::Node(string_seq_node())),
-    ])
-}
-
-fn employee_data_schema() -> SchemaNode {
-    SchemaNode::struct_node::<EmployeeData>(vec![
-        ("ID", Schema::Node(int_seq_node())),
-        (
-            "Profile",
-            Schema::Node(SchemaNode::sequence_node::<Vec<ProfileData>>(Schema::Node(
-                profile_data_schema(),
-            ))),
-        ),
-    ])
-}
-
 // source factories (each case gets a fresh source to mutate)
 fn product_with_id() -> Box<dyn Reflect> {
     Box::new(ProductData {
@@ -649,18 +609,16 @@ struct FieldValueCase {
     options: GetColumnFieldsOptions,
     /// fresh source data to manipulate
     source: fn() -> Box<dyn Reflect>,
-    schema: Option<Schema>,
     op: FieldValueOp,
 }
 
 macro_rules! fv_case {
-    ($model:expr, $options:expr, $source:expr, $schema:expr, $op:expr $(, test_title = $title:expr)?) => {
+    ($model:expr, $options:expr, $source:expr, $_schema:expr, $op:expr $(, test_title = $title:expr)?) => {
         FieldValueCase {
             test_title: None $(.or(Some($title.to_string())))?,
             model: $model,
             options: $options,
             source: $source,
-            schema: $schema,
             op: $op,
         }
     };
@@ -674,7 +632,7 @@ fn field_value_cases() {
             product_model,
             depth_name_options(0, "Product"),
             product_with_id,
-            Some(Schema::Node(product_data_schema())),
+            None,
             FieldValueOp::Get {
                 column: "ID",
                 suffix: "",
@@ -689,7 +647,7 @@ fn field_value_cases() {
             product_model,
             depth_name_options(0, "Product"),
             product_with_id,
-            Some(Schema::Node(product_data_schema())),
+            None,
             FieldValueOp::Set {
                 column: "Name",
                 value: Value::from("Twinkies"),
@@ -705,7 +663,7 @@ fn field_value_cases() {
             product_model,
             depth_name_options(0, "Product"),
             product_with_price,
-            Some(Schema::Node(product_data_schema())),
+            None,
             FieldValueOp::Delete {
                 column: "Price",
                 suffix: "",
@@ -721,7 +679,7 @@ fn field_value_cases() {
             employee_model,
             depth_name_options(1, "Profile"),
             employee_with_empty_profile,
-            Some(Schema::Node(employee_data_schema())),
+            None,
             FieldValueOp::Set {
                 column: "Age",
                 value: Value::from(16i64),
@@ -737,9 +695,7 @@ fn field_value_cases() {
             product_model,
             uid_options("Product"),
             products_vec_with_id_7,
-            Some(Schema::Node(SchemaNode::sequence_node::<Vec<ProductData>>(
-                Schema::Node(product_data_schema())
-            ))),
+            None,
             FieldValueOp::Get {
                 column: "ID",
                 suffix: "",
@@ -822,7 +778,7 @@ fn field_value_cases() {
                     indices,
                     expected_count,
                     ..
-                } => match field_value.set(column, value, suffix, indices, case.schema.as_ref()) {
+                } => match block_on(field_value.set(column, value, suffix, indices, None)) {
                     Ok(count) => {
                         if count != *expected_count {
                             report.fail_case(format!(
@@ -881,4 +837,27 @@ fn field_value_cases() {
         }
     }
     report.finish();
+}
+
+/// Drive a future to completion with a no-op waker (std-only test helper).
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    use std::pin::Pin;
+    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+
+    fn clone_raw(_: *const ()) -> RawWaker {
+        RawWaker::new(std::ptr::null(), &VTABLE)
+    }
+    fn no_op(_: *const ()) {}
+    static VTABLE: RawWakerVTable = RawWakerVTable::new(clone_raw, no_op, no_op, no_op);
+
+    // SAFETY: the vtable functions never dereference the null data pointer.
+    let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
+    let mut cx = Context::from_waker(&waker);
+    let mut future = Box::pin(future);
+    loop {
+        match Pin::new(&mut future).poll(&mut cx) {
+            Poll::Ready(output) => return output,
+            Poll::Pending => std::thread::yield_now(),
+        }
+    }
 }

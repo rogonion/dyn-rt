@@ -10,7 +10,7 @@ readme = "README.md"
 
 [dependencies]
 # EntityMap (the extend prop of lineage match hits) lives in dyn-rt-reflect
-dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
+dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
 # `regex` is imported ONLY in src/adapters/ (ADR 0002/0007)
 regex = "1"
 

@@ -5,10 +5,17 @@
 //! write (a `single` field's cell array is unwrapped; more than one value
 //! errors unless [`SingleCellMode::TakeFirst`]).
 
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_path::{AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegments};
 
 use dyn_rt_shared::Value;
+
+/// Boxed future: `recursive_convert` recurses over the group index tree
+/// (mirroring its structure), so the async fn is boxed (non-Send).
+type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 use super::domain::{GroupCollection, GroupIndexNode, GroupIndexTree, Signature, SingleCellMode};
 use crate::core::application::{
@@ -69,9 +76,9 @@ impl<'a, 'd> Unflattener<'a, 'd> {
     }
 
     /// Processes every row of `table` into the destination (go's `Unflatten`).
-    pub fn unflatten(&mut self, table: &FlattenedTable) -> Result<(), MetadatamodelError> {
+    pub async fn unflatten(&mut self, table: &FlattenedTable) -> Result<(), MetadatamodelError> {
         for row in table {
-            recursive_convert(
+            Box::pin(recursive_convert(
                 &self.tree,
                 self.model,
                 &self.column_fields,
@@ -80,7 +87,8 @@ impl<'a, 'd> Unflattener<'a, 'd> {
                 &mut self.index,
                 &[],
                 row,
-            )?;
+            ))
+            .await?;
         }
         Ok(())
     }
@@ -155,85 +163,90 @@ fn build_group_index_tree(
 // ---------------------------------------------------------------------------
 
 #[allow(clippy::too_many_arguments)]
-fn recursive_convert(
-    tree: &GroupIndexTree,
-    model: &MetadataModel,
-    column_fields: &ColumnFields,
-    destination: &mut DynObject,
+fn recursive_convert<'a, 'd>(
+    tree: &'a GroupIndexTree,
+    model: &'a MetadataModel,
+    column_fields: &'a ColumnFields,
+    destination: &'a mut DynObject<'d>,
     single_cell_mode: SingleCellMode,
-    parent_collection: &mut GroupCollection,
-    linear_indexes: &[usize],
-    row: &[Value],
-) -> Result<(), MetadatamodelError> {
-    // 1. signature from primary key columns (else all columns)
-    let signature_columns = if !tree.column_indexes.primary.is_empty() {
-        &tree.column_indexes.primary
-    } else {
-        &tree.column_indexes.all
-    };
-    let signature = Signature::default().generate_signature(row, signature_columns);
+    parent_collection: &'a mut GroupCollection,
+    linear_indexes: &'a [usize],
+    row: &'a [Value],
+) -> BoxFuture<'a, Result<(), MetadatamodelError>> {
+    Box::pin(async move {
+        // 1. signature from primary key columns (else all columns)
+        let signature_columns = if !tree.column_indexes.primary.is_empty() {
+            &tree.column_indexes.primary
+        } else {
+            &tree.column_indexes.all
+        };
+        let signature = Signature::default().generate_signature(row, signature_columns);
 
-    // 2. get/create the instance
-    let (instance_index, node) =
-        parent_collection.get_or_create_instance(&signature, &tree.path_key);
-    let mut current_path_indexes = linear_indexes.to_vec();
-    current_path_indexes.push(instance_index);
+        // 2. get/create the instance
+        let (instance_index, node) =
+            parent_collection.get_or_create_instance(&signature, &tree.path_key);
+        let mut current_path_indexes = linear_indexes.to_vec();
+        current_path_indexes.push(instance_index);
 
-    // 3. write this group's field columns
-    for col_index in &tree.column_indexes.all {
-        let Some(cell) = row.get(*col_index) else {
-            continue;
-        };
-        if cell.is_null() {
-            continue;
-        }
-        let Some(original) = column_fields.current_read_order().get(*col_index).copied() else {
-            continue;
-        };
-        let Some(position) = column_fields.read_order.get(original) else {
-            continue;
-        };
-        let Some(col_field) = column_fields.get_by_index_in_original_read_order(original) else {
-            continue;
-        };
-
-        let target = leaf_target_path(position, model, &current_path_indexes)?;
-        let value_to_write = value_for_cell(cell, &col_field.props, single_cell_mode)?;
-        // `set` converts into the existing value, which appends to sequences;
-        // a whole-field (key-terminal) write must replace, so zero the target
-        // first (delete on a struct field zeroes it; indexed separate-column
-        // slots already replace in place and are left alone).
-        let key_terminal = target
-            .0
-            .last()
-            .and_then(|group| group.0.last())
-            .is_some_and(|segment| matches!(segment.selector, PathSelector::Key(_)));
-        if key_terminal {
-            let _ = destination.delete(&target);
-        }
-        destination.set(&target, &value_to_write).map_err(|err| {
-            MetadatamodelError::Manipulation {
-                message: format!("write field failed: {err}"),
+        // 3. write this group's field columns
+        for col_index in &tree.column_indexes.all {
+            let Some(cell) = row.get(*col_index) else {
+                continue;
+            };
+            if cell.is_null() {
+                continue;
             }
-        })?;
-    }
+            let Some(original) = column_fields.current_read_order().get(*col_index).copied() else {
+                continue;
+            };
+            let Some(position) = column_fields.read_order.get(original) else {
+                continue;
+            };
+            let Some(col_field) = column_fields.get_by_index_in_original_read_order(original)
+            else {
+                continue;
+            };
 
-    // 4. recurse into nested groups
-    for child in &tree.children {
-        let child_collection = node.get_or_create_group(&child.suffix);
-        recursive_convert(
-            child,
-            model,
-            column_fields,
-            destination,
-            single_cell_mode,
-            child_collection,
-            &current_path_indexes,
-            row,
-        )?;
-    }
+            let target = leaf_target_path(position, model, &current_path_indexes)?;
+            let value_to_write = value_for_cell(cell, &col_field.props, single_cell_mode)?;
+            // `set` converts into the existing value, which appends to sequences;
+            // a whole-field (key-terminal) write must replace, so zero the target
+            // first (delete on a struct field zeroes it; indexed separate-column
+            // slots already replace in place and are left alone).
+            let key_terminal = target
+                .0
+                .last()
+                .and_then(|group| group.0.last())
+                .is_some_and(|segment| matches!(segment.selector, PathSelector::Key(_)));
+            if key_terminal {
+                let _ = destination.delete(&target);
+            }
+            destination
+                .set(&target, &value_to_write)
+                .await
+                .map_err(|err| MetadatamodelError::Manipulation {
+                    message: format!("write field failed: {err}"),
+                })?;
+        }
 
-    Ok(())
+        // 4. recurse into nested groups
+        for child in &tree.children {
+            let child_collection = node.get_or_create_group(&child.suffix);
+            Box::pin(recursive_convert(
+                child,
+                model,
+                column_fields,
+                destination,
+                single_cell_mode,
+                child_collection,
+                &current_path_indexes,
+                row,
+            ))
+            .await?;
+        }
+
+        Ok(())
+    })
 }
 
 /// The target path a cell is written to: the destination root is a

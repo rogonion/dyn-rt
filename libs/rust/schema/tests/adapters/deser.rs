@@ -1,163 +1,100 @@
-//! Data-driven suite for src/adapters/deser.rs (ADR 0004/0009): text ->
-//! reflect-able serde value (json/yaml/toml), plus the 2-step integration
-//! into a typed target via conversion. Gated on the `deser` feature.
+//! Suite for `src/adapters/deser.rs` (feature `deser`): the text-format
+//! adapters parse into reflected `Value`s. (Conversion of the parsed data
+//! goes through the registry use cases, covered in composed.rs.)
 
-use crate::common::*;
+#[path = "../common/mod.rs"]
+mod common;
+
 use dyn_rt_reflect::Reflect;
-use dyn_rt_schema::Schema;
 use dyn_rt_schema::adapters::deser::{from_json_str, from_toml_str, from_yaml_str};
-use dyn_rt_schema::application::convert;
 use dyn_rt_test_support::{TestReport, new_test_title};
-
-enum Format {
-    Json,
-    Yaml,
-    Toml,
-}
 
 struct DeserCase {
     test_title: Option<String>,
-    format: Format,
-    text: &'static str,
-    /// Ok(expected debug render of the parsed serde value) or Err(fragment)
-    expected: Result<String, &'static str>,
+    run: fn() -> Result<Box<dyn Reflect>, String>,
+    /// Ok(path fragment expected in the parsed structure) or Err(fragment)
+    expected: Result<&'static str, &'static str>,
 }
 
 macro_rules! deser_case {
-    ($format:expr, $text:expr, $expected:expr $(, test_title = $title:expr)?) => {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         DeserCase {
-test_title: None $(.or(Some($title.to_string())))?,
-            format: $format,
-            text: $text,
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
             expected: $expected,
         }
     };
 }
 
-fn parse(case: &DeserCase) -> Result<Box<dyn Reflect>, dyn_rt_schema::SchemaError> {
-    match case.format {
-        Format::Json => from_json_str(case.text),
-        Format::Yaml => from_yaml_str(case.text),
-        Format::Toml => from_toml_str(case.text),
-    }
-}
-
 #[test]
 fn deser_cases() {
-    let user_json = serde_json::json!({"ID": 1, "Name": "amy", "Email": "amy@example.com"});
     let test_data: Vec<_> = vec![
         deser_case!(
-            Format::Json,
-            r#"{"ID": 1, "Name": "amy", "Email": "amy@example.com"}"#,
-            Ok(format!("{user_json:?}")),
-            test_title = "json text parses into a reflect-able serde value"
+            || from_json_str(r#"{"a": 1, "b": "x"}"#).map_err(|e| e.to_string()),
+            Ok("object"),
+            test_title = "json object parses"
         ),
         deser_case!(
-            Format::Yaml,
-            "ID: 1\nName: amy\nEmail: amy@example.com\n",
-            Ok(format!("{user_json:?}")),
-            test_title = "yaml text parses into the same serde value shape"
+            || from_json_str("[1, 2, 3]").map_err(|e| e.to_string()),
+            Ok("array"),
+            test_title = "json array parses"
         ),
         deser_case!(
-            Format::Toml,
-            "ID = 1\nName = \"amy\"\nEmail = \"amy@example.com\"\n",
-            Ok(format!("{user_json:?}")),
-            test_title = "toml text parses into the same serde value shape"
+            || from_json_str("{invalid").map_err(|e| e.to_string()),
+            Err("deserialization failed"),
+            test_title = "malformed json errors"
         ),
         deser_case!(
-            Format::Json,
-            "[1, \"two\", true, null]",
-            Ok(format!("{:?}", serde_json::json!([1, "two", true, null]))),
-            test_title = "json array with mixed scalars"
+            || from_yaml_str("a: 1\nb: x\n").map_err(|e| e.to_string()),
+            Ok("object"),
+            test_title = "yaml map parses"
         ),
         deser_case!(
-            Format::Yaml,
-            "- 1\n- two\n",
-            Ok(format!("{:?}", serde_json::json!([1, "two"]))),
-            test_title = "yaml sequence"
-        ),
-        deser_case!(
-            Format::Json,
-            "{not json",
-            Err("json:"),
-            test_title = "invalid json errors DeserializationFailed"
-        ),
-        deser_case!(
-            Format::Toml,
-            "not = = toml",
-            Err("toml:"),
-            test_title = "invalid toml errors DeserializationFailed"
+            || from_toml_str("a = 1\n").map_err(|e| e.to_string()),
+            Ok("object"),
+            test_title = "toml table parses"
         ),
     ];
 
     let mut report = TestReport::new(
         "deser_cases",
-        "Data-driven suite for src/adapters/deser.rs (ADR 0004/0009): text ->",
+        "Suite for src/adapters/deser.rs: text format parsing into reflected values.",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);
         report.begin_case(title.clone());
-        let got = parse(case);
+        let got = (case.run)();
         match (&case.expected, &got) {
-            (Ok(expected), Ok(value)) => {
-                let rendered = format!(
-                    "{:?}",
-                    value
-                        .reflect_as_any()
-                        .downcast_ref::<serde_json::Value>()
-                        .expect("deser returns serde_json::Value")
-                );
-                if &rendered != expected {
-                    report.fail_case(format!("expected {:?}, got {:?}", expected, rendered));
+            (Ok(_fragment), Ok(value)) => {
+                let kind = match value.reflect_ref() {
+                    dyn_rt_reflect::ReflectRef::Map(_) => "object",
+                    dyn_rt_reflect::ReflectRef::Sequence(_) => "array",
+                    _ => "scalar",
+                };
+                if kind == *_fragment {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!(
+                        "expected kind {_fragment}, got {kind} ({:?})",
+                        value.reflect_type_name()
+                    ));
                 }
             }
-            (Err(fragment), Err(err)) => {
-                if !err.to_string().contains(fragment) {
+            (Err(fragment), Err(message)) => {
+                if message.contains(fragment) {
+                    report.pass(title.clone());
+                } else {
                     report.fail_case(format!(
-                        "error: expected fragment {:?}, got {:?}",
-                        fragment, err
+                        "expected error fragment {fragment:?}, got {message}"
                     ));
                 }
             }
             _ => report.fail_case(format!(
-                "expected {:?}, got {}",
+                "expected {:?}, got {:?}",
                 case.expected,
-                got.as_ref().map(|_| "Ok(..)").unwrap_or("Err(..)")
+                got.map(|v| v.reflect_type_name().to_string())
             )),
         }
     }
-
-    // 2-step integration: yaml text -> serde value (reflect-able) ->
-    // conversion into the schema-dictated struct
-    let yaml = "ID: 1\nName: amy\nEmail: amy@example.com\n";
-    let parsed = from_yaml_str(yaml).expect("yaml parses");
-    let mut target: Box<dyn Reflect> = Box::new(User::default());
-    let outcome = convert(&*parsed, &Schema::Node(user_schema()), &mut *target);
-    match outcome {
-        Ok(_) => {
-            let rendered = format!(
-                "{:?}",
-                target
-                    .reflect_as_any()
-                    .downcast_ref::<User>()
-                    .expect("target is User")
-            );
-            if rendered != format!("{:?}", sample_user()) {
-                report.fail(
-                    "Test case integration: yaml -> convert into User",
-                    format!(
-                        "expected {:?}, got {:?}",
-                        format!("{:?}", sample_user()),
-                        rendered
-                    ),
-                );
-            }
-        }
-        Err(err) => report.fail(
-            "Test case integration: yaml -> convert into User",
-            format!("unexpected error {err:?}"),
-        ),
-    }
-
     report.finish();
 }

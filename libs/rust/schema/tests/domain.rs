@@ -1,204 +1,111 @@
-//! Data-driven suite for the schema DOMAIN layer (ADR 0004/0009):
-//! schema model construction. Suite covers src/domain.rs.
+//! Domain-layer suite for schema (ADR 0009): the port helpers in
+//! `src/domain/ports.rs` — `entry_args`, `result_value`, the options builders
+//! and `ValidationOutcome`.
 
 #[path = "common/mod.rs"]
 mod common;
 
-use common::*;
-use dyn_rt_reflect::ReflectKind;
-use dyn_rt_schema::{Schema, SchemaNode};
+use dyn_rt_path::RegexPathTokenizer;
+use dyn_rt_path::application::parse_path;
+use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
+use dyn_rt_schema::domain::{
+    ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, result_value,
+};
 use dyn_rt_test_support::{TestReport, new_test_title};
-
-/// Projects a schema into a compact string for comparison.
-fn project(schema: &Schema) -> String {
-    match schema {
-        Schema::Node(node) => project_node(node),
-        Schema::Set(set) => format!(
-            "set(default={:?};{})",
-            set.default_key,
-            set.nodes
-                .iter()
-                .map(|(key, _)| key.clone())
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
-    }
-}
-
-fn project_node(node: &SchemaNode) -> String {
-    let mut out = match &node.shape {
-        dyn_rt_schema::SchemaShape::Scalar => format!("scalar({})", node.type_info.type_name),
-        dyn_rt_schema::SchemaShape::Any => "any".to_string(),
-        dyn_rt_schema::SchemaShape::Struct { fields } => format!(
-            "struct({})",
-            fields
-                .iter()
-                .map(|(name, _)| name.clone())
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
-        dyn_rt_schema::SchemaShape::Map {
-            entries,
-            key,
-            value,
-        } => format!(
-            "map(entries={};key={};value={})",
-            entries.len(),
-            key.is_some(),
-            value.is_some()
-        ),
-        dyn_rt_schema::SchemaShape::Sequence { elements, items } => format!(
-            "sequence(elements={};items={})",
-            elements.is_some(),
-            items.len()
-        ),
-        dyn_rt_schema::SchemaShape::Indirection { .. } => "indirection".to_string(),
-        dyn_rt_schema::SchemaShape::Enum { variants } => format!(
-            "enum({})",
-            variants
-                .iter()
-                .map(|(name, payload)| format!("{}:{}", name, payload.is_some()))
-                .collect::<Vec<_>>()
-                .join(",")
-        ),
-    };
-    if node.nilable || node.children_must_be_valid {
-        out.push_str(&format!(
-            " [nilable={},must={}]",
-            node.nilable, node.children_must_be_valid
-        ));
-    }
-    out
-}
 
 struct DomainCase {
     test_title: Option<String>,
-    schema: Schema,
-    expected_projection: String,
-    expected_kind: Option<ReflectKind>,
+    run: fn() -> Result<String, String>,
 }
 
 macro_rules! domain_case {
-    ($schema:expr, $projection:expr, $kind:expr $(, test_title = $title:expr)?) => {
+    ($run:expr $(, test_title = $title:expr)?) => {
         DomainCase {
-test_title: None $(.or(Some($title.to_string())))?,
-            schema: $schema,
-            expected_projection: $projection.to_string(),
-            expected_kind: $kind,
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
         }
     };
 }
 
+fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {
+    parse_path(&RegexPathTokenizer, source)
+}
+
 #[test]
-fn schema_model_cases() {
+fn domain_port_helper_cases() {
     let test_data: Vec<_> = vec![
         domain_case!(
-            Schema::Node(SchemaNode::scalar::<String>()),
-            "scalar(alloc::string::String)",
-            Some(ReflectKind::Scalar),
-            test_title = "scalar node for String"
-        ),
-        domain_case!(
-            Schema::Node(SchemaNode::json_scalar("string")),
-            "scalar(string)",
-            Some(ReflectKind::Scalar),
-            test_title = "json scalar node carries the Value variant name"
-        ),
-        domain_case!(
-            Schema::Node(SchemaNode::any()),
-            "any",
-            Some(ReflectKind::Unknown),
-            test_title = "any node"
-        ),
-        domain_case!(
-            Schema::Node(user_schema()),
-            "struct(ID,Name,Email)",
-            Some(ReflectKind::Struct),
-            test_title = "user schema is a struct with renamed fields"
-        ),
-        domain_case!(
-            Schema::Node(json_map_schema()),
-            "map(entries=0;key=true;value=true)",
-            Some(ReflectKind::Map),
-            test_title = "json map schema has key and value schemas"
-        ),
-        domain_case!(
-            Schema::Node(list_of_products_schema()),
-            "sequence(elements=true;items=0)",
-            Some(ReflectKind::Sequence),
-            test_title = "list of products is a sequence with element schema"
-        ),
-        domain_case!(
-            Schema::Node(SchemaNode::indirection_node::<Box<Address>>(Schema::Node(
-                address_schema()
-            ))),
-            "indirection",
-            Some(ReflectKind::Indirection),
-            test_title = "indirection node wraps the inner schema"
-        ),
-        domain_case!(
-            match &Schema::Node(address_schema()) {
-                Schema::Node(node) => match &node.shape {
-                    dyn_rt_schema::SchemaShape::Struct { fields } => {
-                        fields
-                            .iter()
-                            .find(|(n, _)| n == "ZipCode")
-                            .unwrap()
-                            .1
-                            .clone()
-                    }
-                    _ => unreachable!(),
-                },
-                _ => unreachable!(),
+            || {
+                let args = entry_args(&path("$.a.b"), &box_reflect(42_i64));
+                if args.get_str("path") != Some("$.a.b") {
+                    return Err(format!("path arg wrong: {:?}", args.get_str("path")));
+                }
+                let value = args.get("value").ok_or("missing value arg")?;
+                if value.reflect_scalar_i64() != Some(42) {
+                    return Err(format!("value arg wrong: {:?}", value.reflect_scalar_i64()));
+                }
+                Ok("entry_args carries value + canonical path".to_string())
             },
-            "enum(Some:true,None:false) [nilable=true,must=false]",
-            Some(ReflectKind::Enum),
-            test_title = "Option<String> field is an enum node with Some payload"
+            test_title = "entry_args embeds value and canonical path"
         ),
         domain_case!(
-            shape_schema(),
-            "set(default=Some(\"default\");Circle,Square)",
-            None,
-            test_title = "shape schema is a set with default key and two nodes"
+            || {
+                let with_value = result_value(
+                    entity_map! { "value" => box_reflect("x".to_string()), "extra" => box_reflect(1_i64) },
+                );
+                if with_value.reflect_scalar_string().as_deref() != Some("x") {
+                    return Err("result_value should prefer the value prop".to_string());
+                }
+                let whole = result_value(entity_map! { "other" => box_reflect(7_i64) });
+                let whole = whole
+                    .reflect_as_any()
+                    .downcast_ref::<EntityMap>()
+                    .ok_or("result_value without value prop should return the whole entity")?;
+                if whole.get_i64("other") != Some(7) {
+                    return Err("whole-entity fallback wrong".to_string());
+                }
+                Ok("result_value prefers value prop, falls back to whole entity".to_string())
+            },
+            test_title = "result_value prefers the value prop, else the whole entity"
         ),
         domain_case!(
-            Schema::Node(
-                SchemaNode::scalar::<i64>()
-                    .nilable()
-                    .children_must_be_valid()
-            ),
-            "scalar(i64) [nilable=true,must=true]",
-            Some(ReflectKind::Scalar),
-            test_title = "nilable/children_must_be_valid flags are set on the node"
+            || {
+                let options = ConvertOptions::new().try_all(true).include_default(true);
+                if !options.try_all || !options.include_default {
+                    return Err("ConvertOptions builder did not set flags".to_string());
+                }
+                let options = ValidateOptions::new()
+                    .all_matches(true)
+                    .include_default(true);
+                if !options.all_matches || !options.include_default {
+                    return Err("ValidateOptions builder did not set flags".to_string());
+                }
+                let mut outcome = ValidationOutcome::default();
+                if !outcome.valid() {
+                    return Err("empty outcome should be valid".to_string());
+                }
+                outcome
+                    .errors
+                    .push(entity_map! { "error" => box_reflect("boom".to_string()) });
+                if outcome.valid() {
+                    return Err("outcome with an error should not be valid".to_string());
+                }
+                Ok("options builders + ValidationOutcome::valid behave".to_string())
+            },
+            test_title = "options builders set flags; ValidationOutcome::valid reflects errors"
         ),
     ];
 
     let mut report = TestReport::new(
-        "schema_model_cases",
-        "Data-driven suite for the schema DOMAIN layer (ADR 0004/0009):",
+        "domain_port_helper_cases",
+        "Domain-layer suite for schema (ADR 0009): src/domain/ports.rs helpers.",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);
         report.begin_case(title.clone());
-        let got_projection = project(&case.schema);
-        if got_projection != case.expected_projection {
-            report.fail_case(format!(
-                "projection: expected {:?}, got {:?}",
-                case.expected_projection, got_projection
-            ));
-        }
-        if let Some(expected_kind) = case.expected_kind {
-            let Schema::Node(node) = &case.schema else {
-                report.fail_case("kind: expected node, got set");
-                continue;
-            };
-            if node.kind() != expected_kind {
-                report.fail_case(format!(
-                    "kind: expected {:?}, got {:?}",
-                    expected_kind,
-                    node.kind()
-                ));
-            }
+        match (case.run)() {
+            Ok(_) => report.pass(title.clone()),
+            Err(message) => report.fail_case(message),
         }
     }
     report.finish();

@@ -1,16 +1,14 @@
-//! Shared test fixtures for dyn-rt suites: test types and schema constructors
-//! mirroring go-json's schema/misc_test.go and object/misc_test.go shapes.
-//! Lives here (dev-only, like the harness) so 2+ modules' test suites can
-//! share them — e.g. dyn-rt-schema and dyn-rt-manipulation (the
-//! manipulation suites reuse the same User/Address/... shapes the go
-//! object tests use).
+//! Shared test fixtures for dyn-rt suites: test types mirroring go-json's
+//! object/misc_test.go shapes. Lives here (dev-only, like the harness) so 2+
+//! modules' test suites can share them — e.g. dyn-rt-manipulation and
+//! dyn-rt-metadatamodel (the manipulation suites reuse the same
+//! User/Address/... shapes the go object tests use).
 
 #![allow(dead_code, unused_macros, unused_imports)]
 
 use std::collections::HashMap;
 
 use dyn_rt_reflect::{Reflect, ReflectEnum, ReflectStruct};
-use dyn_rt_schema::{Schema, SchemaNode, SchemaSet};
 use dyn_rt_shared::Value;
 
 // ---------------------------------------------------------------------------
@@ -160,189 +158,7 @@ pub struct UserWithAddress {
 }
 
 // ---------------------------------------------------------------------------
-// schema constructors (mirror the *Schema() funcs of misc_test.go)
-// ---------------------------------------------------------------------------
-
-pub fn string_node() -> SchemaNode {
-    SchemaNode::scalar::<String>()
-}
-
-pub fn int_node() -> SchemaNode {
-    SchemaNode::scalar::<i64>()
-}
-
-pub fn float_node() -> SchemaNode {
-    SchemaNode::scalar::<f64>()
-}
-
-pub fn any_node() -> SchemaNode {
-    SchemaNode::any()
-}
-
-pub fn json_string_node() -> SchemaNode {
-    SchemaNode::json_scalar("string")
-}
-
-pub fn user_schema() -> SchemaNode {
-    SchemaNode::struct_node::<User>(vec![
-        ("ID", Schema::Node(int_node())),
-        ("Name", Schema::Node(string_node())),
-        ("Email", Schema::Node(string_node())),
-    ])
-}
-
-pub fn product_schema() -> SchemaNode {
-    SchemaNode::struct_node::<Product>(vec![
-        ("ID", Schema::Node(int_node())),
-        ("Name", Schema::Node(string_node())),
-        ("Price", Schema::Node(float_node())),
-    ])
-}
-
-pub fn list_of_products_schema() -> SchemaNode {
-    SchemaNode::sequence_node::<Vec<Product>>(Schema::Node(product_schema()))
-}
-
-pub fn address_schema() -> SchemaNode {
-    SchemaNode::struct_node::<Address>(vec![
-        ("Street", Schema::Node(string_node())),
-        ("City", Schema::Node(string_node())),
-        // go: ZipCode *string -> rust: Option<String> (enum with Some/None)
-        (
-            "ZipCode",
-            Schema::Node(
-                SchemaNode::enum_node::<Option<String>>(vec![
-                    ("Some", Some(Schema::Node(string_node()))),
-                    ("None", None),
-                ])
-                .nilable(),
-            ),
-        ),
-    ])
-}
-
-pub fn user_profile_schema() -> SchemaNode {
-    SchemaNode::struct_node::<UserProfile>(vec![
-        ("Name", Schema::Node(string_node())),
-        ("Age", Schema::Node(int_node())),
-        ("Address", Schema::Node(address_schema())),
-    ])
-}
-
-pub fn user_profile2_schema() -> SchemaNode {
-    SchemaNode::struct_node::<UserProfile2>(vec![
-        ("Name", Schema::Node(string_node())),
-        ("Age", Schema::Node(int_node())),
-        ("Country", Schema::Node(string_node())),
-        ("Occupation", Schema::Node(string_node())),
-    ])
-}
-
-pub fn employee_schema() -> SchemaNode {
-    SchemaNode::struct_node::<Employee>(vec![
-        ("ID", Schema::Node(int_node())),
-        ("Profile", Schema::Node(user_profile_schema())),
-        (
-            "Skills",
-            Schema::Node(SchemaNode::sequence_node::<Vec<String>>(Schema::Node(
-                string_node(),
-            ))),
-        ),
-        (
-            "ProjectHours",
-            Schema::Node(SchemaNode::map_node::<HashMap<String, i64>>(
-                Schema::Node(string_node()),
-                Schema::Node(int_node()),
-            )),
-        ),
-    ])
-}
-
-pub fn company_schema() -> SchemaNode {
-    SchemaNode::struct_node::<Company>(vec![
-        ("Name", Schema::Node(string_node())),
-        (
-            "Employees",
-            Schema::Node(SchemaNode::sequence_node::<Vec<Box<User>>>(Schema::Node(
-                SchemaNode::indirection_node::<Box<User>>(Schema::Node(user_schema())),
-            ))),
-        ),
-    ])
-}
-
-pub fn nested_item_schema() -> SchemaNode {
-    SchemaNode::struct_node::<NestedItem>(vec![
-        ("ID", Schema::Node(int_node())),
-        (
-            "MapData",
-            Schema::Node(SchemaNode::map_node::<HashMap<String, Value>>(
-                Schema::Node(json_string_node()),
-                Schema::Node(any_node()),
-            )),
-        ),
-        (
-            "ListData",
-            Schema::Node(SchemaNode::sequence_node::<Vec<Value>>(Schema::Node(
-                any_node(),
-            ))),
-        ),
-    ])
-}
-
-pub fn list_of_nested_item_schema() -> SchemaNode {
-    SchemaNode::sequence_node::<Vec<NestedItem>>(Schema::Node(nested_item_schema()))
-}
-
-/// go's JsonMapSchema: map[string]interface{}
-pub fn json_map_schema() -> SchemaNode {
-    SchemaNode::map_node::<Value>(Schema::Node(json_string_node()), Schema::Node(any_node()))
-}
-
-pub fn circle_schema() -> SchemaNode {
-    SchemaNode::struct_node::<Circle>(vec![("Radius", Schema::Node(float_node()))])
-}
-
-pub fn square_schema() -> SchemaNode {
-    SchemaNode::struct_node::<Square>(vec![("Side", Schema::Node(float_node()))])
-}
-
-/// go's ShapeSchema: a DynamicSchema of Circle/Square (default key "default"
-/// is intentionally absent from the nodes, as in the go fixture)
-pub fn shape_schema() -> Schema {
-    Schema::Set(SchemaSet::new(
-        Some("default"),
-        vec![("Circle", circle_schema()), ("Square", square_schema())],
-    ))
-}
-
-pub fn list_of_shapes_schema() -> SchemaNode {
-    SchemaNode::sequence_node::<Vec<ShapeEnum>>(shape_schema())
-}
-
-/// go's MapUserSchema: map[int]*User
-pub fn map_user_schema() -> SchemaNode {
-    SchemaNode::map_node::<HashMap<i64, Box<User>>>(
-        Schema::Node(int_node()),
-        Schema::Node(SchemaNode::indirection_node::<Box<User>>(Schema::Node(
-            user_schema(),
-        ))),
-    )
-}
-
-pub fn user_with_address_schema() -> SchemaNode {
-    SchemaNode::struct_node::<UserWithAddress>(vec![
-        ("Name", Schema::Node(string_node())),
-        (
-            "Address",
-            Schema::Node(SchemaNode::indirection_node::<Box<Address>>(Schema::Node(
-                address_schema(),
-            ))),
-        ),
-    ])
-}
-
-// ---------------------------------------------------------------------------
-// helpers
+// sample values
 // ---------------------------------------------------------------------------
 
 pub fn sample_user() -> User {

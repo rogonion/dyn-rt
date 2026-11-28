@@ -29,6 +29,21 @@ pub fn base_impl(
     } else {
         TokenStream2::new()
     };
+    // under `#[reflect(new)]` the type-level TypeInfo carries the constructor,
+    // so `TypeInfo::construct()` works (manipulation sequence expansion etc.)
+    let type_info_body = if attrs.new {
+        let crate_path = &attrs.crate_path;
+        quote! {
+            fn reflect_type_info() -> &'static #crate_path::TypeInfo {
+                #crate_path::register_type_info(
+                    ::core::any::TypeId::of::<Self>(),
+                    #crate_path::TypeInfo::of_constructible::<Self>,
+                )
+            }
+        }
+    } else {
+        TokenStream2::new()
+    };
     let crate_path = &attrs.crate_path;
     let name = &input.ident;
     let mut generics = input.generics.clone();
@@ -38,6 +53,13 @@ pub fn base_impl(
             .make_where_clause()
             .predicates
             .push(parse_quote!(#name #ty_generics: ::core::clone::Clone));
+    }
+    if attrs.new {
+        let ty_generics = input.generics.split_for_impl().1;
+        generics
+            .make_where_clause()
+            .predicates
+            .push(parse_quote!(#name #ty_generics: #crate_path::ReflectNew));
     }
     let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
     let type_name = match &attrs.name {
@@ -50,6 +72,8 @@ pub fn base_impl(
             fn reflect_type_name(&self) -> &'static str {
                 #type_name
             }
+
+            #type_info_body
 
             fn reflect_ref(&self) -> #crate_path::ReflectRef<'_> {
                 #crate_path::ReflectRef::#route(self)

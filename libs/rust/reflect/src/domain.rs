@@ -120,6 +120,17 @@ pub trait Reflect: Any {
     where
         Self: Sized;
 
+    /// The cached static [`TypeInfo`] for `Self`. Types deriving with
+    /// `#[reflect(new)]` override this so the info carries the constructor
+    /// (`TypeInfo::construct` then works — used e.g. by manipulation's
+    /// sequence expansion).
+    fn reflect_type_info() -> &'static TypeInfo
+    where
+        Self: Sized,
+    {
+        register_type_info(TypeId::of::<Self>(), TypeInfo::of::<Self>)
+    }
+
     /// Scalar extraction for schema-layer conversion: the value as i64, when
     /// the scalar is an integer. Default `None`; scalar adapters override.
     fn reflect_scalar_i64(&self) -> Option<i64> {
@@ -253,22 +264,30 @@ impl TypeInfo {
     }
 }
 
-/// Returns a cached, `'static` [`TypeInfo`] for any [`Reflect`] type. Each
-/// concrete type is built exactly once and leaked into a global `TypeId`-keyed
-/// registry — a `static` inside a generic fn is shared across all
-/// monomorphizations, so the cache must be keyed explicitly.
-pub fn type_info<T: Reflect>() -> &'static TypeInfo {
+/// Register (once) and return the cached [`TypeInfo`] for `id`, built by
+/// `make`. The registry is global and `TypeId`-keyed — a `static` inside a
+/// generic fn is shared across all monomorphizations, so the cache must be
+/// keyed explicitly. Used by [`Reflect::reflect_type_info`] and the derive
+/// macros (which pass `TypeInfo::of_constructible` under `#[reflect(new)]`).
+pub fn register_type_info(id: TypeId, make: fn() -> TypeInfo) -> &'static TypeInfo {
     static REGISTRY: OnceLock<
         std::sync::Mutex<std::collections::HashMap<TypeId, &'static TypeInfo>>,
     > = OnceLock::new();
     let registry = REGISTRY.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
     let mut map = registry.lock().expect("type_info registry poisoned");
-    if let Some(info) = map.get(&TypeId::of::<T>()) {
+    if let Some(info) = map.get(&id) {
         return info;
     }
-    let info: &'static TypeInfo = Box::leak(Box::new(TypeInfo::of::<T>()));
-    map.insert(TypeId::of::<T>(), info);
+    let info: &'static TypeInfo = Box::leak(Box::new(make()));
+    map.insert(id, info);
     info
+}
+
+/// Returns a cached, `'static` [`TypeInfo`] for any [`Reflect`] type (via
+/// [`Reflect::reflect_type_info`], so `#[reflect(new)]` types carry their
+/// constructor).
+pub fn type_info<T: Reflect>() -> &'static TypeInfo {
+    T::reflect_type_info()
 }
 
 /// Static description of one field of a static-keyed type.

@@ -206,7 +206,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "dyn-rt"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-manipulation",
  "dyn-rt-metadatamodel",
@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-manipulation"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-path",
  "dyn-rt-reflect",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-metadatamodel"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-manipulation",
  "dyn-rt-path",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-notebook-runtime"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-notebook-runtime",
@@ -256,7 +256,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-path"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-path-notebook"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-notebook-runtime",
@@ -276,7 +276,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-reflect"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-reflect-derive",
@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-reflect-derive"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -296,9 +296,12 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-schema"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
+ "async-trait",
+ "dyn-rt-notebook-runtime",
  "dyn-rt-path",
+ "dyn-rt-path-notebook",
  "dyn-rt-reflect",
  "dyn-rt-schema",
  "dyn-rt-shared",
@@ -310,17 +313,16 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-shared"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-test-support",
 ]
 
 [[package]]
 name = "dyn-rt-test-support"
-version = "1.1.0"
+version = "2.0.0"
 dependencies = [
  "dyn-rt-reflect",
- "dyn-rt-schema",
  "dyn-rt-shared",
 ]
 

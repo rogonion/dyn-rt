@@ -1,6 +1,32 @@
-//! Shared fixtures moved to `dyn-rt-test-support::fixtures` (dev-only) so
-//! other modules' suites (e.g. manipulation) can reuse the same shapes;
-//! re-exported here for the existing `use common::*;` imports (ADR 0009).
-#![allow(dead_code, unused_imports)]
+#![allow(clippy::duplicate_mod)]
+#[allow(unused_imports)]
+pub use dyn_rt_test_support::fixtures;
 
-pub use dyn_rt_test_support::fixtures::*;
+use dyn_rt_notebook_runtime::adapters::runtimes::{FnKernel, fn_ref};
+use dyn_rt_path::domain::SetMode;
+use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+use dyn_rt_reflect::entity_map;
+
+/// Build a registry backed by an fn kernel that runs the given slug for each (name, path) ref.
+#[allow(dead_code)]
+pub fn fn_registry_with(
+    kernel: FnKernel,
+    refs: &[(&str, &str, &str)],
+    default: Option<&str>,
+) -> ComposedPathNotebookRuntime {
+    let mut runtime = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+    for (name, path, slug) in refs {
+        runtime
+            .register_ref(
+                name,
+                path,
+                fn_ref(slug, entity_map! {}),
+                SetMode::FailIfExists,
+            )
+            .expect("register_ref failed in test setup");
+    }
+    if let Some(slug) = default {
+        runtime.set_default(fn_ref(slug, entity_map! {}));
+    }
+    runtime
+}

@@ -1,11 +1,12 @@
 //! Application use cases for schema, one file per concern:
-//! `validation` (data against schema), `path` (schema lookup by JSONPath),
-//! `conversion` (data into the schema-dictated shape — stage 2).
+//! `convert` (the default TypeInfo-based converter), `validate` (the default
+//! TypeInfo-based validator), `walk` (the tree walks over collection kinds
+//! that invoke the registry step at each concrete path).
 
-pub mod conversion;
-pub mod path;
-pub mod validation;
+pub mod convert;
+pub mod validate;
+pub mod walk;
 
-pub use conversion::*;
-pub use path::*;
-pub use validation::*;
+pub use convert::*;
+pub use validate::*;
+pub use walk::*;

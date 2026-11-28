@@ -18,7 +18,7 @@ file-store = ["dep:serde_json", "dep:jsonschema"]
 
 [dependencies]
 # entity values are Box<dyn Reflect>; Native carries non-Reflect payloads
-dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
+dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
 # async_trait(?Send) desugars async fn in traits into boxed futures — a
 # std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
 async-trait = "0.1"

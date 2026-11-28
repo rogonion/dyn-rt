@@ -156,7 +156,7 @@ fn dyn_object_cases() {
                 Ok(())
             }
             ObjectOp::Set(value) => {
-                obj.set(case.path, &**value).map_err(|e| e.to_string())?;
+                crate::common::block_on(obj.set(case.path, &**value)).map_err(|e| e.to_string())?;
                 Ok(())
             }
             ObjectOp::Delete => {
@@ -237,7 +237,7 @@ fn dyn_object_owned_source_case() {
     );
     report.begin_case("owned source: set then into_source returns the modified value");
     let mut obj = DynObject::owned(value_source());
-    match obj.set("$.name", &Value::from("Carol")) {
+    match crate::common::block_on(obj.set("$.name", &Value::from("Carol"))) {
         Ok(count) => {
             if count != 1 {
                 report.fail_case(format!("expected 1 set, got {count}"));

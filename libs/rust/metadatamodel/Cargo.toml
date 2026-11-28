@@ -13,11 +13,11 @@ readme = "README.md"
 deser = ["dep:serde_json"]
 
 [dependencies]
-dyn-rt-manipulation = { path = "../manipulation", version = "1.1.0" }
-dyn-rt-path = { path = "../path", version = "1.1.0" }
-dyn-rt-schema = { path = "../schema", version = "1.1.0" }
-dyn-rt-reflect = { path = "../reflect", version = "1.1.0" }
-dyn-rt-shared = { path = "../shared", version = "1.1.0" }
+dyn-rt-manipulation = { path = "../manipulation", version = "2.0.0" }
+dyn-rt-path = { path = "../path", version = "2.0.0" }
+dyn-rt-schema = { path = "../schema", version = "2.0.0" }
+dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
+dyn-rt-shared = { path = "../shared", version = "2.0.0" }
 serde_json = { version = "1", optional = true }
 
 [dev-dependencies]

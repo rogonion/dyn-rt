@@ -110,7 +110,7 @@ fn string_path_adapter_cases() {
             },
             "set" => {
                 let value = case.value.as_ref().expect("set case carries a value");
-                match set_str(&mut *root, case.path, &**value, None) {
+                match block_on(set_str(&mut *root, case.path, &**value, None)) {
                     Ok(count) => {
                         if count != case.expected_count {
                             report.fail_case(format!(
