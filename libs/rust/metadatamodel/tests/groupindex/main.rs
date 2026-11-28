@@ -4,9 +4,17 @@
 //! maps, STRUCTS, enums, indirections) and `Signature::generate_signature`
 //! over rows of boxed reflected cells.
 
+use std::any::type_name;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
 use dyn_rt_metadatamodel::groupindex::{Signature, render_stable_string};
-use dyn_rt_reflect::{Reflect, ReflectEnum, ReflectStruct, box_reflect};
+use dyn_rt_reflect::adapters::unknown::Native;
+use dyn_rt_reflect::{Reflect, ReflectEnum, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
 #[derive(ReflectStruct, Clone, Debug, PartialEq)]
 struct Point {
@@ -25,7 +33,7 @@ enum Shape {
 struct RenderCase {
     test_title: Option<String>,
     value: Box<dyn Reflect>,
-    expected: &'static str,
+    expected: String,
 }
 
 macro_rules! render_case {
@@ -33,7 +41,7 @@ macro_rules! render_case {
         RenderCase {
             test_title: None $(.or(Some($title.to_string())))?,
             value: $value,
-            expected: $expected,
+            expected: $expected.to_string(),
         }
     };
 }
@@ -91,6 +99,104 @@ fn render_stable_string_cases() {
             box_reflect(Shape::Empty),
             "Empty",
             test_title = "unit enum variant renders bare"
+        ),
+        render_case!(
+            box_reflect({
+                let mut map = BTreeMap::new();
+                map.insert("a".to_string(), 1i64);
+                map.insert("b".to_string(), 2i64);
+                map
+            }),
+            "{a:1,b:2}",
+            test_title = "BTreeMap renders {k:v} in key order, recursing into values"
+        ),
+        render_case!(
+            box_reflect({
+                let mut map = HashMap::new();
+                map.insert("k".to_string(), 9i64);
+                map
+            }),
+            "{k:9}",
+            test_title = "HashMap renders {k:v}, recursing into keys and values"
+        ),
+        render_case!(
+            box_reflect([1i64, 2, 3]),
+            "[1|2|3]",
+            test_title = "fixed array renders like a sequence"
+        ),
+        render_case!(
+            box_reflect((1i64, "x".to_string())),
+            format!("{}#{{0:1,1:x}}", type_name::<(i64, String)>()),
+            test_title = "tuple renders as struct shape with positional field names"
+        ),
+        render_case!(
+            box_reflect(Rc::new(5i64)),
+            "5",
+            test_title = "Rc indirection unwraps via the inner value's own method"
+        ),
+        render_case!(
+            box_reflect(Arc::new(true)),
+            "true",
+            test_title = "Arc indirection unwraps via the inner value's own method"
+        ),
+        render_case!(
+            box_reflect(RefCell::new(6i64)),
+            "6",
+            test_title = "RefCell indirection unwraps via the inner value's own method"
+        ),
+        render_case!(
+            box_reflect(Mutex::new(7i64)),
+            "7",
+            test_title = "Mutex indirection unwraps via the inner value's own method"
+        ),
+        render_case!(
+            box_reflect(box_reflect(9i64)),
+            "9",
+            test_title = "Box<dyn Reflect> unwraps to the inner reflected value"
+        ),
+        render_case!(
+            box_reflect(Box::new(vec![1i64, 2i64])),
+            "[1|2]",
+            test_title = "Box<Vec> unwraps, then recurses into the sequence"
+        ),
+        render_case!(
+            box_reflect(vec![Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]),
+            "[groupindex::Point#{X:1,Y:2}|groupindex::Point#{X:3,Y:4}]",
+            test_title = "sequence of structs recurses through each struct's own method"
+        ),
+        render_case!(
+            box_reflect({
+                let mut map = BTreeMap::new();
+                map.insert("p".to_string(), Point { x: 1, y: 2 });
+                map
+            }),
+            "{p:groupindex::Point#{X:1,Y:2}}",
+            test_title = "map values recurse through the value's own method"
+        ),
+        render_case!(
+            box_reflect(entity_map! { "a" => 1i64, "b" => "x".to_string() }),
+            "{a:1,b:x}",
+            test_title = "EntityMap renders as a map in insertion order"
+        ),
+        render_case!(
+            box_reflect(json!({"a": 1, "b": [true, "x"]})),
+            "{a:1,b:[true|x]}",
+            test_title = "serde_json object/array render structurally (preserve_order)"
+        ),
+        render_case!(
+            box_reflect(json!(null)),
+            "null",
+            test_title = "serde_json null renders as its type name"
+        ),
+        render_case!(
+            box_reflect(json!(2.5)),
+            "2.5",
+            test_title = "serde_json number renders via the scalar f64 form"
+        ),
+        render_case!(
+            box_reflect(Native::new(5i64)),
+            "i64",
+            test_title = "Unknown kind (Native) renders as its type name"
         ),
     ];
 

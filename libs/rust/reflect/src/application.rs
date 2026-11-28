@@ -14,54 +14,77 @@ pub fn kind_of(value: &dyn Reflect) -> ReflectKind {
 
 /// Renders one reflected value as a STABLE string (the default body of
 /// [`Reflect::reflect_stable_string`]; adapters may override for a canonical
-/// form). Indirections and `Option::Some` payloads are unwrapped
-/// recursively; `String` renders as-is, `i64`/`f64`/`bool` via `to_string`;
+/// form). Indirections and `Option::Some` payloads are unwrapped;
+/// `String` renders as-is, `i64`/`f64`/`bool` via `to_string`;
 /// a sequence renders as `[a|b|...]`; a map as `{k:v,...}` in iteration
 /// order; a struct as `TypeName#{field:v,...}` in field-declaration order;
 /// an enum as `Variant(payload)` (or bare `Variant`); anything else renders
-/// as its `reflect_type_name`. Stable for a given value — usable for
-/// signatures/keys (e.g. groupindex).
+/// as its `reflect_type_name`. Like `reflect_clone`, the recursion over
+/// collection/indirection children goes through each child's OWN
+/// [`Reflect::reflect_stable_string`], so an adapter override applies at
+/// every depth. Stable for a given value — usable for signatures/keys
+/// (e.g. groupindex).
 pub fn stable_string(value: &dyn Reflect) -> String {
-    // unwrap indirections (Box/Rc/...) and Option-Some payloads recursively
-    let mut current = value;
-    loop {
-        match current.reflect_ref() {
-            ReflectRef::Indirection(indirection) => match indirection.reflect_inner_ref() {
-                Some(inner) => current = inner,
-                None => break,
-            },
-            ReflectRef::Enum(enumeration) if enumeration.reflect_active_variant() == "Some" => {
-                match enumeration.reflect_active_variant_payload() {
-                    Some(payload) => current = payload,
-                    None => break,
-                }
+    // unwrap indirections (Box/Rc/Arc/RefCell/Mutex/...) and Option-Some
+    // payloads through the child's own method, so overrides apply here too;
+    // empty indirections fall through and render as their type name below
+    match value.reflect_ref() {
+        ReflectRef::Indirection(indirection) => {
+            if let Some(inner) = indirection.reflect_inner_ref() {
+                return inner.reflect_stable_string();
             }
-            _ => break,
+            // guard-based wrappers (RefCell/Mutex) can't hand out a plain
+            // reference — borrow inside the callback and render through the
+            // inner value's own method there
+            let mut rendered: Option<String> = None;
+            indirection.reflect_get_inner(&mut |result| {
+                if let Ok(inner) = result {
+                    rendered = Some(inner.reflect_stable_string());
+                }
+            });
+            if let Some(rendered) = rendered {
+                return rendered;
+            }
         }
+        ReflectRef::Enum(enumeration) if enumeration.reflect_active_variant() == "Some" => {
+            if let Some(payload) = enumeration.reflect_active_variant_payload() {
+                return payload.reflect_stable_string();
+            }
+        }
+        _ => {}
     }
     // scalars with a known stable form (specific forms before the generic
     // string form, which several scalar adapters also provide)
-    if let Some(b) = current.reflect_scalar_bool() {
+    if let Some(b) = value.reflect_scalar_bool() {
         return b.to_string();
     }
-    if let Some(i) = current.reflect_scalar_i64() {
+    if let Some(i) = value.reflect_scalar_i64() {
         return i.to_string();
     }
-    if let Some(f) = current.reflect_scalar_f64() {
+    if let Some(f) = value.reflect_scalar_f64() {
         return f.to_string();
     }
-    if let Some(s) = current.reflect_scalar_string() {
+    if let Some(s) = value.reflect_scalar_string() {
         return s;
     }
-    match current.reflect_ref() {
+    match value.reflect_ref() {
         ReflectRef::Sequence(sequence) => {
-            let parts: Vec<String> = sequence.reflect_iter().map(stable_string).collect();
+            let parts: Vec<String> = sequence
+                .reflect_iter()
+                .map(|item| item.reflect_stable_string())
+                .collect();
             format!("[{}]", parts.join("|"))
         }
         ReflectRef::Map(map) => {
             let parts: Vec<String> = map
                 .reflect_iter()
-                .map(|(key, value)| format!("{}:{}", stable_string(key), stable_string(value)))
+                .map(|(key, value)| {
+                    format!(
+                        "{}:{}",
+                        key.reflect_stable_string(),
+                        value.reflect_stable_string()
+                    )
+                })
                 .collect();
             format!("{{{}}}", parts.join(","))
         }
@@ -73,19 +96,19 @@ pub fn stable_string(value: &dyn Reflect) -> String {
                 .filter_map(|info| {
                     structure
                         .reflect_field(info.name)
-                        .map(|field| format!("{}:{}", info.name, stable_string(field)))
+                        .map(|field| format!("{}:{}", info.name, field.reflect_stable_string()))
                 })
                 .collect();
-            format!("{}#{{{}}}", current.reflect_type_name(), parts.join(","))
+            format!("{}#{{{}}}", value.reflect_type_name(), parts.join(","))
         }
         ReflectRef::Enum(enumeration) => {
             let variant = enumeration.reflect_active_variant();
             match enumeration.reflect_active_variant_payload() {
-                Some(payload) => format!("{variant}({})", stable_string(payload)),
+                Some(payload) => format!("{variant}({})", payload.reflect_stable_string()),
                 None => variant.to_string(),
             }
         }
-        _ => current.reflect_type_name().to_string(),
+        _ => value.reflect_type_name().to_string(),
     }
 }
 

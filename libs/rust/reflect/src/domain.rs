@@ -136,7 +136,9 @@ pub trait Reflect: Any {
     /// provide it. The derive macro emits the generic recursive renderer
     /// ([`crate::application::stable_string`]); manual adapter impls should
     /// delegate to it (`crate::application::stable_string(self)`) and may
-    /// override for a canonical form of their type.
+    /// override for a canonical form of their type. Like `reflect_clone`,
+    /// the default renderer recurses through each child's own
+    /// `reflect_stable_string`, so overrides apply at every depth.
     fn reflect_stable_string(&self) -> String;
 
     /// Scalar extraction for schema-layer conversion: the value as i64, when

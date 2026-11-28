@@ -38,10 +38,14 @@ Vec<Box<dyn Reflect>>`; the flattener only CLONES the source value into the
   renderer `reflect::application::stable_string`: unwrap indirections and
   `Option::Some`, scalars to their string form, sequences `[a|b]`, maps
   `{k:v}`, structs `TypeName#{field:v,...}`, enums `Variant(payload)`, else
-  the type name). It is a REQUIRED trait method — the derive emits the
-  generic renderer, manual `impl Reflect` blocks delegate to it — so every
-  `dyn Reflect` participant is guaranteed to provide it and groupindex just
-  calls `value.reflect_stable_string()`.
+  the type name). Like `reflect_clone`, the recursion over children goes
+  through each child's OWN `reflect_stable_string`, so an adapter override
+  applies at every depth; guard-based indirections (`RefCell`/`Mutex`) can't
+  hand out a plain reference, so they borrow inside `reflect_get_inner` and
+  render through the inner value's method there. It is a REQUIRED trait
+  method — the derive emits the generic renderer, manual `impl Reflect`
+  blocks delegate to it — so every `dyn Reflect` participant is guaranteed to
+  provide it and groupindex just calls `value.reflect_stable_string()`.
 - **Filter query documents are `EntityMap`** (model-like documents), so
   complex built-in values can appear in conditions.
 - **metadatamodel model is `EntityMap`** (ADR 0015) — already landed.
