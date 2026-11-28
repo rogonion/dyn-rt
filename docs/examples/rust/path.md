@@ -73,12 +73,12 @@ registration. Registration goes through `register_path` (application), which
 parses + validates + sets in one step:
 
 ```rust
-use dyn_rt::path::{ComposedPathRegistry, RegexPathTokenizer, SetMode, register_path};
+use dyn_rt::path::{ComposedPathRegistry, PathRegistry, RegexPathTokenizer, SetMode, register_path};
 
 let mut registry = ComposedPathRegistry::new();
 register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", 0, SetMode::FailIfExists).unwrap();
 register_path(&RegexPathTokenizer, &mut registry, "price", "$.store.book[*].price", 1, SetMode::FailIfExists).unwrap();
-register_path(&RegexPathTokenizer, &mut registry, "default", "$[*]", 2, SetMode::FailIfExists).unwrap();
+register_path(&RegexPathTokenizer, &mut registry, "rootwild", "$[*]", 2, SetMode::FailIfExists).unwrap();
 
 // alias spelling of an already-registered canonical path errors...
 assert!(register_path(&RegexPathTokenizer, &mut registry, "alias", "$['store']['book']", 9, SetMode::Override).is_err());
@@ -87,7 +87,7 @@ assert!(register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book"
 // Override replaces the same-named entry in place (insertion order kept)
 registry.set("book", dyn_rt::path::PathPattern::new(dyn_rt::path::parse("$.store.book")).unwrap(), 42, SetMode::Override).unwrap();
 assert_eq!(registry.get("book").unwrap().value, 42);
-assert_eq!(registry.names(), vec!["book", "price", "default"]);
+assert_eq!(registry.names(), vec!["book", "price", "rootwild"]);
 ```
 
 Implementations live in adapters: the default `ComposedPathRegistry`
@@ -161,23 +161,26 @@ that prefix-matches the concrete path, best score first. The score tiers
 mirror the family analogy: exact literal patterns (direct family) beat
 wildcard-involving patterns (cousins — same collection), which beat
 recursive-descent patterns (clan — not necessarily the same lineage), which
-beat root-level patterns (`$`, `$[*]`, `$.*` — the "default" tier that matches
-everything). Within a tier: more literal segments, then fewer wildcards, then
+beat root-level patterns (`$`, `$[*]`, `$.*` — least specific, they match
+every path). Within a tier: more literal segments, then fewer wildcards, then
 longer patterns win. Matching is kind-aware: an `Index` pattern never matches
 a `Key` segment, a `Wildcard` matches either, a `Slice` counts as a wildcard
-(coarse range check).
+(coarse range check). Note: a root-level pattern is NOT a "default" — `$` is
+the root object, an ordinary path; a default is whatever the consumer
+explicitly designates (e.g. the default slot in [path-notebook.md](path-notebook.md)),
+never inferred from `$` or `*`.
 
 ```rust
 use dyn_rt::path::{ComposedPathRegistry, PathPattern, PathRegistry, SetMode, parse};
 
 let mut registry = ComposedPathRegistry::new();
-for (name, p) in [("bexact", "$.b.c"), ("bwild", "$.b.*"), ("desc", "$..b"), ("default", "$[*]")] {
+for (name, p) in [("bexact", "$.b.c"), ("bwild", "$.b.*"), ("desc", "$..b"), ("rootwild", "$[*]")] {
     let pat = PathPattern::new(parse(p)).unwrap();
     registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
 }
 let hits = registry.lineage().matching(&parse("$.b.c"));
 let names: Vec<&str> = hits.iter().map(|hit| hit.name.as_str()).collect();
-assert_eq!(names, vec!["bexact", "bwild", "desc", "default"]);
+assert_eq!(names, vec!["bexact", "bwild", "desc", "rootwild"]);
 ```
 
 `index.tree()` returns the family tree as a DFS snapshot (`LineageNode`);

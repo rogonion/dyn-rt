@@ -159,17 +159,57 @@ pub trait LineageIndex {
     fn linear(&self) -> Vec<String>;
 }
 
-/// Kind-aware score of `pattern` against a concrete `path`: the pattern must
-/// prefix-match the concrete path segment by segment — a literal `Key`
-/// matches only the same key, an `Index` only the same index, a `Wildcard`
-/// matches any single key or index, a `Slice`/`Union` matches if any member
-/// does. Returns the score fields, or `None` on mismatch.
+/// Kind-aware score of `pattern` against a concrete `path`. A pattern WITHOUT
+/// recursive descent must prefix-match the concrete path segment by segment —
+/// a literal `Key` matches only the same key, an `Index` only the same index,
+/// a `Wildcard` matches any single key or index, a `Slice`/`Union` matches if
+/// any member does. A pattern WITH recursive descent (`$..book..price`)
+/// matches when its flattened selectors appear as a SUBSEQUENCE of the
+/// concrete path (kind-aware) — `$..price` matches `$.store.book[0].price`.
+/// Returns the score fields, or `None` on mismatch.
 pub fn score_pattern(
     pattern: &PathPattern,
     path: &RecursiveDescentSegments,
 ) -> Option<ScoreFields> {
     let pattern_segments = pattern.flat();
     let concrete = flatten(path);
+    let descents = pattern.segments.0.len().saturating_sub(1);
+    if descents > 0 {
+        // descent pattern: subsequence match, tier 2 (clan, not direct lineage)
+        let mut rest = concrete.iter();
+        let mut literals = 0;
+        let mut wildcards = 0;
+        for pattern_segment in &pattern_segments {
+            let mut found = false;
+            for concrete_segment in rest.by_ref() {
+                let hit = match (&pattern_segment.selector, &concrete_segment.selector) {
+                    (PathSelector::Root, PathSelector::Root) => true,
+                    (pattern_selector, concrete_selector) => {
+                        selector_matches(pattern_selector, concrete_selector)
+                    }
+                };
+                if hit {
+                    match &pattern_segment.selector {
+                        PathSelector::Root | PathSelector::Key(_) | PathSelector::Index(_) => {
+                            literals += 1
+                        }
+                        _ => wildcards += 1,
+                    }
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                return None;
+            }
+        }
+        return Some(ScoreFields {
+            tier: 2,
+            literals,
+            wildcards,
+            pattern_len: pattern_segments.len(),
+        });
+    }
     if pattern_segments.len() > concrete.len() {
         return None;
     }
@@ -204,18 +244,14 @@ pub fn score_pattern(
     // they are the LEAST specific and rank last — that is plain path
     // specificity, not a "default" meaning (a default is the consumer's
     // explicit choice, e.g. a dedicated slot/flag, never inferred from `$`);
-    // descent patterns rank below wildcard patterns (clan, not direct
-    // lineage); wildcard/slice/union patterns are the cousin tier; everything
-    // else is exact (direct family)
-    let descents = pattern.segments.0.len().saturating_sub(1);
+    // wildcard/slice/union patterns are the cousin tier; everything else is
+    // exact (direct family)
     let tier = if pattern_segments.len() <= 2
         && pattern_segments
             .iter()
             .all(|s| matches!(s.selector, PathSelector::Root | PathSelector::Wildcard))
     {
         3
-    } else if descents > 0 {
-        2
     } else if wildcards > 0 {
         1
     } else {

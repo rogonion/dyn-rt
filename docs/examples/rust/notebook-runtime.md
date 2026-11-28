@@ -1,6 +1,6 @@
 # Examples — `notebook-runtime` (Rust)
 
-Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime`, ADR 0011). Not yet in the `dyn-rt` facade — snippets import the module crate directly. Every snippet below was executed against the current code; the ports' futures are non-`Send` by design (entity values may be non-`Send`), so examples drive them with the std-only `adapters::block_on::block_on` — no executor needed.
+Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime`, ADR 0011), also in the `dyn-rt` facade as feature `notebook-runtime` (`dyn_rt::notebook_runtime`; `notebook-runtime-file-store` adds the `.ipynb` locator + schema validation). Snippets import the module crate directly. Every snippet below was executed against the current code; the ports' futures are non-`Send` by design (entity values may be non-`Send`), so examples drive them with the std-only `adapters::block_on::block_on` — no executor needed.
 
 ## The moving parts
 
@@ -62,7 +62,14 @@ impl Locator for MemoryLocator {
 // ---- KernelDispatcher: echoes the cell source ------------------------------
 struct EchoDispatcher;
 
-impl EchoDispatcher {
+#[async_trait(?Send)]
+impl KernelDispatcher for EchoDispatcher {
+    fn id(&self) -> &str {
+        "echo"
+    }
+
+    // the descriptor rides on the PORT (default method): id/kind + the schemes,
+    // contracts, languages this dispatcher serves — used by polyglot routing
     fn descriptor(&self) -> EntityMap {
         entity_map! {
             DESC_ID => "echo".to_string(),
@@ -70,13 +77,6 @@ impl EchoDispatcher {
             DESC_CONTRACTS => vec!["script".to_string()],
             DESC_LANGUAGES => vec!["text".to_string()],
         }
-    }
-}
-
-#[async_trait(?Send)]
-impl KernelDispatcher for EchoDispatcher {
-    fn id(&self) -> &str {
-        "echo"
     }
 
     async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
@@ -282,6 +282,54 @@ let err = block_on(runtime.run(&entity_map! {
 }))
 .unwrap_err();
 assert!(err.to_string().contains("missing required arg \"b\" for fn \"add\""));
+```
+
+## FnRuntime: inline handler references (no registry entry)
+
+A reference can carry the function itself instead of a slug —
+`fn_inline(handler, args)` builds `{scheme: "fn", fn: <InlineHandler>, args}`.
+The `FnLocator` stamps it at `metadata.dynrt.handler` and the `FnKernel` gives
+it precedence over any slug. Inline handlers are in-program only: they are
+never JSON-representable, so such references cannot cross a wire boundary.
+
+```rust
+use dyn_rt_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, fn_inline, handler};
+use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
+
+let runtime = FnRuntime::new().into_runtime(); // empty registry — the handler rides in the reference
+let result = block_on(runtime.run(&fn_inline(
+    handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
+    entity_map! { "n" => 41i64 },
+)))
+.unwrap();
+assert_eq!(result.get_i64("value"), Some(42));
+```
+
+## Routing: port `id()`s, descriptors, and hint arrays
+
+Every port has a stable `id()` (`FnLocator`/`FnKernel`: `"fn"`, the file-store
+locator: `"notebook-file-store"`, …) and a `descriptor()` (`{id, kind, schemes?,
+contracts?, languages?}`). References may carry OPTIONAL ordered hint arrays
+`locators: [id, …]` / `kernels: [id, …]`; locators copy them into the resolved
+cell (`metadata.dynrt.locators` / `.kernels`) and the polyglot routers use them
+to pick the sub-port, stamping the resolved ids at `metadata.dynrt.locator` /
+`metadata.dynrt.kernel` so the choice is introspectable all the way to
+`execute`. The ready-made polyglot wiring (`PolyglotLocator`,
+`PolyglotKernelDispatcher`, and the path-keyed registry on top) lives in the
+**path-notebook** module — see [path-notebook.md](path-notebook.md).
+
+```rust
+use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};
+use dyn_rt_notebook_runtime::entity_map;
+
+let reference = entity_map! {
+    "scheme" => "fn".to_string(),
+    "fn" => "add".to_string(),
+    "args" => entity_map! { "a" => 1i64, "b" => 2i64 },
+    REF_LOCATORS => vec!["cell-ref".to_string()], // preferred locator ids, in order
+    REF_KERNELS => vec!["fn".to_string()],        // preferred kernel ids, in order
+};
 ```
 
 ## Locating cells from `.ipynb` files (feature `file-store`)

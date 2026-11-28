@@ -3,7 +3,8 @@
 //! registry itself no longer scores; a LineageIndex port does (ADR 0004/0009).
 
 use crate::common::{
-    c_a_0, c_a_b, c_b_c, p_a_index0, p_a_wild, p_b_c, p_b_wild, p_desc_b, p_root, p_root_wild,
+    c_a_0, c_a_b, c_b_c, c_store_book_0_price, p_a_index0, p_a_wild, p_b_c, p_b_wild, p_desc_b,
+    p_desc_book, p_desc_book_price, p_root, p_root_wild,
 };
 use dyn_rt_path::domain::{ScoreFields, score_pattern};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -95,6 +96,34 @@ fn score_pattern_cases() {
                     format!("{:?}", Some(2)),
                     format!("{:?}", Some(3)),
                     format!("{:?}", Some(3)),
+                ],
+            },
+        },
+        ScoreCase {
+            test_title: Some(
+                "descent patterns match by subsequence: $..book..price matches $.store.book[0].price (tier 2, more literals win within the tier)"
+                    .to_string(),
+            ),
+            run: || ScoreProbe {
+                no_match: score_pattern(&p_desc_book(), &c_a_b()).is_none(),
+                score: score_pattern(&p_desc_book_price(), &c_store_book_0_price()).map(fields),
+                order: vec![
+                    format!(
+                        "{:?}",
+                        score_pattern(&p_desc_book(), &c_store_book_0_price()).map(fields)
+                    ),
+                    format!(
+                        "{:?}",
+                        score_pattern(&p_desc_book_price(), &c_store_book_0_price()).map(fields)
+                    ),
+                ],
+            },
+            expected: ScoreProbe {
+                no_match: true,
+                score: Some((2, 3, 0, 3)),
+                order: vec![
+                    format!("{:?}", Some((2, 2, 0, 2))),
+                    format!("{:?}", Some((2, 3, 0, 3))),
                 ],
             },
         },

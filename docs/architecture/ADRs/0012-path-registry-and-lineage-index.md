@@ -39,7 +39,10 @@ byte-for-byte).
 - **Scoring** (`score_pattern` + `ScoreFields`, kind-aware: an `Index` pattern
   never matches a `Key`, a `Wildcard` matches both): tiers exact(0) < wildcard(1)
   < descent(2) < root-level(3), then more literals, fewer wildcards, longer
-  pattern. Tier 3 (root-level `$`, `$[*]`, `$.*`) is plain SPECIFICITY — those
+  pattern. Patterns WITHOUT recursive descent must prefix-match the concrete
+  path segment by segment; patterns WITH descent (`$..book..price`) match when
+  their flattened selectors appear as a kind-aware SUBSEQUENCE of the concrete
+  path — so `$..price` matches `$.store.book[0].price` in `matching()`. Tier 3 (root-level `$`, `$[*]`, `$.*`) is plain SPECIFICITY — those
   patterns match every path, so they rank last. It is deliberately NOT called a
   "default" and carries no default semantics: `$` is the root object, a real
   path. A default is always the consumer's explicit choice (a dedicated slot /

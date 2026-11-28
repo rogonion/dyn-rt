@@ -13,7 +13,8 @@ use std::rc::Rc;
 use async_trait::async_trait;
 use dyn_rt_notebook_runtime::adapters::keys::{DESC_SCHEMES, REF_LOCATORS, REF_SCHEME};
 use dyn_rt_notebook_runtime::domain::nbformat::{
-    CELL_METADATA, DYNRT_KERNELS, DYNRT_LOCATOR, DYNRT_METADATA, kernel_id_of, set_dynrt,
+    CELL_METADATA, DYNRT_KERNEL, DYNRT_KERNELS, DYNRT_LOCATOR, DYNRT_METADATA, kernel_id_of,
+    set_dynrt,
 };
 use dyn_rt_notebook_runtime::domain::{
     Context, EmptyContext, EntityMap, KernelDispatcher, KernelDispatcherError, Locator,
@@ -36,6 +37,22 @@ fn dynrt_of(cell: &EntityMap) -> Option<EntityMap> {
         .and_then(|m| m.get(DYNRT_METADATA))
         .and_then(|d| d.reflect_as_any().downcast_ref::<EntityMap>())
         .cloned()
+}
+
+/// Remove `key` from the cell's `metadata.dynrt` (used to consume a routing
+/// hint before delegating to the chosen sub-dispatcher).
+fn remove_dynrt(cell: &mut EntityMap, key: &str) {
+    if let Some(metadata) = cell
+        .get_mut(CELL_METADATA)
+        .and_then(|m| m.reflect_as_any_mut().downcast_mut::<EntityMap>())
+    {
+        if let Some(dynrt) = metadata
+            .get_mut(DYNRT_METADATA)
+            .and_then(|d| d.reflect_as_any_mut().downcast_mut::<EntityMap>())
+        {
+            dynrt.remove(key);
+        }
+    }
 }
 
 /// The schemes a locator declares in its `descriptor()` (`DESC_SCHEMES`).
@@ -121,9 +138,11 @@ impl Locator for PolyglotLocator {
 
 /// A `KernelDispatcher` that routes cells to registered sub-dispatchers by
 /// `id()`, guided by the cell's `metadata.dynrt.kernels` hints, then the
-/// `metadata.dynrt.kernel` hint, then a default. `prepare` delegates to the
-/// chosen dispatcher (which stamps the RESOLVED kernel id at
-/// `metadata.dynrt.kernel`); `execute` reads that resolution and delegates.
+/// `metadata.dynrt.kernel` hint, then a default. `prepare` consumes the
+/// routing hint, delegates to the chosen dispatcher, and stamps the RESOLVED
+/// registration id at `metadata.dynrt.kernel` itself (a sub-dispatcher may be
+/// registered under an alias, so the router's stamp is authoritative);
+/// `execute` reads that resolution and delegates.
 pub struct PolyglotKernelDispatcher {
     dispatchers: Vec<(String, Rc<dyn KernelDispatcher>)>,
     default: Option<String>,
@@ -160,20 +179,27 @@ impl PolyglotKernelDispatcher {
             .map(|(_, dispatcher)| dispatcher.clone())
     }
 
-    fn pick(&self, cell: &EntityMap) -> Result<Rc<dyn KernelDispatcher>, KernelDispatcherError> {
+    /// Pick the sub-dispatcher for `cell`: returns the REGISTRATION id + the
+    /// dispatcher. Hints: ordered `metadata.dynrt.kernels` array (unknown
+    /// entries skipped — hints are preferences), then the
+    /// `metadata.dynrt.kernel` hint (unknown = explicit NotFound), then default.
+    fn pick(
+        &self,
+        cell: &EntityMap,
+    ) -> Result<(String, Rc<dyn KernelDispatcher>), KernelDispatcherError> {
         let dynrt = dynrt_of(cell);
         // 1. ordered kernel hints on the cell
         if let Some(dynrt) = &dynrt {
             for hint in str_vec(dynrt.get(DYNRT_KERNELS)) {
                 if let Some(dispatcher) = self.find(hint.as_str()) {
-                    return Ok(dispatcher);
+                    return Ok((hint, dispatcher));
                 }
             }
         }
         // 2. the kernel hint (metadata.dynrt.kernel) — a caller-provided routing hint
         if let Some(hint) = kernel_id_of(cell) {
             if let Some(dispatcher) = self.find(hint) {
-                return Ok(dispatcher);
+                return Ok((hint.to_string(), dispatcher));
             }
             // a hint naming an UNREGISTERED kernel is an explicit resolution failure
             return Err(KernelDispatcherError::NotFound(format!(
@@ -183,7 +209,7 @@ impl PolyglotKernelDispatcher {
         // 3. default
         if let Some(default) = &self.default {
             if let Some(dispatcher) = self.find(default) {
-                return Ok(dispatcher);
+                return Ok((default.clone(), dispatcher));
             }
         }
         Err(KernelDispatcherError::NotFound(
@@ -216,8 +242,15 @@ impl KernelDispatcher for PolyglotKernelDispatcher {
     }
 
     async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelDispatcherError> {
-        let dispatcher = self.pick(cell)?;
-        dispatcher.prepare(cell).await
+        let (id, dispatcher) = self.pick(cell)?;
+        // the router consumed the routing hint — delegate without it, then
+        // stamp the RESOLVED registration id itself (the sub-dispatcher may be
+        // registered under an alias, so its own stamp is not authoritative here)
+        let mut routed = cell.clone();
+        remove_dynrt(&mut routed, DYNRT_KERNEL);
+        let mut prepared = dispatcher.prepare(&routed).await?;
+        set_dynrt(&mut prepared.cell, DYNRT_KERNEL, box_reflect(id));
+        Ok(prepared)
     }
 
     async fn execute(
