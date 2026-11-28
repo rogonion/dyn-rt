@@ -23,3 +23,5 @@ pub mod domain;
 // impls against the port traits without their own dependency entry
 pub use async_trait::async_trait;
 pub use domain::*;
+// the entity_map! constructor macro lives with EntityMap in dyn-rt-reflect
+pub use dyn_rt_reflect::entity_map;

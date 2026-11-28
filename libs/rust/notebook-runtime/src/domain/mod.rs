@@ -7,12 +7,13 @@
 //! budgets — those live in adapters (the kind vocabulary in `adapters::kind`,
 //! run info in `adapters::run`).
 
-pub mod entity;
 pub mod error;
 pub mod nbformat;
 pub mod ports;
 
-pub use entity::{EntityMap, box_reflect};
+// EntityMap/box_reflect/entity_map! live in dyn-rt-reflect (they implement the
+// Reflect port, so they are reflect adapters); re-exported here for compatibility
+pub use dyn_rt_reflect::{EntityMap, box_reflect};
 pub use error::{
     CallbackError, CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE,
     KernelDispatcherError, LocatorError, NotebookCellExecutorError, NotebookRuntimeError,

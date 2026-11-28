@@ -1,4 +1,4 @@
-//! Entities: open, insertion-ordered maps of reflected values (ADR 0011).
+//! Entities: open, insertion-ordered maps of reflected values.
 //!
 //! An entity is `EntityMap` — `Vec<(String, Box<dyn Reflect>)>`, insertion
 //! order kept, duplicate keys replace in place (same rule as
@@ -6,17 +6,21 @@
 //! output is byte-identical across Rust and TS (TS objects are
 //! insertion-ordered for string keys). Values are unbounded: any reflected
 //! value, and any `'static + Send + Sync` payload via
-//! [`dyn_rt_reflect::adapters::unknown::Native`].
+//! [`super::unknown::Native`].
 //!
 //! `EntityMap` itself implements `Reflect` (as a map), so entities nest inside
-//! other reflected structures and work with manipulation/schema.
+//! other reflected structures and work with manipulation/schema. It lives in
+//! adapters (not domain) precisely because it is an implementation of the
+//! `Reflect`/`ReflectMap` ports — modules like notebook-runtime reuse it from
+//! here (`dyn_rt_reflect::EntityMap`, `entity_map!`).
 
 use std::any::type_name;
 use std::fmt;
 
-use dyn_rt_reflect::{
-    Reflect, ReflectError, ReflectKind, ReflectMap, ReflectRef, ReflectRefMut, TypeInfo, type_info,
+use crate::domain::{
+    Reflect, ReflectKind, ReflectMap, ReflectRef, ReflectRefMut, TypeInfo, type_info,
 };
+use crate::error::ReflectError;
 
 /// Box a concrete reflected value as a trait object.
 pub fn box_reflect<T: Reflect + 'static>(value: T) -> Box<dyn Reflect> {
@@ -233,8 +237,8 @@ macro_rules! entity_map {
         {
             // zero-entry invocations (`entity_map! {}`) don't need `mut`
             #[allow(unused_mut)]
-            let mut map = $crate::domain::EntityMap::new();
-            $(map.insert($key, $crate::domain::box_reflect($value));)*
+            let mut map = $crate::EntityMap::new();
+            $(map.insert($key, $crate::box_reflect($value));)*
             map
         }
     };

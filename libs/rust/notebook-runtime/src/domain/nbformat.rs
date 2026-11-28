@@ -4,7 +4,7 @@
 
 use dyn_rt_reflect::Reflect;
 
-use super::entity::{EntityMap, box_reflect};
+use dyn_rt_reflect::{EntityMap, box_reflect};
 
 /// Cell reference entity: `{ "notebook": "…​.ipynb", "cell": "id" | index }`.
 pub const REF_NOTEBOOK: &str = "notebook";

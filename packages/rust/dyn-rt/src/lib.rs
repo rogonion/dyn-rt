@@ -43,8 +43,8 @@ pub mod reflect {
 pub mod path {
     //! JSONPath over any reflected tree: AST (domain), parse use cases
     //! (application), regex tokenizer (adapters).
-    pub use dyn_rt_path::adapters::RegexPathTokenizer;
-    pub use dyn_rt_path::application::{extract_segment, parse_path, register_path};
+    pub use dyn_rt_path::adapters::{RegexPathTokenizer, TrieLineageIndex};
+    pub use dyn_rt_path::application::{lineage::*, parse::*, registry::*};
     pub use dyn_rt_path::domain::*;
     // AST constructor macros (for writing path tables, e.g. in tests)
     pub use dyn_rt_path::{

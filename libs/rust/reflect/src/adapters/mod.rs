@@ -3,6 +3,7 @@
 //! listing shows which built-in types are covered. This is the only place in
 //! the crate that imports `dyn-rt-shared`.
 
+pub mod entity;
 pub mod enum_shape;
 pub mod indirection;
 pub mod map;
@@ -18,6 +19,8 @@ use std::any::{Any, type_name};
 
 use crate::domain::Reflect;
 use crate::error::ReflectError;
+
+pub use entity::{EntityMap, box_reflect};
 
 pub(crate) fn unsupported(operation: &'static str, type_name: &str) -> ReflectError {
     ReflectError::UnsupportedOperation {

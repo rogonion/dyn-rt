@@ -26,12 +26,12 @@
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
-use super::entity::{EntityMap, box_reflect};
 use super::error::{
     CapabilityNotFound, KernelDispatcherError, LocatorError, NotebookCellExecutorError,
     NotebookRuntimeError,
 };
 use super::nbformat::{DYNRT_ARGS, DYNRT_KERNEL, set_dynrt};
+use dyn_rt_reflect::{EntityMap, box_reflect};
 
 /// Finds and resolves the cell that needs to be executed, from any kind of
 /// source (local files, remote URLs, in-memory) — each locator declares

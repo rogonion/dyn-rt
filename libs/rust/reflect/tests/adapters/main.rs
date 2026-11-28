@@ -4,6 +4,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod entity;
 mod enum_shape;
 mod indirection;
 mod map;

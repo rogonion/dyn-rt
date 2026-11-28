@@ -16,6 +16,7 @@ pub mod application;
 pub mod domain;
 pub mod error;
 
+pub use adapters::{EntityMap, box_reflect};
 pub use application::{children, kind_of, *};
 pub use domain::*;
 pub use error::ReflectError;

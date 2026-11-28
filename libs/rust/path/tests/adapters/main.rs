@@ -4,4 +4,5 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod lineage_trie;
 mod regex_tokenizer;

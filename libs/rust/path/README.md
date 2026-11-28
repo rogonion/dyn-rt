@@ -1,6 +1,6 @@
 # dyn-rt-path
 
-JSONPath parsing into a deconstructed AST (`RecursiveDescentSegments`) via named regexes (`RegexPathTokenizer` adapter), with `Display` rendering back to path text. Keys, indexes (incl. negative), slices, unions, wildcards, recursive descent. Filter selectors intentionally unsupported. Also home to `PathRegistry`: a named registry of canonical path patterns with kind-aware matching and lineage queries. Usable independently; facade: `dyn_rt::path`.
+JSONPath parsing into a deconstructed AST (`RecursiveDescentSegments`) via named regexes (`RegexPathTokenizer` adapter), with `Display` rendering back to path text. Keys, indexes (incl. negative), slices, unions, wildcards, recursive descent. Filter selectors intentionally unsupported. Also home to `PathRegistry` — a named, insertion-ordered store of canonical path patterns — and the `LineageIndex` port (family tree + score matching over those patterns) with a default `TrieLineageIndex` adapter. Usable independently; facade: `dyn_rt::path`.
 
 ```rust
 use dyn_rt::path;
@@ -12,29 +12,38 @@ assert_eq!(path::parse("$.a[1:8:2]").to_string(), "$.a[1:8:2]"); // slice
 assert_eq!(path::parse("$..City[*]").to_string(), "$..City.*"); // recursive descent
 ```
 
-## Path registry
+## Path registry + lineage index
+
+`PathRegistry` only maintains the ordered entries; lineage (family tree) and
+score matching live behind the `LineageIndex` port, fed via
+`set_with_lineage`/`remove_with_lineage`. The default adapter is
+`TrieLineageIndex` (segment trie + recursive-descent index).
 
 ```rust
-use dyn_rt::path::{self, Direction, FindConfig, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, register_path};
+use dyn_rt::path::{
+    self, Direction, FindConfig, PathPattern, PathRegistry, RegexPathTokenizer, SetMode,
+    TrieLineageIndex, register_path, set_with_lineage, lineage_find, lineage_matching,
+};
 
 let mut registry = PathRegistry::new();
+let mut index = TrieLineageIndex::new();
 
 // register canonical patterns (alias spellings like $["store"].book collide with $.store.book)
-register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", (), SetMode::FailIfExists).unwrap();
-register_path(&RegexPathTokenizer, &mut registry, "price", "$.store.book[*].price", (), SetMode::FailIfExists).unwrap();
-register_path(&RegexPathTokenizer, &mut registry, "default", "$[*]", (), SetMode::FailIfExists).unwrap();
+for (name, p) in [("book", "$.store.book"), ("price", "$.store.book[*].price"), ("default", "$[*]")] {
+    let pat = PathPattern::new(path::parse(p)).unwrap();
+    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
+}
 
-// kind-aware matching against a concrete path, best score first:
+// score matching against a concrete path, best first:
 // exact literals (direct family) > wildcards (cousins) > recursive descent (clan) > root default
-let hits = registry.matching(&path::parse("$.store.book[0].price"));
+let hits = lineage_matching(&registry, &index, &path::parse("$.store.book[0].price"));
 assert_eq!(hits[0].0.name, "book");    // exact ancestor wins
 assert_eq!(hits[1].0.name, "price");   // wildcard-involving pattern next
 assert_eq!(hits[2].0.name, "default"); // root-level `$[*]` last
 
-// lineage queries answer nearest-first (parent before grandparent, …);
-// lineage is exact-path family — wildcard patterns are matched, not ancestors
+// lineage queries answer nearest-first (parent before grandparent, …)
 let price = PathPattern::new(path::parse("$.store.book[*].price")).unwrap();
-let up = registry.find(&price, &FindConfig::new(Direction::Up).include_self(false));
+let up = lineage_find(&registry, &index, &price, &FindConfig::new(Direction::Up).include_self(false));
 assert_eq!(up[0].name, "book");
 ```
 
