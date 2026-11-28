@@ -98,8 +98,10 @@ impl Signature {
 /// Renders one reflected value as a stable string for signature keys:
 /// indirections and `Option::Some` payloads are unwrapped recursively;
 /// `String` renders as-is, `i64`/`f64`/`bool` via `to_string`; a sequence
-/// renders as `[a|b|...]`; a map as `{k:v,...}` in iteration order; anything
-/// else renders as its `reflect_type_name`.
+/// renders as `[a|b|...]`; a map as `{k:v,...}` in iteration order; a struct
+/// as `TypeName#{field:v,...}` in field-declaration order; an enum as
+/// `Variant(payload)` (or just `Variant`); anything else renders as its
+/// `reflect_type_name`.
 ///
 /// NOTE: this is a local stand-in — a future core `Reflect::to_stable_string`
 /// method in the reflect crate may replace it (do not edit the reflect crate
@@ -156,6 +158,26 @@ pub fn render_stable_string(value: &dyn Reflect) -> String {
                 })
                 .collect();
             format!("{{{}}}", parts.join(","))
+        }
+        ReflectRef::Struct(structure) => {
+            // field-declaration order (reflect_field_infos) is stable
+            let parts: Vec<String> = structure
+                .reflect_field_infos()
+                .iter()
+                .filter_map(|info| {
+                    structure
+                        .reflect_field(info.name)
+                        .map(|value| format!("{}:{}", info.name, render_stable_string(value)))
+                })
+                .collect();
+            format!("{}#{{{}}}", current.reflect_type_name(), parts.join(","))
+        }
+        ReflectRef::Enum(enumeration) => {
+            let variant = enumeration.reflect_active_variant();
+            match enumeration.reflect_active_variant_payload() {
+                Some(payload) => format!("{variant}({})", render_stable_string(payload)),
+                None => variant.to_string(),
+            }
         }
         _ => current.reflect_type_name().to_string(),
     }
