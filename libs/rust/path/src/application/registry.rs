@@ -1,4 +1,5 @@
-//! The registry registration use case: parse + canonicalize + set.
+//! The registry registration use case: parse + canonicalize + set into any
+//! [`PathRegistry`] port implementation.
 
 use super::parse::parse_path;
 use crate::domain::{PathPattern, PathRegistry, PathRegistryError, PathTokenizer, SetMode};
@@ -8,7 +9,7 @@ use crate::domain::{PathPattern, PathRegistry, PathRegistryError, PathTokenizer,
 /// Parse/validity errors surface here, at registration time.
 pub fn register_path<V>(
     tokenizer: &dyn PathTokenizer,
-    registry: &mut PathRegistry<V>,
+    registry: &mut dyn PathRegistry<V>,
     name: &str,
     path: &str,
     value: V,

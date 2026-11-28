@@ -267,3 +267,13 @@ pub fn c_store_book_0_price() -> RecursiveDescentSegments {
         json_path_key_selector_segment!("price")
     ))
 }
+
+pub fn p_a_z() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(
+            json_path_root_segment!(),
+            json_path_key_selector_segment!("a"),
+            json_path_key_selector_segment!("z")
+        )
+    ))
+}

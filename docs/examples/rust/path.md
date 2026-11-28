@@ -62,19 +62,20 @@ println!("{seg}"); // [0]
 `RecursiveDescentSegments`, or a single segment — see
 [manipulation.md](manipulation.md).
 
-## Path registry + lineage index (port)
+## Path registry (port) + lineage index
 
-`PathRegistry<V>` (domain, `src/domain/registry.rs`) is deliberately just a
-named, **insertion-ordered store** of canonical path patterns — entries only.
-Patterns are stored canonically, so `$['a'].b` and `$.a.b` are the same
-pattern and cannot be registered twice under different names. Filter
-selectors are rejected at registration. Registration goes through
-`register_path` (application), which parses + validates + sets in one step:
+`PathRegistry<V>` is a **port** (domain, `src/domain/registry.rs`) — a named,
+**insertion-ordered store** of canonical path patterns with a
+[`LineageIndex`](src) attached, exposed via `registry.lineage()`. Patterns are
+stored canonically, so `$['a'].b` and `$.a.b` are the same pattern and cannot
+be registered twice under different names. Filter selectors are rejected at
+registration. Registration goes through `register_path` (application), which
+parses + validates + sets in one step:
 
 ```rust
-use dyn_rt::path::{PathRegistry, RegexPathTokenizer, SetMode, register_path};
+use dyn_rt::path::{ComposedPathRegistry, RegexPathTokenizer, SetMode, register_path};
 
-let mut registry = PathRegistry::new();
+let mut registry = ComposedPathRegistry::new();
 register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", 0, SetMode::FailIfExists).unwrap();
 register_path(&RegexPathTokenizer, &mut registry, "price", "$.store.book[*].price", 1, SetMode::FailIfExists).unwrap();
 register_path(&RegexPathTokenizer, &mut registry, "default", "$[*]", 2, SetMode::FailIfExists).unwrap();
@@ -89,69 +90,65 @@ assert_eq!(registry.get("book").unwrap().value, 42);
 assert_eq!(registry.names(), vec!["book", "price", "default"]);
 ```
 
+Implementations live in adapters: the default `ComposedPathRegistry`
+(`src/adapters/composed_registry.rs`) keeps the entries vec and a
+`LineageIndex` as **separate** structures, wiring the index's `on_set` /
+`on_remove` hooks on every mutation (`ComposedPathRegistry::with_index` plugs
+in any custom `LineageIndex`); a **merged** adapter (entries stored at the
+index's trie leaves, one structure total) can implement the port directly —
+that is the point of making the registry itself a port.
+
 Everything beyond the ordered entries — the family tree (parent/ancestors/
 children/descendants/relatives, configured find) and score matching of a
-concrete path — lives behind the **`LineageIndex` port** (`src/domain/lineage.rs`).
-Implementations get `on_set`/`on_remove` hooks for every registry mutation
-(driven by `set_with_lineage` / `remove_with_lineage` in
-`src/application/lineage.rs`), so they can maintain — and at scale cache —
-whatever index they want, and can plug extra scoring metadata into each
-`MatchHit`'s `extend: EntityMap`. The default adapter is `TrieLineageIndex`
-(`src/adapters/lineage_trie.rs`): a segment trie (exact lineage, nearest
-first) **plus a recursive-descent index** — registered patterns containing
-`..` are additionally matched by subsequence against the query, so for
-`$.store.book[0].price` the registered `$..book` and `$..book..price` join
-the lineage result at their effective depths.
+concrete path — lives behind the **`LineageIndex` port**
+(`src/domain/lineage.rs`). Each match hit carries the core `ScoreFields` plus
+an open `extend: EntityMap` for adapter-plugged scoring metadata. The default
+index is `TrieLineageIndex` (`src/adapters/lineage_trie.rs`): a segment trie
+(exact lineage, nearest first) **plus a recursive-descent index** —
+registered patterns containing `..` are additionally matched by subsequence
+against the query, so for `$.store.book[0].price` the registered `$..book`
+and `$..book..price` join the lineage result at their effective depths.
 
 ### Lineage queries — nearest first
 
 ```rust
-use dyn_rt::path::{
-    Direction, FindConfig, PathPattern, PathRegistry, SetMode, TrieLineageIndex, parse,
-    set_with_lineage, lineage_ancestors, lineage_children, lineage_descendants,
-    lineage_find, lineage_parent, lineage_relatives,
-};
+use dyn_rt::path::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
 
-let mut registry = PathRegistry::new();
-let mut index = TrieLineageIndex::new();
+let mut registry = ComposedPathRegistry::new();
 for (name, p) in [("root", "$"), ("a", "$.a"), ("ab", "$.a.b"), ("abc", "$.a.b.c"), ("ax", "$.a.x")] {
     let pat = PathPattern::new(parse(p)).unwrap();
-    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
+    registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
 }
+let index = registry.lineage();
 
 let abc = PathPattern::new(parse("$.a.b.c")).unwrap();
-let names: Vec<&str> = lineage_ancestors(&registry, &index, &abc).iter().map(|e| e.name.as_str()).collect();
-assert_eq!(names, vec!["ab", "a", "root"]); // parent, grandparent, root
+assert_eq!(index.ancestors(&abc), vec!["ab", "a", "root"]); // parent, grandparent, root
 
-assert_eq!(lineage_parent(&registry, &index, &abc).unwrap().name, "ab");
-let names: Vec<&str> = lineage_children(&registry, &index, &PathPattern::new(parse("$.a")).unwrap()).iter().map(|e| e.name.as_str()).collect();
-assert_eq!(names, vec!["ab", "ax"]); // sorted by canonical path
-let names: Vec<&str> = lineage_descendants(&registry, &index, &PathPattern::new(parse("$.a")).unwrap()).iter().map(|e| e.name.as_str()).collect();
-assert_eq!(names, vec!["ab", "ax", "abc"]); // children first, then grandchildren
-let names: Vec<&str> = lineage_relatives(&registry, &index, &PathPattern::new(parse("$.a.b")).unwrap()).iter().map(|e| e.name.as_str()).collect();
-assert_eq!(names, vec!["ax"]); // siblings share the same parent
+assert_eq!(index.parent(&abc).as_deref(), Some("ab"));
+let a = PathPattern::new(parse("$.a")).unwrap();
+assert_eq!(index.children(&a), vec!["ab", "ax"]); // sorted by canonical path
+assert_eq!(index.descendants(&a), vec!["ab", "ax", "abc"]); // children first, then grandchildren
+let ab = PathPattern::new(parse("$.a.b")).unwrap();
+assert_eq!(index.relatives(&ab), vec!["ax"]); // siblings share the same parent
 
 // configured find: direction, include_self, max_depth — still nearest first
-let ab = PathPattern::new(parse("$.a.b")).unwrap();
-let up: Vec<&str> = lineage_find(&registry, &index, &ab, &FindConfig::new(Direction::Up)).iter().map(|e| e.name.as_str()).collect();
-assert_eq!(up, vec!["ab", "a", "root"]); // include_self defaults to true
-let near: Vec<&str> = lineage_find(&registry, &index, &ab, &FindConfig::new(Direction::Both).include_self(true).max_depth(1)).iter().map(|e| e.name.as_str()).collect();
+assert_eq!(index.find(&ab, &FindConfig::new(Direction::Up)), vec!["ab", "a", "root"]); // include_self defaults to true
+let near = index.find(&ab, &FindConfig::new(Direction::Both).include_self(true).max_depth(1));
 assert_eq!(near, vec!["ab", "a", "abc"]);
 ```
 
 Descent patterns join the lineage via the descent index:
 
 ```rust
-use dyn_rt::path::{Direction, FindConfig, PathPattern, PathRegistry, SetMode, TrieLineageIndex, parse, set_with_lineage};
+use dyn_rt::path::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
 
-let mut registry = PathRegistry::new();
-let mut index = TrieLineageIndex::new();
+let mut registry = ComposedPathRegistry::new();
 for (name, p) in [("root", "$"), ("book", "$.store.book"), ("descbook", "$..book"), ("descprice", "$..book..price")] {
     let pat = PathPattern::new(parse(p)).unwrap();
-    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
+    registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
 }
 let query = PathPattern::new(parse("$.store.book[0].price")).unwrap();
-let both: Vec<String> = index.find(&query, &FindConfig::new(Direction::Both));
+let both = registry.lineage().find(&query, &FindConfig::new(Direction::Both));
 // $..book..price matches the whole path (self level), then $..book and
 // $.store.book tie at distance 2 (canonical order), root last
 assert_eq!(both, vec!["descprice", "descbook", "book", "root"]);
@@ -159,33 +156,30 @@ assert_eq!(both, vec!["descprice", "descbook", "book", "root"]);
 
 ### Matching a concrete path — score tiers
 
-`lineage_matching(&registry, &index, &concrete_path)` returns every
-registered pattern that prefix-matches the concrete path, best score first.
-The score tiers mirror the family analogy: exact literal patterns (direct
-family) beat wildcard-involving patterns (cousins — same collection), which
-beat recursive-descent patterns (clan — not necessarily the same lineage),
-which beat root-level patterns (`$`, `$[*]`, `$.*` — the "default" tier that
-matches everything). Within a tier: more literal segments, then fewer
-wildcards, then longer patterns win. Matching is kind-aware: an `Index`
-pattern never matches a `Key` segment, a `Wildcard` matches either, a `Slice`
-counts as a wildcard (coarse range check). Each hit carries the core
-`ScoreFields` plus an open `extend: EntityMap` for adapter-plugged metadata.
+`registry.lineage().matching(&concrete_path)` returns every registered pattern
+that prefix-matches the concrete path, best score first. The score tiers
+mirror the family analogy: exact literal patterns (direct family) beat
+wildcard-involving patterns (cousins — same collection), which beat
+recursive-descent patterns (clan — not necessarily the same lineage), which
+beat root-level patterns (`$`, `$[*]`, `$.*` — the "default" tier that matches
+everything). Within a tier: more literal segments, then fewer wildcards, then
+longer patterns win. Matching is kind-aware: an `Index` pattern never matches
+a `Key` segment, a `Wildcard` matches either, a `Slice` counts as a wildcard
+(coarse range check).
 
 ```rust
-use dyn_rt::path::{PathRegistry, SetMode, TrieLineageIndex, parse, set_with_lineage, lineage_matching};
+use dyn_rt::path::{ComposedPathRegistry, PathPattern, PathRegistry, SetMode, parse};
 
-let mut registry = PathRegistry::new();
-let mut index = TrieLineageIndex::new();
+let mut registry = ComposedPathRegistry::new();
 for (name, p) in [("bexact", "$.b.c"), ("bwild", "$.b.*"), ("desc", "$..b"), ("default", "$[*]")] {
-    let pat = dyn_rt::path::PathPattern::new(parse(p)).unwrap();
-    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
+    let pat = PathPattern::new(parse(p)).unwrap();
+    registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
 }
-let hits = lineage_matching(&registry, &index, &parse("$.b.c"));
-let names: Vec<&str> = hits.iter().map(|(e, _)| e.name.as_str()).collect();
+let hits = registry.lineage().matching(&parse("$.b.c"));
+let names: Vec<&str> = hits.iter().map(|hit| hit.name.as_str()).collect();
 assert_eq!(names, vec!["bexact", "bwild", "desc", "default"]);
 ```
 
 `index.tree()` returns the family tree as a DFS snapshot (`LineageNode`);
 `index.linear()` returns the single linear vec of entry names in DFS pre-order.
-`remove_with_lineage(&mut registry, &mut index, name)` prunes the entry from
-both the registry and the index.
+`registry.remove(name)` prunes the entry from both the registry and its index.

@@ -1,6 +1,6 @@
 # dyn-rt-path
 
-JSONPath parsing into a deconstructed AST (`RecursiveDescentSegments`) via named regexes (`RegexPathTokenizer` adapter), with `Display` rendering back to path text. Keys, indexes (incl. negative), slices, unions, wildcards, recursive descent. Filter selectors intentionally unsupported. Also home to `PathRegistry` — a named, insertion-ordered store of canonical path patterns — and the `LineageIndex` port (family tree + score matching over those patterns) with a default `TrieLineageIndex` adapter. Usable independently; facade: `dyn_rt::path`.
+JSONPath parsing into a deconstructed AST (`RecursiveDescentSegments`) via named regexes (`RegexPathTokenizer` adapter), with `Display` rendering back to path text. Keys, indexes (incl. negative), slices, unions, wildcards, recursive descent. Filter selectors intentionally unsupported. Also home to the `PathRegistry` port — a named, insertion-ordered store of canonical path patterns with a `LineageIndex` attached (family tree + score matching; default adapters `ComposedPathRegistry` + `TrieLineageIndex`). Usable independently; facade: `dyn_rt::path`.
 
 ```rust
 use dyn_rt::path;
@@ -12,39 +12,36 @@ assert_eq!(path::parse("$.a[1:8:2]").to_string(), "$.a[1:8:2]"); // slice
 assert_eq!(path::parse("$..City[*]").to_string(), "$..City.*"); // recursive descent
 ```
 
-## Path registry + lineage index
+## Path registry (port) + lineage index
 
-`PathRegistry` only maintains the ordered entries; lineage (family tree) and
-score matching live behind the `LineageIndex` port, fed via
-`set_with_lineage`/`remove_with_lineage`. The default adapter is
-`TrieLineageIndex` (segment trie + recursive-descent index).
+`PathRegistry` is a **port** (domain) — a named, insertion-ordered store of
+canonical path patterns with a `LineageIndex` attached (family tree + score
+matching, exposed via `registry.lineage()`). The default adapter is
+`ComposedPathRegistry` (entries vec + `TrieLineageIndex` wired through the
+index hooks); a merged single-structure adapter can implement the port
+directly.
 
 ```rust
-use dyn_rt::path::{
-    self, Direction, FindConfig, PathPattern, PathRegistry, RegexPathTokenizer, SetMode,
-    TrieLineageIndex, register_path, set_with_lineage, lineage_find, lineage_matching,
-};
+use dyn_rt::path::{self, ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, register_path};
 
-let mut registry = PathRegistry::new();
-let mut index = TrieLineageIndex::new();
+let mut registry = ComposedPathRegistry::new();
 
 // register canonical patterns (alias spellings like $["store"].book collide with $.store.book)
-for (name, p) in [("book", "$.store.book"), ("price", "$.store.book[*].price"), ("default", "$[*]")] {
-    let pat = PathPattern::new(path::parse(p)).unwrap();
-    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
-}
+register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", (), SetMode::FailIfExists).unwrap();
+register_path(&RegexPathTokenizer, &mut registry, "price", "$.store.book[*].price", (), SetMode::FailIfExists).unwrap();
+register_path(&RegexPathTokenizer, &mut registry, "default", "$[*]", (), SetMode::FailIfExists).unwrap();
 
 // score matching against a concrete path, best first:
 // exact literals (direct family) > wildcards (cousins) > recursive descent (clan) > root default
-let hits = lineage_matching(&registry, &index, &path::parse("$.store.book[0].price"));
-assert_eq!(hits[0].0.name, "book");    // exact ancestor wins
-assert_eq!(hits[1].0.name, "price");   // wildcard-involving pattern next
-assert_eq!(hits[2].0.name, "default"); // root-level `$[*]` last
+let hits = registry.lineage().matching(&path::parse("$.store.book[0].price"));
+assert_eq!(hits[0].name, "book");    // exact ancestor wins
+assert_eq!(hits[1].name, "price");   // wildcard-involving pattern next
+assert_eq!(hits[2].name, "default"); // root-level `$[*]` last
 
 // lineage queries answer nearest-first (parent before grandparent, …)
 let price = PathPattern::new(path::parse("$.store.book[*].price")).unwrap();
-let up = lineage_find(&registry, &index, &price, &FindConfig::new(Direction::Up).include_self(false));
-assert_eq!(up[0].name, "book");
+let up = registry.lineage().find(&price, &FindConfig::new(Direction::Up).include_self(false));
+assert_eq!(up[0], "book");
 ```
 
 Full examples: <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/path.md>

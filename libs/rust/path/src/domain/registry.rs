@@ -1,15 +1,16 @@
 use std::fmt;
 
+use super::lineage::LineageIndex;
 use super::parse::*;
 
 // ---------------------------------------------------------------------------
-// PathRegistry: a named, insertion-ordered store of canonical JSONPath
-// patterns. That is its whole mandate — maintaining the ordered path entries
-// (set/get/remove/iter). Lineage (family tree) and score matching are NOT
-// part of it: they live behind the `LineageIndex` port (see `lineage.rs`),
-// with a default trie adapter in `adapters/lineage_trie.rs`. Pure path
-// logic; the reactive signal engine is a SEPARATE layer on top, not part of
-// this registry.
+// The PathRegistry PORT: a named, insertion-ordered store of canonical
+// JSONPath patterns with a lineage index attached. The vocabulary (patterns,
+// entries, modes, errors) lives here in domain; implementations live in the
+// module's adapters — either as separate structures (entries vec + a
+// LineageIndex adapter, see `adapters::composed_registry`) or merged into one
+// efficient structure (e.g. values stored at trie leaves). The reactive
+// signal engine is a SEPARATE layer on top, not part of this registry.
 // ---------------------------------------------------------------------------
 
 /// Errors of the [`PathRegistry`].
@@ -113,96 +114,47 @@ pub struct PathEntry<V> {
     pub value: V,
 }
 
-/// A named, insertion-ordered registry of canonical path patterns.
+/// Port: a named, insertion-ordered registry of canonical path patterns with
+/// a [`LineageIndex`] attached.
 ///
 /// Iteration (`iter`/`names`) follows insertion order — the defined ordering
-/// so output is byte-identical across Rust and TS. Lineage queries and score
-/// matching are provided by a [`super::lineage::LineageIndex`] implementation
-/// fed through this registry's mutations (see `application::lineage`).
-#[derive(Debug, Clone, Default)]
-pub struct PathRegistry<V = ()> {
-    entries: Vec<PathEntry<V>>,
-}
-
-impl<V> PathRegistry<V> {
-    pub fn new() -> Self {
-        PathRegistry {
-            entries: Vec::new(),
-        }
-    }
-
+/// so output is byte-identical across Rust and TS. Implementations keep their
+/// lineage index in sync themselves (via the `LineageIndex` hooks on their
+/// own mutations); the port exposes it read-only through [`PathRegistry::lineage`].
+///
+/// Implementations live in adapters: `adapters::composed_registry::ComposedPathRegistry`
+/// keeps the entries and the index as separate structures; a merged adapter
+/// (entries stored at index leaves) is equally possible.
+pub trait PathRegistry<V = ()> {
     /// Register `pattern` under `name`. `FailIfExists` errors when the name
     /// or the canonical path is taken (by any entry); `Override` replaces the
     /// same-named entry in place. A canonical path owned by a DIFFERENT name
     /// is always an error — two names cannot alias one path.
-    pub fn set(
+    fn set(
         &mut self,
         name: &str,
         pattern: PathPattern,
         value: V,
         mode: SetMode,
-    ) -> Result<(), PathRegistryError> {
-        if let Some(other) = self
-            .entries
-            .iter()
-            .find(|entry| entry.pattern.canonical == pattern.canonical && entry.name != name)
-        {
-            return Err(PathRegistryError::AlreadyExists(format!(
-                "canonical path {} is already registered as {:?}",
-                pattern.canonical, other.name
-            )));
-        }
-        match self.entries.iter_mut().find(|entry| entry.name == name) {
-            Some(slot) => match mode {
-                SetMode::FailIfExists => Err(PathRegistryError::AlreadyExists(name.to_string())),
-                SetMode::Override => {
-                    slot.pattern = pattern;
-                    slot.value = value;
-                    Ok(())
-                }
-            },
-            None => {
-                self.entries.push(PathEntry {
-                    name: name.to_string(),
-                    pattern,
-                    value,
-                });
-                Ok(())
-            }
-        }
+    ) -> Result<(), PathRegistryError>;
+
+    fn get(&self, name: &str) -> Option<&PathEntry<V>>;
+
+    fn find_canonical(&self, canonical: &str) -> Option<&PathEntry<V>>;
+
+    fn remove(&mut self, name: &str) -> Option<PathEntry<V>>;
+
+    fn len(&self) -> usize;
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
-    pub fn get(&self, name: &str) -> Option<&PathEntry<V>> {
-        self.entries.iter().find(|entry| entry.name == name)
-    }
+    fn iter(&self) -> Vec<&PathEntry<V>>;
 
-    pub fn find_canonical(&self, canonical: &str) -> Option<&PathEntry<V>> {
-        self.entries
-            .iter()
-            .find(|entry| entry.pattern.canonical == canonical)
-    }
+    fn names(&self) -> Vec<&str>;
 
-    pub fn remove(&mut self, name: &str) -> Option<PathEntry<V>> {
-        let position = self.entries.iter().position(|entry| entry.name == name)?;
-        Some(self.entries.remove(position))
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &PathEntry<V>> {
-        self.entries.iter()
-    }
-
-    pub fn names(&self) -> Vec<&str> {
-        self.entries
-            .iter()
-            .map(|entry| entry.name.as_str())
-            .collect()
-    }
+    /// The lineage index over this registry's patterns (family tree + score
+    /// matching), kept in sync by the implementation.
+    fn lineage(&self) -> &dyn LineageIndex;
 }

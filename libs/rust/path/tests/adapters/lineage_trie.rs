@@ -1,43 +1,30 @@
 //! Adapter suite for `src/adapters/lineage_trie.rs`: the default
 //! `LineageIndex` — segment trie (exact lineage, nearest first) plus the
 //! recursive-descent index (subsequence matching), score matching, and the
-//! tree/linear snapshots (ADR 0004/0009).
+//! tree/linear snapshots — driven through a ComposedPathRegistry (ADR 0004/0009).
 
 use crate::common::{
     c_b_c, c_store_book_0_price, p_a, p_a_b, p_a_b_c, p_a_x, p_b_c, p_b_wild, p_desc_b,
     p_desc_book, p_desc_book_price, p_root, p_root_wild, p_store_book,
 };
-use dyn_rt_path::adapters::TrieLineageIndex;
-use dyn_rt_path::application::{
-    lineage_ancestors, lineage_children, lineage_descendants, lineage_find, lineage_matching,
-    lineage_parent, lineage_relatives, remove_with_lineage, set_with_lineage,
-};
-use dyn_rt_path::domain::{Direction, FindConfig, LineageIndex, PathRegistry, SetMode};
+use dyn_rt_path::adapters::ComposedPathRegistry;
+use dyn_rt_path::domain::{Direction, FindConfig, PathPattern, PathRegistry, SetMode};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-/// Fixture: registry + index kept in sync through the application helpers.
+/// Fixture: registry + index kept in sync by the adapter itself.
 /// Entries: $, $.a, $.a.b, $.a.b.c, $.a.x (insertion order).
-fn fixture() -> (PathRegistry<i32>, TrieLineageIndex) {
-    let mut registry = PathRegistry::new();
-    let mut index = TrieLineageIndex::new();
-    for (name, pat, value) in [
-        ("root", p_root(), 0),
-        ("a", p_a(), 1),
-        ("ab", p_a_b(), 2),
-        ("abc", p_a_b_c(), 3),
-        ("ax", p_a_x(), 4),
+fn fixture() -> ComposedPathRegistry<()> {
+    let mut registry = ComposedPathRegistry::new();
+    for (name, pat) in [
+        ("root", p_root()),
+        ("a", p_a()),
+        ("ab", p_a_b()),
+        ("abc", p_a_b_c()),
+        ("ax", p_a_x()),
     ] {
-        set_with_lineage(
-            &mut registry,
-            &mut index,
-            name,
-            pat,
-            value,
-            SetMode::FailIfExists,
-        )
-        .unwrap();
+        registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
     }
-    (registry, index)
+    registry
 }
 
 struct LineageProbe {
@@ -68,6 +55,11 @@ impl LineageProbe {
             tree_edges: Vec::new(),
         }
     }
+
+    fn with_both(mut self, both: Vec<String>) -> Self {
+        self.both = both;
+        self
+    }
 }
 
 struct LineageCase {
@@ -92,25 +84,14 @@ fn trie_lineage_cases() {
         LineageCase {
             test_title: Some("lineage queries answer nearest-first, not insertion order".to_string()),
             run: || {
-                let (registry, index) = fixture();
+                let registry = fixture();
+                let index = registry.lineage();
                 LineageProbe {
-                    ancestors: lineage_ancestors(&registry, &index, &p_a_b_c())
-                        .iter()
-                        .map(|e| e.name.clone())
-                        .collect(),
-                    descendants: lineage_descendants(&registry, &index, &p_a())
-                        .iter()
-                        .map(|e| e.name.clone())
-                        .collect(),
-                    parent: lineage_parent(&registry, &index, &p_a_b_c()).map(|e| e.name.clone()),
-                    children: lineage_children(&registry, &index, &p_a())
-                        .iter()
-                        .map(|e| e.name.clone())
-                        .collect(),
-                    relatives: lineage_relatives(&registry, &index, &p_a_b())
-                        .iter()
-                        .map(|e| e.name.clone())
-                        .collect(),
+                    ancestors: index.ancestors(&p_a_b_c()),
+                    descendants: index.descendants(&p_a()),
+                    parent: index.parent(&p_a_b_c()),
+                    children: index.children(&p_a()),
+                    relatives: index.relatives(&p_a_b()),
                     ..LineageProbe::empty()
                 }
             },
@@ -127,26 +108,21 @@ fn trie_lineage_cases() {
         LineageCase {
             test_title: Some("find honors direction/include_self/max_depth, still nearest first".to_string()),
             run: || {
-                let (registry, index) = fixture();
-                let up = lineage_find(&registry, &index, &p_a_b(), &FindConfig::new(Direction::Up));
-                let down_no_self = lineage_find(
-                    &registry,
-                    &index,
-                    &p_a(),
-                    &FindConfig::new(Direction::Down).include_self(false),
-                );
-                let both_near = lineage_find(
-                    &registry,
-                    &index,
+                let registry = fixture();
+                let index = registry.lineage();
+                let up = index.find(&p_a_b(), &FindConfig::new(Direction::Up));
+                let down_no_self =
+                    index.find(&p_a(), &FindConfig::new(Direction::Down).include_self(false));
+                let both_near = index.find(
                     &p_a_b(),
                     &FindConfig::new(Direction::Both).include_self(true).max_depth(1),
                 );
                 LineageProbe {
-                    found: up.iter().map(|e| e.name.clone()).collect(),
-                    descendants: down_no_self.iter().map(|e| e.name.clone()).collect(),
+                    found: up,
+                    descendants: down_no_self,
                     ..LineageProbe::empty()
                 }
-                .with_both(both_near.iter().map(|e| e.name.clone()).collect())
+                .with_both(both_near)
             },
             expected: LineageProbe {
                 found: vec!["ab".into(), "a".into(), "root".into()],
@@ -158,22 +134,20 @@ fn trie_lineage_cases() {
         LineageCase {
             test_title: Some("descent index: $..book and $..book..price join the lineage of $.store.book[0].price".to_string()),
             run: || {
-                let mut registry = PathRegistry::new();
-                let mut index = TrieLineageIndex::new();
+                let mut registry = ComposedPathRegistry::new();
                 for (name, pat) in [
                     ("root", p_root()),
                     ("book", p_store_book()),
                     ("descbook", p_desc_book()),
                     ("descprice", p_desc_book_price()),
                 ] {
-                    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
+                    registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
                 }
-                let query = dyn_rt_path::domain::PathPattern::new(c_store_book_0_price()).unwrap();
-                let ancestors: Vec<String> = index.ancestors(&query);
-                let both = index.find(&query, &FindConfig::new(Direction::Both));
+                let query = PathPattern::new(c_store_book_0_price()).unwrap();
+                let index = registry.lineage();
                 LineageProbe {
-                    ancestors,
-                    found: both,
+                    ancestors: index.ancestors(&query),
+                    found: index.find(&query, &FindConfig::new(Direction::Both)),
                     ..LineageProbe::empty()
                 }
             },
@@ -194,20 +168,21 @@ fn trie_lineage_cases() {
         LineageCase {
             test_title: Some("matching via the index: exact > wildcard > descent > root default".to_string()),
             run: || {
-                let mut registry = PathRegistry::new();
-                let mut index = TrieLineageIndex::new();
+                let mut registry = ComposedPathRegistry::new();
                 for (name, pat) in [
                     ("bexact", p_b_c()),
                     ("bwild", p_b_wild()),
                     ("desc", p_desc_b()),
                     ("default", p_root_wild()),
                 ] {
-                    set_with_lineage(&mut registry, &mut index, name, pat, (), SetMode::FailIfExists).unwrap();
+                    registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
                 }
                 LineageProbe {
-                    matched: lineage_matching(&registry, &index, &c_b_c())
+                    matched: registry
+                        .lineage()
+                        .matching(&c_b_c())
                         .iter()
-                        .map(|(e, _)| e.name.clone())
+                        .map(|hit| hit.name.clone())
                         .collect(),
                     ..LineageProbe::empty()
                 }
@@ -220,13 +195,13 @@ fn trie_lineage_cases() {
         LineageCase {
             test_title: Some("tree()/linear() snapshot the trie in DFS order; remove prunes it".to_string()),
             run: || {
-                let (mut registry, mut index) = fixture();
-                remove_with_lineage(&mut registry, &mut index, "ax");
-                let linear = index.linear();
+                let mut registry = fixture();
+                registry.remove("ax");
+                let index = registry.lineage();
                 let mut tree_edges = Vec::new();
                 tree_edge_list(&index.tree(), &mut tree_edges);
                 LineageProbe {
-                    linear,
+                    linear: index.linear(),
                     tree_edges,
                     children: index.children(&p_a()),
                     ..LineageProbe::empty()
@@ -256,6 +231,7 @@ fn trie_lineage_cases() {
             ("children", &probe.children, &want.children),
             ("relatives", &probe.relatives, &want.relatives),
             ("found", &probe.found, &want.found),
+            ("both", &probe.both, &want.both),
             ("matched", &probe.matched, &want.matched),
             ("linear", &probe.linear, &want.linear),
             ("tree_edges", &probe.tree_edges, &want.tree_edges),
@@ -270,19 +246,6 @@ fn trie_lineage_cases() {
                 want.parent, probe.parent
             ));
         }
-        if probe.both != want.both {
-            report.fail_case(format!(
-                "both: expected {:?}, got {:?}",
-                want.both, probe.both
-            ));
-        }
     }
     report.finish();
-}
-
-impl LineageProbe {
-    fn with_both(mut self, both: Vec<String>) -> Self {
-        self.both = both;
-        self
-    }
 }
