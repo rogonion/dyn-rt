@@ -1,13 +1,19 @@
 //! `FnLocator` (ADR 0011): the `Locator` of the in-program fn runtime.
 //! Standalone (usable in a polyglot runtime) — references are
-//! `{fn: "slug", args: {…}}` ([`REF_FN`]/[`REF_ARGS`]) and resolve to callable
-//! cells (`metadata.dynrt = {contract: "fn", fn, args}`).
+//! `{scheme:"fn", fn: "slug" | <InlineHandler>, args: {…}}`
+//! ([`REF_FN`]/[`REF_ARGS`]) and resolve to callable cells
+//! (`metadata.dynrt = {contract: "fn", fn | handler, args}`). Routing hints
+//! (`locators`/`kernels` props) are copied into the cell's `metadata.dynrt`
+//! so they track all the way to `execute`.
 
 use async_trait::async_trait;
+use dyn_rt_reflect::Reflect;
 
+use crate::adapters::keys::{REF_KERNELS, REF_LOCATORS};
+use crate::adapters::runtimes::InlineHandler;
 use crate::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
-    DYNRT_METADATA,
+    DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_LOCATORS, DYNRT_METADATA,
 };
 use crate::domain::{EntityMap, Locator, LocatorError, box_reflect};
 use crate::entity_map;
@@ -26,15 +32,6 @@ impl FnLocator {
     pub fn new() -> Self {
         FnLocator
     }
-
-    /// The locator's descriptor entity (standard `DESC_*` keys).
-    pub fn descriptor(&self) -> EntityMap {
-        entity_map! {
-            "id" => FN_ID.to_string(),
-            "kind" => "locator".to_string(),
-            "schemes" => vec!["fn".to_string()],
-        }
-    }
 }
 
 impl Default for FnLocator {
@@ -49,8 +46,16 @@ impl Locator for FnLocator {
         FN_ID
     }
 
+    fn descriptor(&self) -> EntityMap {
+        entity_map! {
+            "id" => FN_ID.to_string(),
+            "kind" => "locator".to_string(),
+            "schemes" => vec!["fn".to_string()],
+        }
+    }
+
     async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
-        let slug = reference.get_str(REF_FN).ok_or_else(|| {
+        let fn_prop = reference.get(REF_FN).ok_or_else(|| {
             LocatorError::UnsupportedReference("reference missing 'fn'".to_string())
         })?;
         let args = reference
@@ -60,15 +65,39 @@ impl Locator for FnLocator {
             .unwrap_or_default();
         let mut dynrt = EntityMap::new();
         dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
-        dynrt.insert(DYNRT_FN, box_reflect(slug.to_string()));
+        // the fn prop is either a registry slug (wire-safe) or the handler
+        // itself (in-program only)
+        let slug = if let Some(slug) = reference.get_str(REF_FN) {
+            dynrt.insert(DYNRT_FN, box_reflect(slug.to_string()));
+            slug.to_string()
+        } else if let Some(handler) = fn_prop.reflect_as_any().downcast_ref::<InlineHandler>() {
+            dynrt.insert(DYNRT_HANDLER, box_reflect(handler.reflect_clone()));
+            "inline".to_string()
+        } else {
+            return Err(LocatorError::UnsupportedReference(
+                "'fn' must be a slug string or an inline handler".to_string(),
+            ));
+        };
         dynrt.insert(DYNRT_ARGS, box_reflect(args));
+        // routing hints track into the cell
+        stamp_reference_hints(&mut dynrt, reference);
         let mut metadata = EntityMap::new();
         metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
         Ok(entity_map! {
             CELL_TYPE => "code".to_string(),
-            CELL_ID => slug.to_string(),
+            CELL_ID => slug,
             CELL_SOURCE => "".to_string(),
             CELL_METADATA => metadata,
         })
+    }
+}
+
+/// Copy the reference's routing hints (`locators`/`kernels` props) into the
+/// cell's `metadata.dynrt`, so they travel with the cell to `execute`.
+pub fn stamp_reference_hints(dynrt: &mut EntityMap, reference: &EntityMap) {
+    for (ref_key, dynrt_key) in [(REF_LOCATORS, DYNRT_LOCATORS), (REF_KERNELS, DYNRT_KERNELS)] {
+        if let Some(hints) = reference.get(ref_key) {
+            dynrt.insert(dynrt_key, hints.reflect_clone());
+        }
     }
 }

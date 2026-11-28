@@ -69,7 +69,8 @@ fn score_pattern_cases() {
         },
         ScoreCase {
             test_title: Some(
-                "tiers: exact 0 < wildcard 1 < descent 2 < root default 3".to_string(),
+                "tiers: exact 0 < wildcard 1 < descent 2 < root-level 3 (least specific, not a \"default\")"
+                    .to_string(),
             ),
             run: || ScoreProbe {
                 no_match: false,

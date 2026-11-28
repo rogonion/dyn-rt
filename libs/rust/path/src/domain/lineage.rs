@@ -68,13 +68,14 @@ pub struct LineageNode {
 }
 
 /// The core fields that explain a match score (best first): tier (exact <
-/// wildcard < descent < root-default), then more literal segments, then
-/// fewer wildcards, then longer patterns. Adapters can plug extra metadata
-/// into [`MatchHit::extend`].
+/// wildcard < descent < root-level), then more literal segments, then fewer
+/// wildcards, then longer patterns. Adapters can plug extra metadata into
+/// [`MatchHit::extend`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScoreFields {
     /// 0 = exact literals only, 1 = wildcard involved, 2 = recursive descent
-    /// involved, 3 = root-level pattern (the "default": `$`, `$[*]`, `$.*`).
+    /// involved, 3 = root-level pattern (`$`, `$[*]`, `$.*` — matches every
+    /// path, so least specific; NOT a "default" — defaults are explicit).
     pub tier: u8,
     pub literals: usize,
     pub wildcards: usize,
@@ -90,7 +91,7 @@ impl PartialOrd for ScoreFields {
 impl Ord for ScoreFields {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         // better score = Greater: lower tier first (exact < wildcard < descent
-        // < default), then more literals, fewer wildcards, longer pattern
+        // < root-level), then more literals, fewer wildcards, longer pattern
         other
             .tier
             .cmp(&self.tier)
@@ -199,10 +200,13 @@ pub fn score_pattern(
             _ => return None,
         }
     }
-    // tier: root-level patterns (`$`, `$[*]`, `$.*`) are the default tier and
-    // rank last; descent patterns rank below wildcard patterns (clan, not
-    // direct lineage); wildcard/slice/union patterns are the cousin tier;
-    // everything else is exact (direct family)
+    // tier: root-level patterns (`$`, `$[*]`, `$.*`) match every path, so
+    // they are the LEAST specific and rank last — that is plain path
+    // specificity, not a "default" meaning (a default is the consumer's
+    // explicit choice, e.g. a dedicated slot/flag, never inferred from `$`);
+    // descent patterns rank below wildcard patterns (clan, not direct
+    // lineage); wildcard/slice/union patterns are the cousin tier; everything
+    // else is exact (direct family)
     let descents = pattern.segments.0.len().saturating_sub(1);
     let tier = if pattern_segments.len() <= 2
         && pattern_segments

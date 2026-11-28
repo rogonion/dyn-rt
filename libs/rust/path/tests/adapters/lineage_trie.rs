@@ -166,7 +166,10 @@ fn trie_lineage_cases() {
             },
         },
         LineageCase {
-            test_title: Some("matching via the index: exact > wildcard > descent > root default".to_string()),
+            test_title: Some(
+                "matching via the index: exact > wildcard > descent > root-level (least specific)"
+                    .to_string(),
+            ),
             run: || {
                 let mut registry = ComposedPathRegistry::new();
                 for (name, pat) in [

@@ -1,0 +1,74 @@
+# ADR 0013 — path-notebook module: path-keyed locator references over a notebook runtime
+
+- Status: accepted
+- Date: 2026-11-28
+- Amends: ADR 0002 (layering), ADR 0007 (module org), ADR 0009 (test org), ADR 0011 (notebook-runtime ports), ADR 0012 (PathRegistry/LineageIndex)
+
+## Context
+
+Several dyn-rt consumers need "a registry of executable things keyed by
+JSONPath": schema validators/converters per field/group, metadatamodel
+hooks, UI event handlers (`on:input`, custom chart drawers), etc. The
+notebook-runtime (ADR 0011) already standardizes how anything is EXECUTED
+(`Locator` resolves a reference → cell, `KernelDispatcher` prepares +
+executes it, `NotebookRuntime` is the provider). What was missing is the
+standard for "which reference lives at which path" and how routing picks the
+ports.
+
+## Decision
+
+- **New module `path-notebook`** — crate `dyn-rt-path-notebook`, façade feature
+  `path-notebook` / `dyn_rt::path_notebook`. Deps point inward:
+  `path` + `reflect` + `notebook-runtime`. Hexagon inside; the port's use cases
+  are default methods on the port (no application layer).
+- **A reference is the registry VALUE** (`PathRegistry<EntityMap>`): an open
+  entity `{scheme, …props, locators?, kernels?}` — NOT a notebook object.
+  `scheme` says how to resolve; scheme props carry the payload (`fn` slug,
+  `args`, inline `cell`, `uri`, …); the OPTIONAL ordered hint arrays
+  `locators`/`kernels` name preferred port `id()`s. Hints are stamped into the
+  resolved cell (`metadata.dynrt.locators`/`kernels`) and the resolved ids are
+  recorded (`metadata.dynrt.locator`/`kernel`), so the routing choice tracks
+  all the way to `execute`.
+- **The `fn` prop has two forms**: a string slug (wire-safe; looked up in the
+  kernel's fn registry at execute time) or an inline handler payload
+  (`InlineHandler`, in-program only — never JSON-representable, errors at the
+  wire boundary). Constructors `fn_ref(slug, args)` / `fn_inline(handler, args)`.
+- **Port `PathNotebookRegistry`** (domain, `#[async_trait(?Send)]`):
+  `registry()` + `runtime()` + default use cases `references_at(path)` (ALL
+  pattern matches, score-ordered best first — the try-all walk order),
+  `reference_at(path)` (best match), `run_at(path, args, include_default)`
+  (locate + execute the best match; when no pattern matches, `include_default`
+  triggers the EXPLICIT `default_reference()` slot, else `LocatorError::NotFound`).
+- **No implicit default from `$`/`*`** (amends the earlier shorthand): a
+  root-level pattern is just the least specific pattern (ADR 0012 tier 3). The
+  default is an explicit slot on the implementation (`set_default` on the
+  composed adapter, `default_reference()` on the port) triggered only by the
+  flag — the module itself, and each custom converter/validator registry, own
+  their defaults explicitly.
+- **Adapters**: `CellRefLocator` (`cell-ref`; serves the `cell` scheme inline
+  and delegates `fn` to the notebook-runtime `FnLocator`, stamping hints),
+  `PolyglotLocator` / `PolyglotKernelDispatcher` (`polyglot`; route on the hint
+  arrays, then scheme matching against the ports' `descriptor()` `schemes` /
+  `contracts`, then a default; unknown `metadata.dynrt.kernel` hint = explicit
+  `NotFound`, never a silent fallback), and `ComposedPathNotebookRuntime`
+  (registry + `ComposedNotebookRuntime`; `with_fn_kernel` wires the common
+  in-program setup; `register_ref` = `register_path` into the registry).
+- **Ports gained a default `descriptor() -> EntityMap`** (`Locator`,
+  `KernelDispatcher` in notebook-runtime; standard `DESC_*` keys `id`/`kind`/
+  `schemes`/`contracts`/`languages`) so polyglot scheme routing and
+  introspection work through the trait, not inherent methods.
+- Each consumer defines its OWN rules for its path-notebook (a validator
+  registry may mix callables and remotely-fetched scripts; a UI registry may
+  want DOM capabilities from the `Context`): pass custom ports to
+  `ComposedPathNotebookRuntime::new` or register extra ports on the polyglot
+  adapters. The polyglot pair is the seed of a future fully polyglot runtime
+  (JS/Python/Rust-script kernels + in-program fns in one runtime).
+
+## Consequences
+
+- The schema module's converter/validator registries (next change, expected
+  2.x) are `PathNotebookRegistry`-style consumers: entries keyed by path
+  patterns, executed through a notebook runtime; the static collection walk
+  is preserved and only the per-node dispatch goes through the registry.
+- The future signal/reactivity engine subscribes by canonical path patterns via
+  the same registry/index (separate layer, not part of this module).

@@ -50,6 +50,24 @@ pub const HOOK_END: &str = "end";
 pub const REF_LOCATOR: &str = "locator";
 pub const REF_DISPATCHER: &str = "dispatcher";
 
+/// Reference key: the scheme that says how the reference is resolved
+/// (`"fn"`, `"cell"`, `"nb"`, …) — polyglot locators route on it.
+pub const REF_SCHEME: &str = "scheme";
+
+/// Scheme value: the reference carries the cell inline (`{"cell": {…}}`).
+pub const SCHEME_CELL: &str = "cell";
+/// Scheme value: an in-program fn reference (`{"fn": slug | <InlineHandler>}`).
+pub const SCHEME_FN: &str = "fn";
+
+/// Reference key: ordered locator-id HINTS (`["cell-ref", "fn"]`). Optional;
+/// absent means default routing. Copied into the cell as
+/// `metadata.dynrt.locators`.
+pub const REF_LOCATORS: &str = "locators";
+
+/// Reference key: ordered kernel-id HINTS (`["fn"]`). Optional; absent means
+/// the cell's contract decides. Copied into the cell as `metadata.dynrt.kernels`.
+pub const REF_KERNELS: &str = "kernels";
+
 /// Standard descriptor entity keys — every locator/dispatcher identifies
 /// itself with an entity using these (dispatchers expose theirs via
 /// `dynrt:dispatcher.descriptor` / `dynrt:dispatcher.kernels`).

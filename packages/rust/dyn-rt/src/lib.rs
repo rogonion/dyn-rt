@@ -109,3 +109,14 @@ pub mod notebook_runtime {
     //! `ComposedNotebookRuntime`, the `FnRuntime` bundle and the testkit).
     pub use dyn_rt_notebook_runtime::*;
 }
+
+#[cfg(feature = "path-notebook")]
+pub mod path_notebook {
+    //! The path-notebook module (ADR 0013): the standard for path-keyed
+    //! locator references — a `PathRegistry<EntityMap>` of references
+    //! (`{scheme, …props, locators?, kernels?}`) executed through a
+    //! `NotebookRuntime`, with the `PathNotebookRegistry` port (default
+    //! `references_at`/`reference_at`/`run_at` use cases + an explicit
+    //! default slot) and the `cell_ref`/`polyglot`/`composed` adapters.
+    pub use dyn_rt_path_notebook::*;
+}

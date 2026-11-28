@@ -24,9 +24,9 @@ use crate::adapters::keys::{
 };
 use crate::adapters::kind::ExecutionKind;
 use crate::adapters::locators::fn_locator::FN_ID;
-use crate::adapters::runtimes::Handler;
+use crate::adapters::runtimes::{Handler, InlineHandler};
 use crate::domain::nbformat::{
-    CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
+    CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HANDLER, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
 };
 use crate::domain::{
     Context, EntityMap, KernelDispatcher, KernelDispatcherError, PreparedCell,
@@ -93,16 +93,6 @@ impl FnKernel {
         self
     }
 
-    /// The kernel's descriptor entity (standard `DESC_*` keys).
-    pub fn descriptor(&self) -> EntityMap {
-        entity_map! {
-            "id" => FN_ID.to_string(),
-            "kind" => "dispatcher".to_string(),
-            "contracts" => vec!["callable".to_string()],
-            "languages" => vec!["rust".to_string()],
-        }
-    }
-
     fn full_context(&self) -> OverlayContext {
         let mut answers = EntityMap::new();
         answers.insert(CTX_DISPATCHER_DESCRIPTOR, box_reflect(self.descriptor()));
@@ -151,6 +141,15 @@ impl KernelDispatcher for FnKernel {
         FN_ID
     }
 
+    fn descriptor(&self) -> EntityMap {
+        entity_map! {
+            "id" => FN_ID.to_string(),
+            "kind" => "dispatcher".to_string(),
+            "contracts" => vec!["callable".to_string()],
+            "languages" => vec!["rust".to_string()],
+        }
+    }
+
     async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
         Ok(Box::new(self.full_context()))
     }
@@ -183,27 +182,36 @@ impl KernelDispatcher for FnKernel {
                 UnsupportedSignature(kind.as_str().to_string()),
             )));
         }
-        let slug = Self::dynrt_of(cell)
-            .and_then(|d| d.get_str(DYNRT_FN))
-            .ok_or_else(|| {
+        let dynrt = Self::dynrt_of(cell);
+        let args = Self::args_of(cell);
+        // an inline handler payload rides in the cell itself and takes
+        // precedence over the registry slug
+        let inline = dynrt
+            .and_then(|d| d.get(DYNRT_HANDLER))
+            .and_then(|h| h.reflect_as_any().downcast_ref::<InlineHandler>());
+        let handler: &dyn Handler = if let Some(inline) = inline {
+            &*inline.0
+        } else {
+            let slug = dynrt.and_then(|d| d.get_str(DYNRT_FN)).ok_or_else(|| {
                 KernelDispatcherError::NotFound(
                     "callable cell has no metadata.dynrt.fn".to_string(),
                 )
             })?;
-        let entry = self.registry.get(slug).ok_or_else(|| {
-            KernelDispatcherError::NotFound(format!("no fn registered for slug {slug:?}"))
-        })?;
-        let args = Self::args_of(cell);
-        for required in &entry.required_args {
-            if !args.contains_key(required) {
-                return Err(KernelDispatcherError::Adapter(Box::new(
-                    FnError::MissingArg {
-                        slug: slug.to_string(),
-                        arg: required.clone(),
-                    },
-                )));
+            let entry = self.registry.get(slug).ok_or_else(|| {
+                KernelDispatcherError::NotFound(format!("no fn registered for slug {slug:?}"))
+            })?;
+            for required in &entry.required_args {
+                if !args.contains_key(required) {
+                    return Err(KernelDispatcherError::Adapter(Box::new(
+                        FnError::MissingArg {
+                            slug: slug.to_string(),
+                            arg: required.clone(),
+                        },
+                    )));
+                }
             }
-        }
+            &*entry.handler
+        };
         // hooks are this adapter's policy: begin before, output/end after —
         // but never for hook cells themselves (they carry metadata.dynrt.hook)
         let is_hook = Self::dynrt_of(cell).is_some_and(|d| d.contains_key(DYNRT_HOOK));
@@ -218,7 +226,7 @@ impl KernelDispatcher for FnKernel {
                     .await?;
             }
         }
-        let mut result = entry.handler.call(ctx, &args).await?;
+        let mut result = handler.call(ctx, &args).await?;
         if let Some(hooks) = &hooks {
             if let Some(output) = hook_cell(hooks, HOOK_OUTPUT) {
                 let transformed = self

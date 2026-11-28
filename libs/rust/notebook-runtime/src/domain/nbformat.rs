@@ -42,6 +42,20 @@ pub const DYNRT_HOOK: &str = "hook";
 /// resolution from here instead of looking the kernel up again.
 pub const DYNRT_KERNEL: &str = "kernel";
 
+/// `metadata.dynrt.handler`: an INLINE callable handler payload (an
+/// `InlineHandler` — the reference carried the function itself, not a slug).
+/// In-program only; never JSON-representable, so it cannot cross the wire.
+pub const DYNRT_HANDLER: &str = "handler";
+
+/// `metadata.dynrt.locator`: the resolved locator `id()` that produced this cell.
+pub const DYNRT_LOCATOR: &str = "locator";
+
+/// `metadata.dynrt.locators` / `metadata.dynrt.kernels`: the routing HINT
+/// arrays copied from the reference (`locators`/`kernels` props), so the
+/// hints track into the cell all the way to `execute`.
+pub const DYNRT_LOCATORS: &str = "locators";
+pub const DYNRT_KERNELS: &str = "kernels";
+
 /// The resolved (or hinted) kernel id of a cell: `metadata.dynrt.kernel` as a
 /// string, when present.
 pub fn kernel_id_of(cell: &EntityMap) -> Option<&str> {

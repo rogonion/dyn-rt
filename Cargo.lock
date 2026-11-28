@@ -212,6 +212,7 @@ dependencies = [
  "dyn-rt-metadatamodel",
  "dyn-rt-notebook-runtime",
  "dyn-rt-path",
+ "dyn-rt-path-notebook",
  "dyn-rt-reflect",
  "dyn-rt-schema",
  "dyn-rt-shared",
@@ -260,6 +261,17 @@ dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "regex",
+]
+
+[[package]]
+name = "dyn-rt-path-notebook"
+version = "1.1.0"
+dependencies = [
+ "async-trait",
+ "dyn-rt-notebook-runtime",
+ "dyn-rt-path",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
 ]
 
 [[package]]

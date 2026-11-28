@@ -29,14 +29,17 @@ let mut registry = ComposedPathRegistry::new();
 // register canonical patterns (alias spellings like $["store"].book collide with $.store.book)
 register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", (), SetMode::FailIfExists).unwrap();
 register_path(&RegexPathTokenizer, &mut registry, "price", "$.store.book[*].price", (), SetMode::FailIfExists).unwrap();
-register_path(&RegexPathTokenizer, &mut registry, "default", "$[*]", (), SetMode::FailIfExists).unwrap();
+register_path(&RegexPathTokenizer, &mut registry, "rootwild", "$[*]", (), SetMode::FailIfExists).unwrap();
 
 // score matching against a concrete path, best first:
-// exact literals (direct family) > wildcards (cousins) > recursive descent (clan) > root default
+// exact literals (direct family) > wildcards (cousins) > recursive descent (clan) > root-level (least specific)
 let hits = registry.lineage().matching(&path::parse("$.store.book[0].price"));
-assert_eq!(hits[0].name, "book");    // exact ancestor wins
-assert_eq!(hits[1].name, "price");   // wildcard-involving pattern next
-assert_eq!(hits[2].name, "default"); // root-level `$[*]` last
+assert_eq!(hits[0].name, "book");     // exact ancestor wins
+assert_eq!(hits[1].name, "price");    // wildcard-involving pattern next
+assert_eq!(hits[2].name, "rootwild"); // root-level `$[*]` last (it matches every path)
+// note: a root-level pattern is NOT a "default" — it is just the least specific
+// pattern. A default is whatever the consumer explicitly designates (e.g. a
+// dedicated default slot), never inferred from `$`/`*`.
 
 // lineage queries answer nearest-first (parent before grandparent, …)
 let price = PathPattern::new(path::parse("$.store.book[*].price")).unwrap();

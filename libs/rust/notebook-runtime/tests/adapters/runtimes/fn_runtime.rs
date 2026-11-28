@@ -553,6 +553,63 @@ fn fn_runtime_cases() {
                 ..ProbeExpect::default()
             },
         },
+        FnCase {
+            test_title: Some(
+                "an inline handler in the fn prop runs end-to-end without any registry entry".to_string(),
+            ),
+            run: || {
+                let runtime = FnRuntime::new().into_runtime();
+                let reference = dyn_rt_notebook_runtime::adapters::runtimes::fn_inline(
+                    handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
+                    entity_map! { "n" => 41i64 },
+                );
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    value: outcome.as_ref().ok().and_then(|r| r.get_i64("value")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(42),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "an inline handler takes precedence over a registered slug in the same cell".to_string(),
+            ),
+            run: || {
+                let fnrt = FnRuntime::new().register(
+                    "add",
+                    &[],
+                    handler(|_ctx, _args| Ok(entity_map! { "value" => 999i64 })),
+                );
+                // locate a slug reference, then graft the inline handler onto the cell
+                let mut reference = reference_fn("add", entity_map! {});
+                reference.insert(
+                    "fn",
+                    box_reflect(dyn_rt_notebook_runtime::adapters::runtimes::InlineHandler(
+                        std::rc::Rc::from(handler(|_ctx, _args| {
+                            Ok(entity_map! { "value" => 1i64 })
+                        })),
+                    )),
+                );
+                let outcome = block_on(fnrt.locator.locate(&reference));
+                let cell = outcome.expect("locate");
+                let prepared = block_on(fnrt.kernel.prepare(&cell)).expect("prepare");
+                let result = block_on(fnrt.kernel.execute(&prepared.cell, prepared.context.as_ref()));
+                Probe {
+                    error: result.as_ref().err().map(|e| e.to_string()),
+                    value: result.as_ref().ok().and_then(|r| r.get_i64("value")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(1),
+                ..ProbeExpect::default()
+            },
+        },
     ];
 
     let mut report = TestReport::new(
