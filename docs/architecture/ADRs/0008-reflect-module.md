@@ -1,6 +1,6 @@
 # ADR 0008 — The reflect module (general-purpose runtime reflection)
 
-- Status: accepted
+- Status: accepted (the `shared::Value` adapters were removed by ADR 0016; `serde_json::Value` via the `serde-json` feature is the JSON representation)
 - Date: 2026-11-11
 
 ## Context

@@ -7,9 +7,11 @@
 //!   and the six shape traits)
 //! - `application.rs`: thin semantic helpers (`kind_of`, `children`, one
 //!   `as_*` downcast pair per kind, `reflect_with_inner*`)
-//! - `adapters/`: `impl Reflect` for `shared::Value` and std types, one file
+//! - `adapters/`: `impl Reflect` for std types and, behind the `serde-json`
+//!   feature, `serde_json::Value` (the JSON value representation), one file
 //!   per `ReflectKind` so the folder listing shows which built-in types are
-//!   covered — the only place importing `dyn-rt-shared`
+//!   covered — the only place importing external crates (`serde_json`,
+//!   feature-gated)
 
 pub mod adapters;
 pub mod application;

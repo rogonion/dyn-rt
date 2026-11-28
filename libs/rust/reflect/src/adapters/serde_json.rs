@@ -1,11 +1,11 @@
 //! Serde adapter (feature `serde-json`): `impl Reflect` for `serde_json::Value`
 //! and its `Number` / `Map` parts, so serde-parsed JSON participates in the
-//! reflection engine. This is the only file in the crate that imports
-//! `serde_json` (ADR 0002).
+//! reflection engine. This is the crate's JSON value representation and the
+//! only file in the crate that imports `serde_json` (ADR 0002).
 //!
 //! `serde_json::Value` is an enum (`Null/Bool/Number/String/Array/Object`),
 //! so it gets the full `ReflectEnum` shape; instances route by variant for
-//! map/sequence/scalar access, mirroring the `shared::Value` adapter.
+//! map/sequence/scalar access.
 
 use std::any::{Any, TypeId, type_name};
 
@@ -14,7 +14,7 @@ use serde_json::{Map, Number, Value};
 use super::{into_t, unsupported};
 use crate::domain::{
     Reflect, ReflectEnum, ReflectKind, ReflectMap, ReflectNew, ReflectRef, ReflectRefMut,
-    ReflectSequence, TypeInfo, VariantInfo, type_info,
+    ReflectSequence, TypeInfo, VariantInfo, register_type_info, type_info,
 };
 use crate::error::ReflectError;
 
@@ -81,6 +81,16 @@ impl Reflect for Value {
     fn reflect_kind() -> ReflectKind {
         // Nominal enum at the type level; instances route by variant.
         ReflectKind::Enum
+    }
+
+    fn reflect_type_info() -> &'static TypeInfo {
+        // carry the Null constructor so TypeInfo::construct() works (the
+        // zero of a JSON value is Null — used by manipulation's set)
+        register_type_info(TypeId::of::<Value>(), TypeInfo::of_constructible::<Value>)
+    }
+
+    fn reflect_zero(&self) -> Option<Box<dyn Reflect>> {
+        Some(<Value as ReflectNew>::reflect_new())
     }
 
     fn reflect_scalar_i64(&self) -> Option<i64> {

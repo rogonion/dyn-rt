@@ -7,8 +7,8 @@ mod common;
 
 use dyn_rt_reflect::{Reflect, TypeInfo, box_reflect};
 use dyn_rt_schema::application::convert_by_type_info;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
 struct ConvertCase {
     test_title: Option<String>,
@@ -73,10 +73,10 @@ fn convert_by_type_info_cases() {
             test_title = "same concrete type clones as-is"
         ),
         convert_case!(
-            box_reflect(Value::from(9_i64)),
+            box_reflect(json!(9)),
             dyn_rt_reflect::type_info::<i64>(),
             Ok("i64:9".to_string()),
-            test_title = "shared Value number unwraps into i64"
+            test_title = "json Value number unwraps into i64"
         ),
         convert_case!(
             box_reflect("not-a-number".to_string()),

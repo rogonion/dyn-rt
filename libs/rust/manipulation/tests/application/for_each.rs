@@ -7,8 +7,8 @@ use crate::common::*;
 use dyn_rt_manipulation::{are_equal, for_each};
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
 struct ForEachCase {
     test_title: Option<String>,
@@ -42,56 +42,41 @@ fn rv<T>(value: T) -> T {
 fn for_each_cases() {
     let test_data: Vec<ForEachCase> = vec![
         for_each_case!(
-            Value::object([
-                (
-                    "one",
-                    Value::from(vec![Value::from(1i64), Value::from(2i64)])
-                ),
-                ("two", Value::from(3i64)),
-            ]),
+            json!({
+                "one": [1, 2],
+                "two": 3,
+            }),
             "$[*]",
-            [
-                rv(Value::from(vec![Value::from(1i64), Value::from(2i64)])),
-                rv(Value::from(3i64))
-            ],
+            [rv(json!([1, 2])), rv(json!(3))],
             test_title = "for_each visits every wildcard match"
         ),
         for_each_case!(
-            Value::from(vec![
-                Value::from(10i64),
-                Value::from(20i64),
-                Value::from(30i64)
-            ]),
+            json!([10, 20, 30]),
             "$[0,-1]",
-            [rv(Value::from(10i64)), rv(Value::from(30i64))],
+            [rv(json!(10)), rv(json!(30))],
             test_title = "for_each over union with negative index member"
         ),
         for_each_case!(
-            Value::object([(
-                "items",
-                Value::from(vec![
-                    Value::object([("Name", Value::from("a"))]),
-                    Value::object([("Other", Value::from("x"))]),
-                    Value::object([("Name", Value::from("b"))]),
-                ])
-            )]),
+            json!({
+                "items": [
+                    { "Name": "a" },
+                    { "Other": "x" },
+                    { "Name": "b" },
+                ]
+            }),
             "$..Name",
-            [rv(Value::from("a")), rv(Value::from("b"))],
+            [rv(json!("a")), rv(json!("b"))],
             test_title = "for_each over recursive descent collects all matches"
         ),
         for_each_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64)
-            ]),
+            json!([1, 2, 3]),
             "$[*]",
-            [rv(Value::from(1i64))],
+            [rv(json!(1))],
             stop_after = 1,
             test_title = "callback returning false stops iteration early"
         ),
         for_each_case!(
-            Value::object([("a", Value::from(1i64))]),
+            json!({ "a": 1 }),
             "$.missing",
             [],
             test_title = "for_each over a non-matching path visits nothing"

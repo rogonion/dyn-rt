@@ -9,7 +9,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
-# fixtures reuse the shared value model and reflection so every module's test
-# suites can share the same test shapes (go's misc_test.go)
-dyn-rt-shared = { path = "../shared", version = "2.0.0" }
+# fixtures use native Rust container types (HashMap/Vec of native scalars)
+# plus reflection, so every module's test suites can share the same test
+# shapes (go's misc_test.go) without pulling in a value-model crate
 dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }

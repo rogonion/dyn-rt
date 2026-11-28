@@ -8,8 +8,7 @@ use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::filter::DataFilter;
 use dyn_rt_metadatamodel::filter::domain::{condition, condition_props, field_type, query};
-use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, entity_map};
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -114,50 +113,53 @@ fn user_profile_model() -> MetadataModel {
 }
 
 // ---------------------------------------------------------------------------
-// query condition builders
+// query condition builders (query documents are entity maps, like the model)
 // ---------------------------------------------------------------------------
 
-fn q_logical(operator: &str, negate: bool, conditions: Vec<Value>) -> Value {
-    Value::object([
-        (query::TYPE, Value::from(query::TYPE_LOGICAL_OPERATOR)),
-        (query::LOGICAL_OPERATOR, Value::from(operator)),
-        (query::NEGATE, Value::from(negate)),
-        (query::VALUE, Value::from(conditions)),
-    ])
+/// A `"key" => value` map from entries (the map stored under a query key).
+fn entries_map(entries: Vec<(&str, EntityMap)>) -> EntityMap {
+    let mut map = EntityMap::new();
+    for (key, value) in entries {
+        map.insert(key, box_reflect(value));
+    }
+    map
 }
 
-fn q_field_group(negate: bool, entries: Vec<(&str, Value)>) -> Value {
-    Value::object([
-        (query::TYPE, Value::from(query::TYPE_FIELD_GROUP)),
-        (query::NEGATE, Value::from(negate)),
-        (query::VALUE, Value::object(entries)),
-    ])
+fn q_logical(operator: &str, negate: bool, conditions: Vec<EntityMap>) -> EntityMap {
+    entity_map! {
+        query::TYPE => query::TYPE_LOGICAL_OPERATOR.to_string(),
+        query::LOGICAL_OPERATOR => operator.to_string(),
+        query::NEGATE => negate,
+        query::VALUE => conditions,
+    }
 }
 
-fn conditions(entries: Vec<(&str, Value)>) -> Value {
-    Value::object(entries)
+fn q_field_group(negate: bool, entries: Vec<(&str, EntityMap)>) -> EntityMap {
+    entity_map! {
+        query::TYPE => query::TYPE_FIELD_GROUP.to_string(),
+        query::NEGATE => negate,
+        query::VALUE => entries_map(entries),
+    }
 }
 
-fn number_cond_value(value: i64) -> Value {
-    Value::object([
-        (
-            condition_props::ASSUMED_FIELD_TYPE,
-            Value::from(field_type::NUMBER),
-        ),
-        (condition_props::VALUE, Value::from(value)),
-    ])
+fn conditions(entries: Vec<(&str, EntityMap)>) -> EntityMap {
+    entries_map(entries)
 }
 
-fn text_cond(name: &str, value: &str) -> Value {
+fn number_cond_value(value: i64) -> EntityMap {
+    entity_map! {
+        condition_props::ASSUMED_FIELD_TYPE => field_type::NUMBER.to_string(),
+        condition_props::VALUE => value,
+    }
+}
+
+fn text_cond(name: &str, value: &str) -> EntityMap {
     conditions(vec![(
         name,
-        Value::object([
-            (
-                condition_props::ASSUMED_FIELD_TYPE,
-                Value::from(field_type::TEXT),
-            ),
-            (condition_props::VALUE, Value::from(value)),
-        ]),
+        entity_map! {
+            condition_props::ASSUMED_FIELD_TYPE => field_type::TEXT.to_string(),
+            condition_props::VALUE => value.to_string(),
+        },
     )])
 }
 
@@ -237,7 +239,7 @@ struct FilterCase {
     test_title: Option<String>,
     source: fn() -> Box<dyn Reflect>,
     model: fn() -> MetadataModel,
-    query: Value,
+    query: EntityMap,
     root_json_path_key: &'static str,
     root_json_path_to_value: &'static str,
     expected_exclude: Vec<usize>,
@@ -314,7 +316,7 @@ fn filter_data_cases() {
                             address_key,
                             conditions(vec![(
                                 condition::NO_OF_ENTRIES_GREATER_THAN,
-                                Value::object([(condition_props::VALUE, Value::from(1i64))]),
+                                entity_map! { condition_props::VALUE => 1i64 },
                             )]),
                         )],
                     ),
@@ -350,14 +352,11 @@ fn filter_data_cases() {
                     created_key,
                     conditions(vec![(
                         condition::GREATER_THAN,
-                        Value::object([
-                            (
-                                condition_props::ASSUMED_FIELD_TYPE,
-                                Value::from(field_type::TIMESTAMP)
-                            ),
-                            (condition_props::DATE_TIME_FORMAT, Value::from("yyyy-mm-dd")),
-                            (condition_props::VALUE, Value::from("2024-01-01T00:00:00Z")),
-                        ]),
+                        entity_map! {
+                            condition_props::ASSUMED_FIELD_TYPE => field_type::TIMESTAMP.to_string(),
+                            condition_props::DATE_TIME_FORMAT => "yyyy-mm-dd".to_string(),
+                            condition_props::VALUE => "2024-01-01T00:00:00Z".to_string(),
+                        },
                     )]),
                 )],
             ),
@@ -374,20 +373,14 @@ fn filter_data_cases() {
                     name_key,
                     conditions(vec![(
                         condition::EQUAL_TO,
-                        Value::object([
-                            (
-                                condition_props::ASSUMED_FIELD_TYPE,
-                                Value::from(field_type::TEXT)
-                            ),
-                            (condition_props::CASE_INSENSITIVE, Value::from(true)),
-                            (
-                                condition_props::VALUES,
-                                Value::from(vec![
-                                    Value::from("product 1"),
-                                    Value::from("PRODUCT 3"),
-                                ]),
-                            ),
-                        ]),
+                        entity_map! {
+                            condition_props::ASSUMED_FIELD_TYPE => field_type::TEXT.to_string(),
+                            condition_props::CASE_INSENSITIVE => true,
+                            condition_props::VALUES => vec![
+                                "product 1".to_string(),
+                                "PRODUCT 3".to_string(),
+                            ],
+                        },
                     )]),
                 )],
             ),
@@ -398,7 +391,7 @@ fn filter_data_cases() {
         filter_case!(
             products,
             product_model,
-            Value::object([(query::TYPE, Value::from("Nope"))]),
+            entity_map! { query::TYPE => "Nope".to_string() },
             vec![],
             expect_error = "unknown query condition type",
             test_title = "unknown query condition type errors"
@@ -406,7 +399,7 @@ fn filter_data_cases() {
         filter_case!(
             products,
             product_model,
-            Value::object([(query::TYPE, Value::from("Nope"))]),
+            entity_map! { query::TYPE => "Nope".to_string() },
             vec![0, 1, 2, 3],
             silence = true,
             test_title = "silenced errors make the condition false, excluding all"

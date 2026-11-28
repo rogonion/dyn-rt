@@ -34,7 +34,7 @@ that draft, so the spec and the repo's ADRs agree.
   `Box<dyn Reflect>` and `Reflect` deliberately allows non-`Send` values
   (e.g. `RefCell`), so the runner is single-task (a `Send` variant can come
   later as an adapter). No `serde`/`regex` in domain or application
-  (ADR 0002) — the JSON carrier is `shared::Value`, serde only in adapters.
+  (ADR 0002/0016) — JSON values are `serde_json::Value` via reflect's `serde-json` adapter; serde only in adapters.
 - **Execution models (the kernel signature family):** the `Kernel` port has
   one method per model, named after the
   [`ExecutionKind`](libs/rust/runner/src/domain/run.rs) variants (names chosen

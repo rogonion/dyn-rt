@@ -9,7 +9,6 @@ use dyn_rt_metadatamodel::core::application::{
 };
 use dyn_rt_metadatamodel::core::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
 use dyn_rt_reflect::{Reflect, entity_map};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -227,7 +226,7 @@ enum ModelOp {
         expected: Cardinality,
     },
     CheckCardinality {
-        value: Value,
+        value: Box<dyn Reflect>,
         cardinality: Cardinality,
         expect_error: Option<&'static str>,
     },
@@ -288,7 +287,7 @@ fn model_cases() {
         ),
         model_case!(
             ModelOp::CheckCardinality {
-                value: Value::from(vec![Value::from(1i64)]),
+                value: Box::new(vec![1i64]),
                 cardinality: Cardinality::Array,
                 expect_error: None,
             },
@@ -296,7 +295,7 @@ fn model_cases() {
         ),
         model_case!(
             ModelOp::CheckCardinality {
-                value: Value::from(1i64),
+                value: Box::new(1i64),
                 cardinality: Cardinality::Array,
                 expect_error: Some("cardinality violation"),
             },
@@ -304,7 +303,7 @@ fn model_cases() {
         ),
         model_case!(
             ModelOp::CheckCardinality {
-                value: Value::from(vec![Value::from(1i64)]),
+                value: Box::new(vec![1i64]),
                 cardinality: Cardinality::Single,
                 expect_error: Some("cardinality violation"),
             },
@@ -312,7 +311,7 @@ fn model_cases() {
         ),
         model_case!(
             ModelOp::CheckCardinality {
-                value: Value::from("text"),
+                value: Box::new("text".to_string()),
                 cardinality: Cardinality::Single,
                 expect_error: None,
             },
@@ -369,8 +368,7 @@ fn model_cases() {
                 cardinality,
                 expect_error,
             } => {
-                let reflected: &dyn Reflect = value;
-                let result = check_value_cardinality(reflected, *cardinality);
+                let result = check_value_cardinality(value.as_ref(), *cardinality);
                 match (expect_error, result) {
                     (Some(fragment), Err(err)) => {
                         if !err.to_string().contains(fragment) {

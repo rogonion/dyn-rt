@@ -3,19 +3,23 @@
 #![allow(dead_code, unused_macros, unused_imports)]
 
 use dyn_rt_reflect::{Reflect, ReflectError};
-use dyn_rt_shared::Value;
+use serde_json::Value;
 
-/// Build an object value from entries (key order kept, duplicate keys replace).
+/// Build an object value from entries (duplicate keys replace in place).
 pub fn obj(entries: Vec<(&str, Value)>) -> Value {
-    Value::object(entries)
+    let mut map = serde_json::Map::new();
+    for (key, value) in entries {
+        map.insert(key.to_string(), value);
+    }
+    Value::Object(map)
 }
 
 /// Build an array value.
 pub fn arr(items: Vec<Value>) -> Value {
-    Value::from(items)
+    Value::Array(items)
 }
 
-/// Downcast a reflected value back to the domain `Value` (panics if not one).
+/// Downcast a reflected value back to the JSON `Value` (panics if not one).
 pub fn value_of(reflected: &dyn Reflect) -> &Value {
     reflected
         .reflect_as_any()

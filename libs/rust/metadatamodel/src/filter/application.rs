@@ -2,14 +2,14 @@
 //! `DataFilter`): evaluate a query condition against every entry of a root
 //! sequence in the source data and return the indexes that DID NOT pass.
 //!
-//! Query condition shapes (go's doc.go example):
+//! Query condition shapes (go's doc.go example; the documents are entity
+//! maps, like the metadata model itself):
 //! - `{"Type": "LogicalOperator", "LogicalOperator": "And"|"Or", "Negate": bool,
 //!     "Value": [<query condition>, ...]}`
 //! - `{"Type": "FieldGroup", "Negate": bool, "Value": {"<schema path key>": {"<condition>": {...}}}}`
 
 use dyn_rt_manipulation::application::DynObject;
-use dyn_rt_reflect::{EntityMap, Reflect, ReflectKind};
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectKind, ReflectRef};
 
 use super::conditions::default_filter_processors;
 use super::domain::{ConditionProcessor, FilterContext, LogicalOperator, query};
@@ -47,12 +47,12 @@ impl<'a> DataFilter<'a> {
         }
     }
 
-    /// Runs `query_condition` against every entry of the root sequence and
-    /// returns the indexes that did NOT pass the filter (go's
-    /// `DataFilter.Filter`).
+    /// Runs `query_condition` (an entity-map document, like the metadata
+    /// model) against every entry of the root sequence and returns the
+    /// indexes that did NOT pass the filter (go's `DataFilter.Filter`).
     pub fn filter(
         &mut self,
-        query_condition: &Value,
+        query_condition: &EntityMap,
         root_json_path_key: &str,
         root_json_path_to_value: &str,
     ) -> Result<Vec<usize>, MetadatamodelError> {
@@ -91,7 +91,7 @@ impl<'a> DataFilter<'a> {
         })?;
 
         let mut exclude_indexes: Vec<usize> = Vec::new();
-        let query_is_empty = query_condition.as_object().is_none_or(|obj| obj.is_empty());
+        let query_is_empty = query_condition.is_empty();
         for (index, element) in elements.iter().enumerate() {
             if query_is_empty {
                 continue; // empty query keeps everything
@@ -108,10 +108,10 @@ impl<'a> DataFilter<'a> {
     /// `isQueryConditionTrue`).
     fn is_query_condition_true(
         &self,
-        query_condition: &Value,
+        query_condition: &EntityMap,
         current_value: &dyn Reflect,
     ) -> Result<bool, MetadatamodelError> {
-        let condition_type = match query_condition.get(query::TYPE).and_then(Value::as_str) {
+        let condition_type = match query_condition.get_str(query::TYPE) {
             Some(t) => t,
             None => {
                 return self.error_or_false(format!("key '{}' is not valid", query::TYPE));
@@ -126,18 +126,23 @@ impl<'a> DataFilter<'a> {
         }
     }
 
-    /// `LogicalOperator` condition: `Value` is an array of sub-conditions
+    /// `LogicalOperator` condition: `Value` is a sequence of sub-conditions
     /// combined with And/Or, then flipped when `Negate` (go's
     /// `isRecursiveLogicalOperatorTrue`).
     fn is_logical_operator_true(
         &self,
-        query_condition: &Value,
+        query_condition: &EntityMap,
         current_value: &dyn Reflect,
     ) -> Result<bool, MetadatamodelError> {
         let negate = negate_of(query_condition);
         let operator = logical_operator_of(self, query_condition)?;
-        let conditions = match query_condition.get(query::VALUE).and_then(Value::as_array) {
-            Some(items) => items,
+        let conditions = match query_condition.get(query::VALUE) {
+            Some(value) => match value.reflect_ref() {
+                ReflectRef::Sequence(sequence) => sequence.reflect_iter().collect::<Vec<_>>(),
+                _ => {
+                    return self.error_or_false(format!("key '{}' is not valid", query::VALUE));
+                }
+            },
             None => {
                 return self.error_or_false(format!("key '{}' is not valid", query::VALUE));
             }
@@ -145,10 +150,10 @@ impl<'a> DataFilter<'a> {
 
         let mut results: Vec<bool> = Vec::new();
         for condition in conditions {
-            if condition.as_object().is_none() {
+            let Some(condition_map) = condition.reflect_as_any().downcast_ref::<EntityMap>() else {
                 return self.error_or_false("condition is not an object".to_string());
-            }
-            let condition_true = self.is_query_condition_true(condition, current_value)?;
+            };
+            let condition_true = self.is_query_condition_true(condition_map, current_value)?;
             results.push(condition_true);
         }
 
@@ -159,30 +164,33 @@ impl<'a> DataFilter<'a> {
         Ok(if negate { !combined } else { combined })
     }
 
-    /// `FieldGroup` condition: `Value` is an object mapping schema path keys
-    /// to per-field conditions, combined with And/Or, then flipped when
+    /// `FieldGroup` condition: `Value` is a map from schema path keys to
+    /// per-field conditions, combined with And/Or, then flipped when
     /// `Negate` (go's `isRecursiveFieldGroupTrue`).
     fn is_field_group_true(
         &self,
-        query_condition: &Value,
+        query_condition: &EntityMap,
         current_value: &dyn Reflect,
     ) -> Result<bool, MetadatamodelError> {
         let negate = negate_of(query_condition);
         let operator = logical_operator_of(self, query_condition)?;
-        let conditions = match query_condition.get(query::VALUE).and_then(Value::as_object) {
-            Some(obj) => obj,
-            None => {
-                return self.error_or_false(format!("key '{}' is not valid", query::VALUE));
-            }
+        let Some(value) = query_condition.get(query::VALUE) else {
+            return self.error_or_false(format!("key '{}' is not valid", query::VALUE));
+        };
+        let ReflectRef::Map(conditions) = value.reflect_ref() else {
+            return self.error_or_false(format!("key '{}' is not valid", query::VALUE));
         };
 
         let mut results: Vec<bool> = Vec::new();
-        for (path_key, condition) in conditions {
-            if condition.as_object().is_none() {
+        for (key, condition) in conditions.reflect_iter() {
+            let Some(path_key) = key.reflect_scalar_string() else {
+                return self.error_or_false("field-group key is not a string".to_string());
+            };
+            let Some(condition_map) = condition.reflect_as_any().downcast_ref::<EntityMap>() else {
                 return self.error_or_false("condition is not an object".to_string());
-            }
+            };
             let condition_true =
-                self.is_field_group_condition_true(path_key, condition, current_value)?;
+                self.is_field_group_condition_true(&path_key, condition_map, current_value)?;
             results.push(condition_true);
         }
 
@@ -200,10 +208,10 @@ impl<'a> DataFilter<'a> {
     fn is_field_group_condition_true(
         &self,
         path_key: &str,
-        query_condition: &Value,
+        query_condition: &EntityMap,
         current_value: &dyn Reflect,
     ) -> Result<bool, MetadatamodelError> {
-        if query_condition.as_object().is_none_or(|obj| obj.is_empty()) {
+        if query_condition.is_empty() {
             return self.error_or_false("query condition is empty".to_string());
         }
 
@@ -214,15 +222,10 @@ impl<'a> DataFilter<'a> {
 
         let mut or_condition_true = false;
         let mut loop_error: Option<MetadatamodelError> = None;
-        let conditions = query_condition
-            .as_object()
-            .ok_or_else(|| MetadatamodelError::Filter {
-                message: "query condition is not an object".to_string(),
-            })?;
 
         let result = DynObject::read_only(current_value).for_each(&segments, &mut |value| {
             // AND over this field's conditions
-            for (condition_key, condition_data) in conditions {
+            for (condition_key, condition_data) in query_condition.iter() {
                 let Some(processor) = self.processor(condition_key) else {
                     if self.silence_errors {
                         continue;
@@ -232,7 +235,20 @@ impl<'a> DataFilter<'a> {
                     });
                     return false;
                 };
-                match processor(self, path_key, condition_key, value, condition_data) {
+                let Some(filter_value) =
+                    condition_data.reflect_as_any().downcast_ref::<EntityMap>()
+                else {
+                    if self.silence_errors {
+                        continue;
+                    }
+                    loop_error = Some(MetadatamodelError::Filter {
+                        message: format!(
+                            "filter condition '{condition_key}' data is not an object"
+                        ),
+                    });
+                    return false;
+                };
+                match processor(self, path_key, condition_key, value, filter_value) {
                     Ok(true) => {}
                     Ok(false) => return true, // this value fails the AND: try the next value
                     Err(err) => {
@@ -307,21 +323,20 @@ impl FilterContext for DataFilter<'_> {
 }
 
 /// The `Negate` flag of a query condition (default false).
-fn negate_of(query_condition: &Value) -> bool {
+fn negate_of(query_condition: &EntityMap) -> bool {
     query_condition
         .get(query::NEGATE)
-        .and_then(Value::as_bool)
+        .and_then(|value| value.reflect_scalar_bool())
         .unwrap_or(false)
 }
 
 /// The `LogicalOperator` of a query condition (default And; must be valid).
 fn logical_operator_of(
     ctx: &DataFilter,
-    query_condition: &Value,
+    query_condition: &EntityMap,
 ) -> Result<LogicalOperator, MetadatamodelError> {
     let raw = query_condition
-        .get(query::LOGICAL_OPERATOR)
-        .and_then(Value::as_str)
+        .get_str(query::LOGICAL_OPERATOR)
         .unwrap_or(query::AND);
     match LogicalOperator::parse(raw) {
         Some(op) => Ok(op),

@@ -9,6 +9,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::domain::{ConvertOptions, SchemaRuntime, ValidateOptions, ValidationOutcome};
+use crate::error::SchemaError;
 use dyn_rt_path::domain::{
     AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments,
 };
@@ -16,10 +18,6 @@ use dyn_rt_reflect::{
     Reflect, ReflectRef, as_enum_mut, as_indirection_mut, as_map_mut, as_sequence_mut,
     as_struct_mut,
 };
-use dyn_rt_shared::Value;
-
-use crate::domain::{ConvertOptions, SchemaRuntime, ValidateOptions, ValidationOutcome};
-use crate::error::SchemaError;
 
 /// Boxed future (the walks recurse over the data structure, mirroring it, so
 /// the async fns are boxed — non-Send, like the notebook-runtime ports).
@@ -43,15 +41,9 @@ fn child_path(
     out
 }
 
-/// String form of a map key (`String` or `Value::String`), when it is one.
+/// String form of a map key, when the key is a `String`.
 fn key_to_string(key: &dyn Reflect) -> Option<String> {
-    if let Some(string) = key.reflect_as_any().downcast_ref::<String>() {
-        return Some(string.clone());
-    }
-    if let Some(Value::String(string)) = key.reflect_as_any().downcast_ref::<Value>() {
-        return Some(string.clone());
-    }
-    None
+    key.reflect_as_any().downcast_ref::<String>().cloned()
 }
 
 /// Validate `data` and all its descendants: at each node, `validate_at` runs

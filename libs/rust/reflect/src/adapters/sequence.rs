@@ -1,92 +1,15 @@
-//! Sequence adapters: `ReflectSequence` for `shared::Value` arrays, and
-//! `Vec<T>` as a generic sequence.
+//! Sequence adapters: `Vec<T>` and fixed-size arrays `[T; N]` as generic
+//! sequences. The JSON array representation (`serde_json::Value::Array`) is
+//! covered by the `serde-json` adapter in `serde_json.rs`.
 
 use std::any::{Any, TypeId, type_name};
 
-use dyn_rt_shared::Value;
-
-use super::{cloned_t, into_t, into_value, unsupported};
+use super::{cloned_t, into_t, unsupported};
 use crate::domain::{
     Reflect, ReflectKind, ReflectNew, ReflectRef, ReflectRefMut, ReflectSequence, TypeInfo,
     type_info,
 };
 use crate::error::ReflectError;
-
-impl ReflectSequence for Value {
-    fn reflect_get(&self, index: usize) -> Option<&dyn Reflect> {
-        self.as_array()?
-            .get(index)
-            .map(|value| value as &dyn Reflect)
-    }
-
-    fn reflect_length(&self) -> usize {
-        self.as_array().map_or(0, |items| items.len())
-    }
-
-    fn reflect_set_index(
-        &mut self,
-        index: usize,
-        value: Box<dyn Reflect>,
-    ) -> Result<(), ReflectError> {
-        let value = into_value(value)?;
-        match self {
-            Value::Array(items) => {
-                if index >= items.len() {
-                    return Err(ReflectError::IndexOutOfBounds {
-                        index,
-                        length: items.len(),
-                        type_name: self.reflect_type_name().to_string(),
-                    });
-                }
-                items[index] = value;
-                Ok(())
-            }
-            _ => Err(unsupported("reflect_set_index", self.reflect_type_name())),
-        }
-    }
-
-    fn reflect_push(&mut self, value: Box<dyn Reflect>) -> Result<(), ReflectError> {
-        let value = into_value(value)?;
-        match self {
-            Value::Array(items) => {
-                items.push(value);
-                Ok(())
-            }
-            _ => Err(unsupported("reflect_push", self.reflect_type_name())),
-        }
-    }
-
-    fn reflect_delete_index(&mut self, index: usize) -> Result<(), ReflectError> {
-        match self {
-            Value::Array(items) => {
-                if index >= items.len() {
-                    return Err(ReflectError::IndexOutOfBounds {
-                        index,
-                        length: items.len(),
-                        type_name: self.reflect_type_name().to_string(),
-                    });
-                }
-                items.remove(index);
-                Ok(())
-            }
-            _ => Err(unsupported(
-                "reflect_delete_index",
-                self.reflect_type_name(),
-            )),
-        }
-    }
-
-    fn reflect_iter<'a>(&'a self) -> Box<dyn Iterator<Item = &'a dyn Reflect> + 'a> {
-        match self.as_array() {
-            Some(items) => Box::new(items.iter().map(|value| value as &dyn Reflect)),
-            None => Box::new(std::iter::empty()),
-        }
-    }
-
-    fn reflect_element_type_info(&self) -> &'static TypeInfo {
-        type_info::<Value>()
-    }
-}
 
 impl<T: Reflect> Reflect for Vec<T> {
     fn reflect_type_name(&self) -> &'static str {

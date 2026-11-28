@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt"
-description = "dyn-rt dynamic runtime: one crate, per-module features (ADR 0003/0007/0010). Modules: path, schema, manipulation, reflect, json (JSON value model only), metadatamodel, notebook-runtime, path-notebook."
+description = "dyn-rt dynamic runtime: one crate, per-module features (ADR 0003/0007/0016). Modules: path, schema, manipulation, reflect, metadatamodel, notebook-runtime, path-notebook. JSON values are serde_json::Value via reflect's serde-json adapter; there is no built-in JSON value model anymore (ADR 0016 overrules ADR 0010)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,9 +10,7 @@ keywords = ["dynamic-runtime", "jsonpath", "reflection", "schema", "metadata-mod
 categories = ["data-structures", "parsing", "encoding"]
 
 [features]
-default = ["json", "path", "schema", "manipulation", "reflect"]
-# the JSON value model (Value/Number/JsonError) — dyn_rt::json
-json = ["dep:dyn-rt-shared"]
+default = ["path", "schema", "manipulation", "reflect"]
 path = ["dep:dyn-rt-path"]
 schema = ["dep:dyn-rt-schema", "path", "reflect"]
 manipulation = ["dep:dyn-rt-manipulation", "schema", "reflect"]
@@ -21,7 +19,10 @@ deser = ["dep:dyn-rt-schema", "dyn-rt-schema/deser"]
 # schema converter/validator registries executed in-process through the
 # notebook-runtime fn kernel (ADR 0014: ComposedSchemaRuntime::with_fn_kernel)
 schema-fn = ["schema", "notebook-runtime", "path-notebook", "dyn-rt-schema/fn"]
-reflect = ["dep:dyn-rt-reflect", "dep:dyn-rt-shared"]
+reflect = ["dep:dyn-rt-reflect"]
+# serde_json::Value as a reflected JSON value (the JSON representation in
+# the Rust ports; serde stays in adapters per ADR 0002)
+serde-json = ["reflect", "dyn-rt-reflect/serde-json", "dep:serde_json"]
 metadatamodel = ["dep:dyn-rt-metadatamodel", "manipulation"]
 # the notebook-runtime module (ADR 0011): NotebookRuntime provider port over
 # Locator/KernelDispatcher/NotebookCellExecutor + adapters (FnRuntime,
@@ -50,5 +51,9 @@ dyn-rt-metadatamodel = { path = "../../../libs/rust/metadatamodel", version = "2
 dyn-rt-notebook-runtime = { path = "../../../libs/rust/notebook-runtime", version = "2.0.0", optional = true }
 dyn-rt-path-notebook = { path = "../../../libs/rust/path-notebook", version = "2.0.0", optional = true }
 dyn-rt-reflect = { path = "../../../libs/rust/reflect", version = "2.0.0", optional = true }
-dyn-rt-shared = { path = "../../../libs/rust/shared", version = "2.0.0", optional = true }
+# used only via the serde-json feature (reflect's serde-json adapter)
+serde_json = { version = "1", features = ["preserve_order"], optional = true }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
 

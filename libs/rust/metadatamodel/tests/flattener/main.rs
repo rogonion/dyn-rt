@@ -6,10 +6,11 @@
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
-use dyn_rt_metadatamodel::flattener::Flattener;
+use dyn_rt_metadatamodel::flattener::{FlattenedTable, Flattener};
+use dyn_rt_metadatamodel::groupindex::render_stable_string;
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
 // ---------------------------------------------------------------------------
 // source data shapes (go's testdata.User/Product/Employee with slice fields)
@@ -389,28 +390,48 @@ fn employee_single_profile() -> Box<dyn Reflect> {
 }
 
 // ---------------------------------------------------------------------------
-// expected-table helpers
+// expected-table helpers (cells are cloned reflected source values — native
+// types here; compared with `are_equal` against the flattener's result table)
 // ---------------------------------------------------------------------------
 
-/// A cell is always an array (the flattener's array formality).
-fn cell(items: Vec<Value>) -> Value {
-    Value::from(items)
+/// Box a native value as a table cell.
+fn cell<T: Reflect + 'static>(value: T) -> Box<dyn Reflect> {
+    Box::new(value)
 }
 
-fn cells(values: Vec<i64>) -> Value {
-    cell(values.into_iter().map(Value::from).collect())
+/// An i64 field's whole value (`Vec<i64>`) as a cell.
+fn cells(values: Vec<i64>) -> Box<dyn Reflect> {
+    cell(values)
 }
 
-fn str_cells(values: Vec<&str>) -> Value {
-    cell(values.into_iter().map(Value::from).collect())
+/// A string field's whole value (`Vec<String>`) as a cell.
+fn str_cells(values: Vec<&str>) -> Box<dyn Reflect> {
+    cell(
+        values
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>(),
+    )
 }
 
-fn table(rows: Vec<Vec<Value>>) -> Value {
-    Value::from(rows.into_iter().map(Value::from).collect::<Vec<_>>())
+fn table(rows: Vec<Vec<Box<dyn Reflect>>>) -> FlattenedTable {
+    rows
 }
 
-fn table_of(result: &dyn_rt_metadatamodel::flattener::FlattenedTable) -> Value {
-    table(result.clone())
+/// Renders a table for failure messages (each cell via the groupindex
+/// stable-string renderer).
+fn render_table(table: &FlattenedTable) -> String {
+    let rows: Vec<String> = table
+        .iter()
+        .map(|row| {
+            let cells: Vec<String> = row
+                .iter()
+                .map(|cell| render_stable_string(cell.as_ref()))
+                .collect();
+            format!("[{}]", cells.join(", "))
+        })
+        .collect();
+    format!("[{}]", rows.join(", "))
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +442,7 @@ struct FlattenCase {
     test_title: Option<String>,
     model: fn() -> MetadataModel,
     source: fn() -> Box<dyn Reflect>,
-    expected: Value,
+    expected: FlattenedTable,
 }
 
 macro_rules! flatten_case {
@@ -472,12 +493,12 @@ fn flatten_cases() {
                 vec![
                     cells(vec![1]),
                     str_cells(vec!["Laptop"]),
-                    cell(vec![Value::from(999.99)])
+                    cell(vec![999.99f64])
                 ],
                 vec![
                     cells(vec![2]),
                     str_cells(vec!["Mouse"]),
-                    cell(vec![Value::from(25.50)])
+                    cell(vec![25.50f64])
                 ],
             ]),
             test_title = "array of products flattens to one row per product (go case 3)"
@@ -526,12 +547,12 @@ fn flatten_cases() {
             ]),
             test_title = "multiple employees/profiles/addresses produce the cartesian product of 4 rows (go case 5)"
         ),
-        // single-cardinality scalar field: cell wraps the scalar
+        // single-cardinality scalar field: the cell is the cloned scalar itself
         flatten_case!(
             user_bio_model,
             user_with_bio,
-            table(vec![vec![cells(vec![7]), cell(vec![Value::from(true)])]]),
-            test_title = "single-cardinality field reads the scalar and wraps it in a cell array"
+            table(vec![vec![cells(vec![7]), cell(true)]]),
+            test_title = "single-cardinality field reads the scalar as the cell"
         ),
         // single-cardinality group: no array branching, children read under the object
         flatten_case!(
@@ -554,11 +575,11 @@ fn flatten_cases() {
             Ok(mut flattener) => {
                 match block_on(flattener.flatten(&DynObject::read_only(source.as_ref()))) {
                     Ok(()) => {
-                        let got = table_of(flattener.result());
-                        if !are_equal(&got, &case.expected) {
+                        if !are_equal(flattener.result(), &case.expected) {
                             report.fail_case(format!(
-                                "table: expected {:?}, got {:?}",
-                                case.expected, got
+                                "table: expected {}, got {}",
+                                render_table(&case.expected),
+                                render_table(flattener.result())
                             ));
                         }
                     }
@@ -580,7 +601,13 @@ fn write_to_destination_case() {
     report.begin_case("products table writes into a pre-sized 2D destination");
 
     let model = product_model();
-    let source = products();
+    // JSON source: the flattener clones the source values, so the cells are
+    // serde_json::Value and a serde_json 2D destination takes them via the
+    // same-concrete-type clone path.
+    let source = json!([
+        {"ID": [1], "Name": ["Laptop"], "Price": [999.99]},
+        {"ID": [2], "Name": ["Mouse"], "Price": [25.50]}
+    ]);
     let mut flattener = match Flattener::new(&model) {
         Ok(f) => f,
         Err(err) => {
@@ -589,27 +616,25 @@ fn write_to_destination_case() {
             return;
         }
     };
-    if let Err(err) = block_on(flattener.flatten(&DynObject::read_only(source.as_ref()))) {
+    if let Err(err) = block_on(flattener.flatten(&DynObject::read_only(&source))) {
         report.fail_case(format!("flatten failed: {err}"));
         report.finish();
         return;
     }
 
     // pre-size the destination 2 rows x 3 cols
-    let mut destination = Value::from(vec![
-        Value::from(vec![Value::Null, Value::Null, Value::Null]),
-        Value::from(vec![Value::Null, Value::Null, Value::Null]),
-    ]);
+    let mut destination = json!([[null, null, null], [null, null, null]]);
     if let Err(err) =
         block_on(flattener.write_to_destination(&mut DynObject::new(&mut destination)))
     {
         report.fail_case(format!("write_to_destination failed: {err}"));
     } else {
-        let expected = table_of(flattener.result());
+        let expected = json!([[[1], ["Laptop"], [999.99]], [[2], ["Mouse"], [25.50]]]);
         if !are_equal(&destination, &expected) {
             report.fail_case(format!(
-                "destination: expected {:?}, got {:?}",
-                expected, destination
+                "destination: expected {}, got {}",
+                render_stable_string(&expected),
+                render_stable_string(&destination)
             ));
         }
     }

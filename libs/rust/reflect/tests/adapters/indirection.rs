@@ -2,8 +2,8 @@
 
 use crate::common::{error_kind, obj, value_of};
 use dyn_rt_reflect::{Reflect, ReflectKind, ReflectRefMut, kind_of, reflect_with_inner};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::Value;
 
 enum IndOp {
     Kind(&'static str),

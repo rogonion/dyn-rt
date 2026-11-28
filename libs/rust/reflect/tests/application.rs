@@ -1,6 +1,7 @@
 //! Data-driven suites for the reflect APPLICATION layer (ADR 0004): kind_of,
-//! children, the as_* downcasts, reflect_with_inner. Subjects are domain
-//! Values (adapter impls) since the domain itself defines no concrete types.
+//! children, the as_* downcasts, reflect_with_inner. Subjects are
+//! `serde_json::Value`s (serde-json adapter impls) since the domain itself
+//! defines no concrete types.
 
 mod common;
 
@@ -9,8 +10,8 @@ use dyn_rt_reflect::{
     Reflect, ReflectKind, ReflectRef, as_enum, as_indirection, as_map, as_scalar, as_sequence,
     as_struct, as_unknown, children, kind_of, reflect_with_inner,
 };
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::Value;
 
 // ---------------------------------------------------------------------------
 // kind_of

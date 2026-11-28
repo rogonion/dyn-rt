@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 
 use dyn_rt_reflect::{Reflect, ReflectEnum, ReflectStruct};
-use dyn_rt_shared::Value;
 
 // ---------------------------------------------------------------------------
 // test types (mirrors misc_test.go)
@@ -102,9 +101,9 @@ pub struct NestedItem {
     #[reflect(rename = "ID")]
     pub id: i64,
     #[reflect(rename = "MapData")]
-    pub map_data: HashMap<String, Value>,
+    pub map_data: HashMap<String, String>,
     #[reflect(rename = "ListData")]
-    pub list_data: Vec<Value>,
+    pub list_data: Vec<String>,
 }
 
 #[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
@@ -212,8 +211,8 @@ pub fn sample_company() -> Company {
 pub fn sample_nested_item() -> NestedItem {
     NestedItem {
         id: 1,
-        map_data: HashMap::from([("k".to_string(), Value::from("v"))]),
-        list_data: vec![Value::from(1i64), Value::from("x")],
+        map_data: HashMap::from([("k".to_string(), "v".to_string())]),
+        list_data: vec!["1".to_string(), "x".to_string()],
     }
 }
 
@@ -238,7 +237,7 @@ pub struct ComplexData {
     #[reflect(rename = "ID")]
     pub id: i64,
     #[reflect(rename = "Details")]
-    pub details: HashMap<String, Value>,
+    pub details: HashMap<String, String>,
     #[reflect(rename = "Items")]
     pub items: Vec<ComplexDataItem>,
     #[reflect(rename = "User")]

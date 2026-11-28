@@ -5,43 +5,28 @@
 use dyn_rt_manipulation::application::{DynObject, are_equal};
 use dyn_rt_path::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
 fn value_source() -> Box<dyn Reflect> {
-    Box::new(Value::object([
-        (
-            "a",
-            Value::object([
-                ("b", Value::from(1i64)),
-                ("c", Value::from(vec![Value::from(2i64), Value::from(3i64)])),
-            ]),
-        ),
-        ("name", Value::from("Alice")),
-    ]))
+    Box::new(json!({
+        "a": { "b": 1, "c": [2, 3] },
+        "name": "Alice",
+    }))
 }
 
 fn source_with_name(name: &str) -> Box<dyn Reflect> {
-    Box::new(Value::object([
-        (
-            "a",
-            Value::object([
-                ("b", Value::from(1i64)),
-                ("c", Value::from(vec![Value::from(2i64), Value::from(3i64)])),
-            ]),
-        ),
-        ("name", Value::from(name)),
-    ]))
+    Box::new(json!({
+        "a": { "b": 1, "c": [2, 3] },
+        "name": name,
+    }))
 }
 
 fn source_without_a_b() -> Box<dyn Reflect> {
-    Box::new(Value::object([
-        (
-            "a",
-            Value::object([("c", Value::from(vec![Value::from(2i64), Value::from(3i64)]))]),
-        ),
-        ("name", Value::from("Alice")),
-    ]))
+    Box::new(json!({
+        "a": { "c": [2, 3] },
+        "name": "Alice",
+    }))
 }
 
 /// One DynObject interaction, applied to a fresh copy of `make_source`.
@@ -88,21 +73,17 @@ fn get_case(
 #[test]
 fn dyn_object_cases() {
     let test_data: Vec<ObjectCase> = vec![
-        get_case(
-            "get with a text path",
-            "$.a.b",
-            vec![Box::new(Value::from(1i64))],
-        ),
+        get_case("get with a text path", "$.a.b", vec![Box::new(json!(1))]),
         get_case(
             "get with a wildcard text path",
             "$.a.c[*]",
-            vec![Box::new(Value::from(2i64)), Box::new(Value::from(3i64))],
+            vec![Box::new(json!(2)), Box::new(json!(3))],
         ),
         ObjectCase {
             test_title: Some("set with a text path updates the source".to_string()),
             make_source: value_source,
             path: "$.name",
-            op: ObjectOp::Set(Box::new(Value::from("Bob"))),
+            op: ObjectOp::Set(Box::new(json!("Bob"))),
             expected_values: Vec::new(),
             expected_source: Some(source_with_name("Bob")),
             expected_visited: None,
@@ -215,10 +196,7 @@ fn dyn_object_parsed_segment_case() {
     let via_text = obj.get("$.a.b");
     match (via_segments, via_text) {
         (Ok(a), Ok(b)) => {
-            if a.len() != 1
-                || b.len() != 1
-                || !are_equal(a[0], b[0])
-                || !are_equal(a[0], &Value::from(1i64))
+            if a.len() != 1 || b.len() != 1 || !are_equal(a[0], b[0]) || !are_equal(a[0], &json!(1))
             {
                 report.fail_case("parsed-segment and text gets disagree".to_string());
             }
@@ -237,7 +215,7 @@ fn dyn_object_owned_source_case() {
     );
     report.begin_case("owned source: set then into_source returns the modified value");
     let mut obj = DynObject::owned(value_source());
-    match crate::common::block_on(obj.set("$.name", &Value::from("Carol"))) {
+    match crate::common::block_on(obj.set("$.name", &json!("Carol"))) {
         Ok(count) => {
             if count != 1 {
                 report.fail_case(format!("expected 1 set, got {count}"));

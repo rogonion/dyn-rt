@@ -105,7 +105,7 @@ assert_eq!(column_fields.read_order.len(), 2); // ["id", "name"]
 let mut rows = /* Vec<Row> or Value matching the model */;
 let mut fv = database::FieldValue::new(DynObject::new(&mut rows), &column_fields);
 let values = fv.get("id", "", &[0]).unwrap();          // path resolved from the model
-let n = fv.set("name", &dyn_rt::json::Value::from("Alicia"), "", &[0], None).unwrap();
+let n = block_on(fv.set("name", &box_reflect("Alicia".to_string()), "", &[0], None)).unwrap();
 ```
 
 ## flattener / unflattener — nested data <-> 2D table
@@ -195,28 +195,23 @@ sequence and returns the indexes that did **not** pass. Condition shape:
 { "AssumedFieldType": ..., "Value": ... } } }`.
 
 ```rust
-use dyn_rt::json::Value;
 use dyn_rt::manipulation::DynObject;
 use dyn_rt::metadatamodel::filter;
+use dyn_rt::reflect::entity_map;
 
-let query = Value::object([
-    (filter::domain::query::TYPE, Value::from(filter::domain::query::TYPE_FIELD_GROUP)),
-    (filter::domain::query::NEGATE, Value::from(false)),
-    (
-        filter::domain::query::VALUE,
-        Value::object([(
-            "$['group:fields'][*].Name[*]",
-            Value::object([(
-                filter::domain::condition::EQUAL_TO,
-                Value::object([
-                    (filter::domain::condition_props::ASSUMED_FIELD_TYPE,
-                     Value::from(filter::domain::field_type::TEXT)),
-                    (filter::domain::condition_props::VALUE, Value::from("Alice")),
-                ]),
-            )]),
-        )]),
-    ),
-]);
+// query documents are EntityMap now (model-like; complex built-in values allowed)
+let query = entity_map! {
+    filter::domain::query::TYPE => filter::domain::query::TYPE_FIELD_GROUP.to_string(),
+    filter::domain::query::NEGATE => false,
+    filter::domain::query::VALUE => entity_map! {
+        "$['group:fields'][*].Name[*]" => entity_map! {
+            filter::domain::condition::EQUAL_TO => entity_map! {
+                filter::domain::condition_props::ASSUMED_FIELD_TYPE => filter::domain::field_type::TEXT.to_string(),
+                filter::domain::condition_props::VALUE => "Alice".to_string(),
+            },
+        },
+    },
+};
 
 let mut df = filter::DataFilter::new(DynObject::read_only(&rows), &model);
 let rejected = df.filter(&query, "", "").unwrap();
@@ -251,9 +246,10 @@ iter::for_each(&model, &mut |props| {
 ```rust
 use dyn_rt::json::Value;
 use dyn_rt::metadatamodel::groupindex::{GroupIndexNode, Signature};
+use dyn_rt::reflect::box_reflect;
 
 let sig = Signature::default(); // joins column values with '|'
-let row = vec![Value::from(1i64), Value::from("Alice")];
+let row = vec![box_reflect(1i64), box_reflect("Alice".to_string())];
 let key = sig.generate_signature(&row, &[0]);
 assert_eq!(key, "1");
 

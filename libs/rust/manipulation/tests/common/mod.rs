@@ -5,11 +5,11 @@
 use std::any::TypeId;
 
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 pub use dyn_rt_test_support::fixtures::*;
+use serde_json::Value;
 
-/// Renders a reflected result for comparison: `Value` via Debug, anything else
-/// via its scalar display form (strings quoted).
+/// Renders a reflected result for comparison: a JSON `Value` via Debug,
+/// anything else via its scalar display form (strings quoted).
 pub fn render(r: &dyn Reflect) -> String {
     if let Some(v) = r.reflect_as_any().downcast_ref::<Value>() {
         return format!("{v:?}");

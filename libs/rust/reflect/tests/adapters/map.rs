@@ -1,9 +1,10 @@
-//! Adapter suite for `src/adapters/map.rs`: ReflectMap on Value objects.
+//! Adapter suite for `src/adapters/map.rs` / the serde-json adapter:
+//! ReflectMap on `serde_json::Value` objects.
 
 use crate::common::{error_kind, obj, value_of};
 use dyn_rt_reflect::{Reflect, ReflectError, ReflectRefMut, as_map};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::{Value, json};
 
 enum MapOp {
     Get {
@@ -121,7 +122,7 @@ fn value_map_ops() {
         map_case!(
             obj(vec![("b", 1i64.into()), ("a", 2i64.into())]),
             MapOp::Keys(vec!["b", "a"]),
-            test_title = "map keys keep insertion order"
+            test_title = "map keys iterate in insertion order (serde_json preserve_order)"
         ),
         map_case!(
             obj(vec![("a", 1i64.into()), ("b", 2i64.into())]),
@@ -139,7 +140,7 @@ fn value_map_ops() {
             test_title = "map set on a scalar fails"
         ),
         map_case!(
-            Value::from(vec![1i64.into(), 2i64.into()]),
+            json!([1, 2]),
             MapOp::Get {
                 key: "a",
                 expected: None
@@ -150,7 +151,7 @@ fn value_map_ops() {
 
     let mut report = TestReport::new(
         "value_map_ops",
-        "Adapter suite for `src/adapters/map.rs`: ReflectMap on Value objects.",
+        "Adapter suite for `src/adapters/map.rs` / the serde-json adapter:",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

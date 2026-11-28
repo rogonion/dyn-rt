@@ -7,10 +7,9 @@
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
-use dyn_rt_metadatamodel::flattener::Flattener;
+use dyn_rt_metadatamodel::flattener::{FlattenedTable, Flattener};
 use dyn_rt_metadatamodel::unflattener::{SingleCellMode, Unflattener};
-use dyn_rt_reflect::{EntityMap, ReflectStruct, box_reflect, entity_map};
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -212,18 +211,25 @@ fn user_bio_model() -> MetadataModel {
 }
 
 // ---------------------------------------------------------------------------
-// table helpers (cells are arrays — the flattener's output formality)
+// table helpers (cells are boxed reflected values — native types here)
 // ---------------------------------------------------------------------------
 
-fn cells_i(values: Vec<i64>) -> Value {
-    Value::from(values.into_iter().map(Value::from).collect::<Vec<_>>())
+/// An i64 field's whole value (`Vec<i64>`) as a cell.
+fn cells_i(values: Vec<i64>) -> Box<dyn Reflect> {
+    Box::new(values)
 }
 
-fn cells_s(values: Vec<&str>) -> Value {
-    Value::from(values.into_iter().map(Value::from).collect::<Vec<_>>())
+/// A string field's whole value (`Vec<String>`) as a cell.
+fn cells_s(values: Vec<&str>) -> Box<dyn Reflect> {
+    Box::new(
+        values
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>(),
+    )
 }
 
-fn row(cells: Vec<Value>) -> Vec<Value> {
+fn row(cells: Vec<Box<dyn Reflect>>) -> Vec<Box<dyn Reflect>> {
     cells
 }
 
@@ -234,17 +240,17 @@ fn row(cells: Vec<Value>) -> Vec<Value> {
 enum UnflattenOp {
     /// unflatten into Vec<UserRow>
     Users {
-        table: Vec<Vec<Value>>,
+        table: FlattenedTable,
         expected: Vec<UserRow>,
     },
     /// unflatten into Vec<EmployeeRow>
     Employees {
-        table: Vec<Vec<Value>>,
+        table: FlattenedTable,
         expected: Vec<EmployeeRow>,
     },
     /// unflatten into Vec<UserWithBio> (single-cardinality field)
     Bio {
-        table: Vec<Vec<Value>>,
+        table: FlattenedTable,
         expected: Option<Vec<UserWithBio>>,
         expect_error: Option<&'static str>,
         mode: SingleCellMode,
@@ -408,14 +414,11 @@ fn unflatten_cases() {
             test_title =
                 "cartesian table merges rows into instances by signature (go case 5 inverse)"
         ),
-        // single-cardinality field: cell array unwrapped to the scalar
+        // single-cardinality field: cell sequence unwrapped to the scalar
         unflatten_case!(
             user_bio_model,
             UnflattenOp::Bio {
-                table: vec![row(vec![
-                    cells_i(vec![7]),
-                    Value::from(vec![Value::from(true)])
-                ])],
+                table: vec![row(vec![cells_i(vec![7]), Box::new(vec![true])])],
                 expected: Some(vec![UserWithBio {
                     id: vec![7],
                     bio: true,
@@ -423,16 +426,13 @@ fn unflatten_cases() {
                 expect_error: None,
                 mode: SingleCellMode::Error,
             },
-            test_title = "single-cardinality field: cell array unwrapped to the scalar"
+            test_title = "single-cardinality field: cell sequence unwrapped to the scalar"
         ),
         // single-cardinality field with >1 values: error in strict mode
         unflatten_case!(
             user_bio_model,
             UnflattenOp::Bio {
-                table: vec![row(vec![
-                    cells_i(vec![7]),
-                    Value::from(vec![Value::from(true), Value::from(false)])
-                ])],
+                table: vec![row(vec![cells_i(vec![7]), Box::new(vec![true, false])])],
                 expected: None,
                 expect_error: Some("single-cardinality"),
                 mode: SingleCellMode::Error,
@@ -443,10 +443,7 @@ fn unflatten_cases() {
         unflatten_case!(
             user_bio_model,
             UnflattenOp::Bio {
-                table: vec![row(vec![
-                    cells_i(vec![7]),
-                    Value::from(vec![Value::from(true), Value::from(false)])
-                ])],
+                table: vec![row(vec![cells_i(vec![7]), Box::new(vec![true, false])])],
                 expected: Some(vec![UserWithBio {
                     id: vec![7],
                     bio: true,
@@ -616,7 +613,6 @@ fn flatten_unflatten_roundtrip_case() {
         report.finish();
         return;
     }
-    let table = flattener.result().clone();
 
     let mut dest: Vec<EmployeeRow> = Vec::new();
     let mut unflattener =
@@ -628,7 +624,7 @@ fn flatten_unflatten_roundtrip_case() {
                 return;
             }
         };
-    match block_on(unflattener.unflatten(&table)) {
+    match block_on(unflattener.unflatten(flattener.result())) {
         Ok(()) => {
             if !are_equal(&dest, &source) {
                 report.fail_case(format!("round-trip: expected {source:?}, got {dest:?}"));

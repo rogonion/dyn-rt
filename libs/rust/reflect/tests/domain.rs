@@ -4,8 +4,8 @@
 mod common;
 
 use dyn_rt_reflect::{ReflectKind, TypeInfo, type_info};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::Value;
 
 struct KindNameCase {
     test_title: Option<String>,

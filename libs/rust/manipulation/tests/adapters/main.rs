@@ -8,8 +8,8 @@ mod common;
 use common::*;
 use dyn_rt_manipulation::adapters::{delete_str, get_str, set_str};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
 struct AdapterCase {
     test_title: Option<String>,
@@ -55,37 +55,34 @@ fn string_path_adapter_cases() {
     let test_data: Vec<AdapterCase> = vec![
         adapter_case!(
             "get",
-            Value::object([("a", Value::object([("b", Value::from(1i64))]))]),
+            json!({ "a": { "b": 1 } }),
             "$.a.b",
-            [format!("{:?}", Value::from(1i64))],
+            [format!("{:?}", json!(1))],
             test_title = "get_str parses and gets a nested key path"
         ),
         adapter_case!(
             "get",
-            Value::from(vec![Value::from(1i64), Value::from(2i64)]),
+            json!([1, 2]),
             "$[*]",
-            [
-                format!("{:?}", Value::from(1i64)),
-                format!("{:?}", Value::from(2i64))
-            ],
+            [format!("{:?}", json!(1)), format!("{:?}", json!(2))],
             test_title = "get_str with wildcard over a sequence"
         ),
         adapter_case!(
             "set",
-            Value::object([("a", Value::from(1i64))]),
+            json!({ "a": 1 }),
             "$.a",
-            Value::from(2i64),
+            json!(2),
             1,
-            format!("{:?}", Value::object([("a", Value::from(2i64))])),
+            format!("{:?}", json!({ "a": 2 })),
             test_title = "set_str parses and sets a key path"
         ),
         adapter_case!(
             "delete",
-            Value::object([("a", Value::from(1i64)), ("b", Value::from(2i64))]),
+            json!({ "a": 1, "b": 2 }),
             "$.a",
-            Value::Null,
+            json!(null),
             1,
-            format!("{:?}", Value::object([("b", Value::from(2i64))])),
+            format!("{:?}", json!({ "b": 2 })),
             test_title = "delete_str parses and deletes a key path"
         ),
     ];
@@ -178,21 +175,15 @@ fn for_each_str_cases() {
 
     let test_data: Vec<ForEachAdapterCase> = vec![
         for_each_adapter_case!(
-            Value::object([("a", Value::from(1i64)), ("b", Value::from(2i64)),]),
+            json!({ "a": 1, "b": 2 }),
             "$.*",
-            [
-                format!("{:?}", Value::from(1i64)),
-                format!("{:?}", Value::from(2i64))
-            ],
+            [format!("{:?}", json!(1)), format!("{:?}", json!(2))],
             test_title = "for_each_str parses and visits wildcard matches"
         ),
         for_each_adapter_case!(
-            Value::from(vec![Value::from(5i64), Value::from(6i64)]),
+            json!([5, 6]),
             "$[0,-1]",
-            [
-                format!("{:?}", Value::from(5i64)),
-                format!("{:?}", Value::from(6i64))
-            ],
+            [format!("{:?}", json!(5)), format!("{:?}", json!(6))],
             test_title = "for_each_str over union with negative index member"
         ),
     ];

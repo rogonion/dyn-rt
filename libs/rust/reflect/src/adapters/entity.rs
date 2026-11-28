@@ -1,8 +1,8 @@
 //! Entities: open, insertion-ordered maps of reflected values.
 //!
 //! An entity is `EntityMap` — `Vec<(String, Box<dyn Reflect>)>`, insertion
-//! order kept, duplicate keys replace in place (same rule as
-//! `shared::Value::Object`). Insertion order is the defined ordering so wire
+//! order kept, duplicate keys replace in place (the same replace-in-place
+//! rule as JSON objects). Insertion order is the defined ordering so wire
 //! output is byte-identical across Rust and TS (TS objects are
 //! insertion-ordered for string keys). Values are unbounded: any reflected
 //! value, and any `'static + Send + Sync` payload via

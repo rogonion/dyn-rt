@@ -8,8 +8,8 @@ use crate::common::*;
 use dyn_rt_manipulation::application::{are_equal, set};
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::{Value, json};
 
 struct SetCase {
     test_title: Option<String>,
@@ -54,68 +54,60 @@ fn set_cases() {
     let test_data: Vec<SetCase> = vec![
         // set an existing map entry, coercing string -> i64 via the value type
         set_case!(
-            Value::object([("a", Value::from(1i64))]),
+            json!({ "a": 1 }),
             "$.a",
-            Value::from("42"),
+            json!("42"),
             None,
             1,
-            // map value type is any (Value), so the string is stored as-is
-            rv(Value::object([("a", Value::from("42"))])),
+            // map value type is any (json Value), so the string is stored as-is
+            rv(json!({ "a": "42" })),
             test_title = "set existing map entry (go Set map entry)"
         ),
-        // create a missing map entry on a Value object (value type is any -> pass-through)
+        // create a missing map entry on a json object (value type is any -> pass-through)
         set_case!(
-            Value::object([("a", Value::from(1i64))]),
+            json!({ "a": 1 }),
             "$.b",
-            Value::from("new"),
+            json!("new"),
             None,
             1,
-            rv(Value::object([
-                ("a", Value::from(1i64)),
-                ("b", Value::from("new"))
-            ])),
+            rv(json!({ "a": 1, "b": "new" })),
             test_title = "set creates a missing map entry"
         ),
         // set a sequence index in place
         set_case!(
-            Value::from(vec![Value::from(1i64), Value::from(2i64)]),
+            json!([1, 2]),
             "$[0]",
-            Value::from(9i64),
+            json!(9),
             None,
             1,
-            rv(Value::from(vec![Value::from(9i64), Value::from(2i64)])),
+            rv(json!([9, 2])),
             test_title = "set sequence index replaces in place"
         ),
         // set at index == length pushes
         set_case!(
-            Value::from(vec![Value::from(1i64)]),
+            json!([1]),
             "$[1]",
-            Value::from(2i64),
+            json!(2),
             None,
             1,
-            rv(Value::from(vec![Value::from(1i64), Value::from(2i64)])),
+            rv(json!([1, 2])),
             test_title = "set at index == length appends"
         ),
         // set beyond the end expands with defaults (go: "Set slice index with expansion")
         set_case!(
-            Value::from(vec![Value::from(0i64)]),
+            json!([0]),
             "$[3]",
-            Value::from(10i64),
+            json!(10),
             None,
             1,
-            rv(Value::from(vec![
-                Value::from(0i64),
-                Value::Null,
-                Value::Null,
-                Value::from(10i64)
-            ])),
+            rv(json!([0, null, null, 10])),
             test_title = "set past the end expands with defaults (go expansion)"
         ),
         // set a struct field directly (TypeInfo fallback, no runtime)
         set_case!(
             UserProfile::default(),
             "$.Name",
-            Value::from("amy"),
+            json!("amy"),
             None,
             1,
             UserProfile {
@@ -130,7 +122,7 @@ fn set_cases() {
         set_case!(
             UserProfile::default(),
             "$.Address.ZipCode",
-            Value::from("1234"),
+            json!("1234"),
             None,
             0,
             UserProfile::default(),
@@ -142,7 +134,7 @@ fn set_cases() {
         set_case!(
             ComplexData::default(),
             "$.User['Name','Email']",
-            Value::from("x@y.z"),
+            json!("x@y.z"),
             None,
             2,
             ComplexData {
@@ -158,54 +150,38 @@ fn set_cases() {
         ),
         // slice selector set
         set_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64),
-                Value::from(4i64)
-            ]),
+            json!([1, 2, 3, 4]),
             "$[::2]",
-            Value::from(0i64),
+            json!(0),
             None,
             2,
-            rv(Value::from(vec![
-                Value::from(0i64),
-                Value::from(2i64),
-                Value::from(0i64),
-                Value::from(4i64)
-            ])),
+            rv(json!([0, 2, 0, 4])),
             test_title = "slice selector sets every second element (go $[::2])"
         ),
         // recursive descent set: all Name fields
         set_case!(
-            Value::from(vec![
-                Value::object([("User", Value::object([("Name", Value::from("Alice"))]))]),
-                Value::object([(
-                    "Items",
-                    Value::from(vec![Value::object([("Name", Value::from("Item 1"))]),])
-                )]),
+            json!([
+                { "User": { "Name": "Alice" } },
+                { "Items": [ { "Name": "Item 1" } ] },
             ]),
             "$..Name",
-            Value::from("OneName"),
+            json!("OneName"),
             None,
             2,
-            rv(Value::from(vec![
-                Value::object([("User", Value::object([("Name", Value::from("OneName"))]))]),
-                Value::object([(
-                    "Items",
-                    Value::from(vec![Value::object([("Name", Value::from("OneName"))]),])
-                )]),
+            rv(json!([
+                { "User": { "Name": "OneName" } },
+                { "Items": [ { "Name": "OneName" } ] },
             ])),
             test_title = "recursive descent set updates every Name (go $..Name)"
         ),
         // root set replaces the source
         set_case!(
-            Value::from(1i64),
+            json!(1),
             "$",
-            Value::from("root"),
+            json!("root"),
             None,
             1,
-            rv(Value::from("root")),
+            rv(json!("root")),
             test_title = "set root replaces source (go Set root object)"
         ),
         // type mismatch errors (go: Set type mismatch): typed map value i64
@@ -216,7 +192,7 @@ fn set_cases() {
                 m
             },
             "$.a",
-            Value::object([("x", Value::from(1i64))]),
+            json!({ "x": 1 }),
             None,
             0,
             String::new(),
@@ -225,36 +201,22 @@ fn set_cases() {
         ),
         // union with a negative index member sets first and last
         set_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64)
-            ]),
+            json!([1, 2, 3]),
             "$[0,-1]",
-            Value::from(99i64),
+            json!(99),
             None,
             2,
-            rv(Value::from(vec![
-                Value::from(99i64),
-                Value::from(2i64),
-                Value::from(99i64)
-            ])),
+            rv(json!([99, 2, 99])),
             test_title = "union set with negative index member sets first and last"
         ),
         // union with a slice member sets every index the slice expands to
         set_case!(
-            Value::from((0..5).map(|i| Value::from(i as i64)).collect::<Vec<_>>()),
+            json!((0..5).map(|i| json!(i as i64)).collect::<Vec<Value>>()),
             "$[1, 2:4]",
-            Value::from(9i64),
+            json!(9),
             None,
             3,
-            rv(Value::from(vec![
-                Value::from(0i64),
-                Value::from(9i64),
-                Value::from(9i64),
-                Value::from(9i64),
-                Value::from(4i64)
-            ])),
+            rv(json!([0, 9, 9, 9, 4])),
             test_title = "union set with slice member sets the expanded indices"
         ),
         // --- native built-in types (not Value) -----------------------------

@@ -24,8 +24,8 @@ fn facade_exposes_json_path_and_reflect() {
         ))
     );
 
-    let value = dyn_rt::json::Value::from(42i64);
+    let value = 42i64;
     let reflected: &dyn Reflect = &value;
     assert_eq!(reflect::kind_of(reflected), reflect::ReflectKind::Scalar);
-    assert_eq!(reflected.reflect_type_name(), "number");
+    assert_eq!(reflected.reflect_type_name(), "i64");
 }

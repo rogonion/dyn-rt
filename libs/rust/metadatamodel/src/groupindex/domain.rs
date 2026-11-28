@@ -2,7 +2,7 @@
 //! extracted into its own subdomain): a node of instances, the collection
 //! of a group's instances keyed by signature, and the signature generator.
 
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{Reflect, ReflectRef};
 
 /// A specific instance of a group element (e.g. "Employee #1") (go's
 /// `GroupIndexNode`).
@@ -77,42 +77,86 @@ impl Default for Signature {
 }
 
 impl Signature {
-    /// A deterministic key for `row` over the given column indexes.
-    pub fn generate_signature(&self, row: &[Value], columns: &[usize]) -> String {
+    /// A deterministic key for `row` over the given column indexes. Cells are
+    /// rendered with [`render_stable_string`] and joined with `join_symbol`.
+    pub fn generate_signature(&self, row: &[Box<dyn Reflect>], columns: &[usize]) -> String {
         if columns.is_empty() {
             return String::new();
         }
         let mut parts: Vec<String> = Vec::new();
         for col in columns {
-            let Some(value) = row.get(*col) else {
+            let Some(cell) = row.get(*col) else {
                 parts.push("nil".to_string());
                 continue;
             };
-            parts.push(render_signature_value(value));
+            parts.push(render_stable_string(cell.as_ref()));
         }
         parts.join(&self.join_symbol.to_string())
     }
 }
 
-/// Renders one cell value for a signature: strings as-is, numbers/bools
-/// compactly, null/empty as `nil`.
-fn render_signature_value(value: &Value) -> String {
-    match value {
-        Value::Null => "nil".to_string(),
-        Value::Bool(b) => {
-            if *b {
-                "t".to_string()
-            } else {
-                "f".to_string()
+/// Renders one reflected value as a stable string for signature keys:
+/// indirections and `Option::Some` payloads are unwrapped recursively;
+/// `String` renders as-is, `i64`/`f64`/`bool` via `to_string`; a sequence
+/// renders as `[a|b|...]`; a map as `{k:v,...}` in iteration order; anything
+/// else renders as its `reflect_type_name`.
+///
+/// NOTE: this is a local stand-in — a future core `Reflect::to_stable_string`
+/// method in the reflect crate may replace it (do not edit the reflect crate
+/// from here).
+pub fn render_stable_string(value: &dyn Reflect) -> String {
+    // unwrap indirections (Box/Rc/...) and Option-Some payloads recursively
+    let mut current = value;
+    loop {
+        match current.reflect_ref() {
+            ReflectRef::Indirection(indirection) => match indirection.reflect_inner_ref() {
+                Some(inner) => current = inner,
+                None => break,
+            },
+            ReflectRef::Enum(enumeration) if enumeration.reflect_active_variant() == "Some" => {
+                match enumeration.reflect_active_variant_payload() {
+                    Some(payload) => current = payload,
+                    None => break,
+                }
             }
+            _ => break,
         }
-        Value::Number(n) => n.as_f64().to_string(),
-        Value::String(s) => s.clone(),
-        Value::Array(items) => items
-            .iter()
-            .map(render_signature_value)
-            .collect::<Vec<_>>()
-            .join(","),
-        Value::Object(_) => format!("{value:?}"),
+    }
+    // scalars with a known stable form (check the specific forms before the
+    // generic string form, which many scalar adapters also provide)
+    if let Some(b) = current.reflect_scalar_bool() {
+        return b.to_string();
+    }
+    if let Some(i) = current.reflect_scalar_i64() {
+        return i.to_string();
+    }
+    if let Some(f) = current.reflect_scalar_f64() {
+        return f.to_string();
+    }
+    if let Some(s) = current.reflect_scalar_string() {
+        return s;
+    }
+    match current.reflect_ref() {
+        ReflectRef::Sequence(sequence) => {
+            let parts: Vec<String> = (0..sequence.reflect_length())
+                .filter_map(|index| sequence.reflect_get(index))
+                .map(render_stable_string)
+                .collect();
+            format!("[{}]", parts.join("|"))
+        }
+        ReflectRef::Map(map) => {
+            let parts: Vec<String> = map
+                .reflect_iter()
+                .map(|(key, value)| {
+                    format!(
+                        "{}:{}",
+                        render_stable_string(key),
+                        render_stable_string(value)
+                    )
+                })
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+        _ => current.reflect_type_name().to_string(),
     }
 }

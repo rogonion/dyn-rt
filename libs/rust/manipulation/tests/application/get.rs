@@ -1,13 +1,13 @@
 //! Data-driven suite for src/application/get.rs (ADR 0004/0009): cases ported
-//! from go-json's object/get_test.go, expressed over Value trees and the
-//! shared struct fixtures.
+//! from go-json's object/get_test.go, expressed over serde_json::Value trees
+//! and the shared struct fixtures.
 
 use crate::common::*;
 use dyn_rt_manipulation::application::{are_equal, get};
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::{Value, json};
 
 struct GetCase {
     test_title: Option<String>,
@@ -43,12 +43,9 @@ fn get_cases() {
     let test_data: Vec<GetCase> = vec![
         // go case 1: complex nested path with maps and structs
         get_case!(
-            Value::object([(
-                "data",
-                Value::object([("metadata", Value::from("placeholder"),)])
-            ),]),
+            json!({ "data": { "metadata": "placeholder" } }),
             "$.data.metadata",
-            [rv(Value::from("placeholder"))],
+            [rv(json!("placeholder"))],
             test_title = "nested map path"
         ),
         // nested struct field via fixtures (go's anonymous struct case)
@@ -68,23 +65,17 @@ fn get_cases() {
         ),
         // go case 2: recursive descent with wildcard-ish key over mixed slice
         get_case!(
-            Value::from(vec![
-                Value::object([("User", Value::object([("Name", Value::from("Alice"))]))]),
-                Value::object([("User", Value::object([("Name", Value::from("Bob"))]))]),
-                Value::object([(
-                    "Items",
-                    Value::from(vec![
-                        Value::object([("Name", Value::from("Item 1"))]),
-                        Value::object([("Name", Value::from("Item 2"))]),
-                    ])
-                )]),
+            json!([
+                { "User": { "Name": "Alice" } },
+                { "User": { "Name": "Bob" } },
+                { "Items": [ { "Name": "Item 1" }, { "Name": "Item 2" } ] },
             ]),
             "$..Name",
             [
-                rv(Value::from("Alice")),
-                rv(Value::from("Bob")),
-                rv(Value::from("Item 1")),
-                rv(Value::from("Item 2"))
+                rv(json!("Alice")),
+                rv(json!("Bob")),
+                rv(json!("Item 1")),
+                rv(json!("Item 2"))
             ],
             test_title = "recursive descent collects all Name fields (go case 2)"
         ),
@@ -127,94 +118,52 @@ fn get_cases() {
         ),
         // go case 5: path that matches nothing
         get_case!(
-            Value::object([("store", Value::object([("book", Value::from("fiction"))]))]),
+            json!({ "store": { "book": "fiction" } }),
             "$.store.magazine",
             [],
             test_title = "missing map key yields no results (go case 5)"
         ),
         // go: recursive descent + slice + union
         get_case!(
-            Value::from(vec![
-                Value::object([(
-                    "one",
-                    Value::object([(
-                        "Three",
-                        Value::from(vec![
-                            Value::from(0i64),
-                            Value::from(1i64),
-                            Value::from(2i64),
-                            Value::from(3i64),
-                            Value::object([(
-                                "04",
-                                Value::from(vec![Value::from(0i64), Value::from(4i64)])
-                            )]),
-                            Value::from(5i64),
-                        ])
-                    )])
-                )]),
-                Value::object([(
-                    "Two",
-                    Value::object([(
-                        "Three",
-                        Value::from(vec![
-                            Value::from(0i64),
-                            Value::from(3i64),
-                            Value::object([("TwentyFour", Value::from(24i64))]),
-                        ])
-                    )])
-                )]),
+            json!([
+                { "one": { "Three": [0, 1, 2, 3, { "04": [0, 4] }, 5] } },
+                { "Two": { "Three": [0, 3, { "TwentyFour": 24 }] } },
             ]),
             "$..Three[::2]['TwentyFour','04']",
-            [
-                rv(Value::from(vec![Value::from(0i64), Value::from(4i64)])),
-                rv(Value::from(24i64))
-            ],
+            [rv(json!([0, 4])), rv(json!(24))],
             test_title = "recursive descent with slice then union (go case 6 equivalent)"
         ),
         // go: wildcard on map values found via recursive descent (go $.one..Two[*])
         get_case!(
-            Value::object([(
-                "one",
-                Value::from(vec![
-                    Value::from(1i64),
-                    Value::object([("Two", Value::from(vec![Value::from(12i64)]))]),
-                    Value::object([("three", Value::from(vec![Value::from("four")]))]),
-                    Value::object([(
-                        "five",
-                        Value::from(vec![Value::object([(
-                            "Two",
-                            Value::from(vec![Value::from(13i64)])
-                        )]),])
-                    )]),
-                ])
-            )]),
+            json!({
+                "one": [
+                    1,
+                    { "Two": [12] },
+                    { "three": ["four"] },
+                    { "five": [ { "Two": [13] } ] },
+                ]
+            }),
             "$.one..Two[*]",
-            [rv(Value::from(12i64)), rv(Value::from(13i64))],
+            [rv(json!(12)), rv(json!(13))],
             test_title = "descent into key then wildcard over map values (go $.one..Two[*])"
         ),
         // go: index into map-valued slice element by key
         get_case!(
-            Value::object([(
-                "three",
-                Value::from(vec![
-                    Value::object([("0", Value::from(0i64))]),
-                    Value::object([("1", Value::from(1i64))]),
-                ])
-            )]),
+            json!({ "three": [ { "0": 0 }, { "1": 1 } ] }),
             "$.three[1].['1']",
-            [rv(Value::from(1i64))],
+            [rv(json!(1))],
             test_title = "index then bracket key (go $.three[1].['1'])"
         ),
         // go: root
         get_case!(
-            Value::from("root value"),
+            json!("root value"),
             "$",
-            [rv(Value::from("root value"))],
+            [rv(json!("root value"))],
             test_title = "get root object (go)"
         ),
         // go: index out of bounds
         get_case!(
-            Value::from(vec![Value::from(1i64), Value::from(2i64)]),
+            json!([1, 2]),
             "$[5]",
             [],
             expect_error = "out of range",
@@ -222,7 +171,7 @@ fn get_cases() {
         ),
         // go: property from primitive
         get_case!(
-            Value::from(123i64),
+            json!(123),
             "$.key",
             [],
             expect_error = "unsupported",
@@ -232,7 +181,7 @@ fn get_cases() {
         get_case!(
             {
                 let mut m = std::collections::HashMap::new();
-                m.insert(7i64, Value::from("seven"));
+                m.insert(7i64, json!("seven"));
                 m
             },
             "$[7]",
@@ -244,11 +193,11 @@ fn get_cases() {
         get_case!(
             {
                 let mut m = std::collections::HashMap::new();
-                m.insert(3i64, Value::from("three"));
+                m.insert(3i64, json!("three"));
                 m
             },
             "$['3']",
-            [rv(Value::from("three"))],
+            [rv(json!("three"))],
             test_title = "string path key coerced to int map key (go map key conversion)"
         ),
         // go: map key conversion failure (map[int] addressed by non-numeric key)
@@ -266,93 +215,65 @@ fn get_cases() {
         ),
         // slice selector on a sequence
         get_case!(
-            Value::from((0..6).map(|i| Value::from(i as i64)).collect::<Vec<_>>()),
+            json!((0..6).map(|i| json!(i as i64)).collect::<Vec<Value>>()),
             "$[1:5:2]",
-            [rv(Value::from(1i64)), rv(Value::from(3i64))],
+            [rv(json!(1)), rv(json!(3))],
             test_title = "slice selector [1:5:2]"
         ),
         // wildcard terminal on a sequence
         get_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64)
-            ]),
+            json!([1, 2, 3]),
             "$[*]",
-            [
-                rv(Value::from(1i64)),
-                rv(Value::from(2i64)),
-                rv(Value::from(3i64))
-            ],
+            [rv(json!(1)), rv(json!(2)), rv(json!(3))],
             test_title = "wildcard over sequence"
         ),
         // union of indices
         get_case!(
-            Value::from(vec![
-                Value::from(10i64),
-                Value::from(20i64),
-                Value::from(30i64)
-            ]),
+            json!([10, 20, 30]),
             "$[0,2]",
-            [rv(Value::from(10i64)), rv(Value::from(30i64))],
+            [rv(json!(10)), rv(json!(30))],
             test_title = "union of indices"
         ),
         // negative index
         get_case!(
-            Value::from(vec![
-                Value::from(10i64),
-                Value::from(20i64),
-                Value::from(30i64)
-            ]),
+            json!([10, 20, 30]),
             "$[-1]",
-            [rv(Value::from(30i64))],
+            [rv(json!(30))],
             test_title = "negative index counts from the end"
         ),
         // Box indirection unwrapping
         get_case!(
-            Box::new(Value::object([("a", Value::from(1i64))])),
+            Box::new(json!({ "a": 1 })),
             "$.a",
-            [rv(Value::from(1i64))],
+            [rv(json!(1))],
             test_title = "boxed map unwraps through indirection"
         ),
         // Option Some unwrapping
         get_case!(
-            Some(Value::from(42i64)),
+            Some(json!(42)),
             "$",
-            [rv(Value::from(42i64))],
+            [rv(json!(42))],
             test_title = "Some payload is the root value"
         ),
         // union with a negative index member
         get_case!(
-            Value::from(vec![
-                Value::from(10i64),
-                Value::from(20i64),
-                Value::from(30i64)
-            ]),
+            json!([10, 20, 30]),
             "$[0,-1]",
-            [rv(Value::from(10i64)), rv(Value::from(30i64))],
+            [rv(json!(10)), rv(json!(30))],
             test_title = "union with negative index member"
         ),
         // union with a slice member
         get_case!(
-            Value::from((0..6).map(|i| Value::from(i as i64)).collect::<Vec<_>>()),
+            json!((0..6).map(|i| json!(i as i64)).collect::<Vec<Value>>()),
             "$[1, 2:4]",
-            [
-                rv(Value::from(1i64)),
-                rv(Value::from(2i64)),
-                rv(Value::from(3i64))
-            ],
+            [rv(json!(1)), rv(json!(2)), rv(json!(3))],
             test_title = "union with a slice member expands the slice"
         ),
         // union with a wildcard member on a map selects all values too
         get_case!(
-            Value::object([("a", Value::from(1i64)), ("b", Value::from(2i64)),]),
+            json!({ "a": 1, "b": 2 }),
             "$['a', *]",
-            [
-                rv(Value::from(1i64)),
-                rv(Value::from(1i64)),
-                rv(Value::from(2i64))
-            ],
+            [rv(json!(1)), rv(json!(1)), rv(json!(2))],
             test_title = "union of key and wildcard over a map"
         ),
         // --- native built-in types (not Value) -----------------------------

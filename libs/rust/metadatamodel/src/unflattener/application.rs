@@ -10,8 +10,7 @@ use std::pin::Pin;
 
 use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_path::{AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegments};
-
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{Reflect, ReflectRef};
 
 /// Boxed future: `recursive_convert` recurses over the group index tree
 /// (mirroring its structure), so the async fn is boxed (non-Send).
@@ -164,7 +163,7 @@ fn recursive_convert<'a, 'd>(
     single_cell_mode: SingleCellMode,
     parent_collection: &'a mut GroupCollection,
     linear_indexes: &'a [usize],
-    row: &'a [Value],
+    row: &'a [Box<dyn Reflect>],
 ) -> BoxFuture<'a, Result<(), MetadatamodelError>> {
     Box::pin(async move {
         // 1. signature from primary key columns (else all columns)
@@ -186,7 +185,8 @@ fn recursive_convert<'a, 'd>(
             let Some(cell) = row.get(*col_index) else {
                 continue;
             };
-            if cell.is_null() {
+            let cell: &dyn Reflect = cell.as_ref();
+            if cell_is_empty(cell) {
                 continue;
             }
             let Some(original) = column_fields.current_read_order().get(*col_index).copied() else {
@@ -202,6 +202,7 @@ fn recursive_convert<'a, 'd>(
 
             let target = leaf_target_path(position, model, &current_path_indexes)?;
             let value_to_write = value_for_cell(cell, &col_field.props, single_cell_mode)?;
+            let value_to_write: &dyn Reflect = value_to_write.as_ref();
             // `set` converts into the existing value, which appends to sequences;
             // a whole-field (key-terminal) write must replace, so zero the target
             // first (delete on a struct field zeroes it; indexed separate-column
@@ -215,7 +216,7 @@ fn recursive_convert<'a, 'd>(
                 let _ = destination.delete(&target);
             }
             destination
-                .set(&target, &value_to_write)
+                .set(&target, value_to_write)
                 .await
                 .map_err(|err| MetadatamodelError::Manipulation {
                     message: format!("write field failed: {err}"),
@@ -287,35 +288,58 @@ fn leaf_target_path(
     Ok(segments)
 }
 
+/// Whether a cell carries no value: the empty-sequence placeholder the
+/// flattener emits for a missing value (go's `DefaultEmptyColumn`), after
+/// unwrapping indirections / `Some` payloads.
+fn cell_is_empty(cell: &dyn Reflect) -> bool {
+    let mut current = cell;
+    while let Some(inner) = unwrap_ref(current) {
+        current = inner;
+    }
+    matches!(current.reflect_ref(), ReflectRef::Sequence(seq) if seq.reflect_length() == 0)
+}
+
+/// Unwraps one level of indirection: the inner of `Box`/`Rc`/... , or the
+/// payload of an `Option::Some`.
+fn unwrap_ref(value: &dyn Reflect) -> Option<&dyn Reflect> {
+    match value.reflect_ref() {
+        ReflectRef::Indirection(indirection) => indirection.reflect_inner_ref(),
+        ReflectRef::Enum(enumeration) if enumeration.reflect_active_variant() == "Some" => {
+            enumeration.reflect_active_variant_payload()
+        }
+        _ => None,
+    }
+}
+
 /// Applies cardinality to a cell before writing: a `single` field's cell
-/// array is unwrapped (erroring on >1 values unless TakeFirst); an `array`
-/// field's cell is written as-is. Separate-column slots always take the
-/// cell's first element.
+/// sequence is unwrapped (erroring on >1 values unless TakeFirst); an `array`
+/// field's cell is written as-is. The cell is read as `&dyn Reflect` — the
+/// manipulation `set` converts it into the field's element type via the
+/// TypeInfo fallback when the concrete types differ.
 fn value_for_cell(
-    cell: &Value,
+    cell: &dyn Reflect,
     field_props: &MetadataModel,
     single_cell_mode: SingleCellMode,
-) -> Result<Value, MetadatamodelError> {
+) -> Result<Box<dyn Reflect>, MetadatamodelError> {
     let cardinality = cardinality_of(field_props);
     if cardinality == crate::core::domain::Cardinality::Single {
-        match cell {
-            Value::Array(items) => match items.len() {
-                0 => Ok(Value::Null),
-                1 => Ok(items[0].clone()),
-                _ => match single_cell_mode {
+        match cell.reflect_ref() {
+            ReflectRef::Sequence(seq) => match seq.reflect_length() {
+                0 => Ok(Box::new(Vec::<Box<dyn Reflect>>::new())),
+                1 => Ok(seq.reflect_get(0).expect("length checked").reflect_clone()),
+                count => match single_cell_mode {
                     SingleCellMode::Error => Err(MetadatamodelError::Unflatten {
-                        message: format!(
-                            "single-cardinality field cell has {} values",
-                            items.len()
-                        ),
+                        message: format!("single-cardinality field cell has {count} values"),
                     }),
-                    SingleCellMode::TakeFirst => Ok(items[0].clone()),
+                    SingleCellMode::TakeFirst => {
+                        Ok(seq.reflect_get(0).expect("length checked").reflect_clone())
+                    }
                 },
             },
-            other => Ok(other.clone()),
+            _ => Ok(cell.reflect_clone()),
         }
     } else {
-        Ok(cell.clone())
+        Ok(cell.reflect_clone())
     }
 }
 

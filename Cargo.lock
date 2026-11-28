@@ -215,7 +215,7 @@ dependencies = [
  "dyn-rt-path-notebook",
  "dyn-rt-reflect",
  "dyn-rt-schema",
- "dyn-rt-shared",
+ "serde_json",
 ]
 
 [[package]]
@@ -225,8 +225,8 @@ dependencies = [
  "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-schema",
- "dyn-rt-shared",
  "dyn-rt-test-support",
+ "serde_json",
 ]
 
 [[package]]
@@ -237,7 +237,6 @@ dependencies = [
  "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-schema",
- "dyn-rt-shared",
  "dyn-rt-test-support",
  "serde_json",
 ]
@@ -280,7 +279,6 @@ version = "2.0.0"
 dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-reflect-derive",
- "dyn-rt-shared",
  "dyn-rt-test-support",
  "serde_json",
 ]
@@ -304,7 +302,6 @@ dependencies = [
  "dyn-rt-path-notebook",
  "dyn-rt-reflect",
  "dyn-rt-schema",
- "dyn-rt-shared",
  "dyn-rt-test-support",
  "serde_json",
  "serde_yaml",
@@ -312,18 +309,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-shared"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-test-support",
-]
-
-[[package]]
 name = "dyn-rt-test-support"
 version = "2.0.0"
 dependencies = [
  "dyn-rt-reflect",
- "dyn-rt-shared",
 ]
 
 [[package]]
@@ -1419,6 +1408,8 @@ version = "1.0.154"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",

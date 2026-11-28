@@ -1,6 +1,6 @@
 # ADR 0007 — Module organization inside the monorepo
 
-- Status: accepted
+- Status: accepted (the `shared` crate listed below was removed by ADR 0016)
 - Date: 2026-11-11
 - Amends: ADR 0001 (layout), ADR 0002 (layering granularity)
 

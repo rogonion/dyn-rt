@@ -5,8 +5,8 @@ use crate::common::*;
 use dyn_rt_manipulation::application::{are_equal, delete};
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::{Value, json};
 
 struct DeleteCase {
     test_title: Option<String>,
@@ -49,43 +49,34 @@ fn delete_cases() {
     let test_data: Vec<DeleteCase> = vec![
         // delete a map entry
         delete_case!(
-            Value::object([("address", Value::object([("address", Value::from("test"))]))]),
+            json!({ "address": { "address": "test" } }),
             "$.address",
             1,
-            rv(Value::Object(Vec::new())),
+            rv(json!({})),
             test_title = "delete map entry (go $.address)"
         ),
         // delete non-existent map key: no-op, count 0
         delete_case!(
-            Value::object([("a", Value::from(1i64))]),
+            json!({ "a": 1 }),
             "$.b",
             0,
-            rv(Value::object([("a", Value::from(1i64))])),
+            rv(json!({ "a": 1 })),
             test_title = "delete non-existent map key is a no-op (go)"
         ),
         // delete a sequence element (shift left)
         delete_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64),
-                Value::from(4i64)
-            ]),
+            json!([1, 2, 3, 4]),
             "$[1]",
             1,
-            rv(Value::from(vec![
-                Value::from(1i64),
-                Value::from(3i64),
-                Value::from(4i64)
-            ])),
+            rv(json!([1, 3, 4])),
             test_title = "delete slice element shifts left (go $[1])"
         ),
         // delete index out of bounds
         delete_case!(
-            Value::from(vec![Value::from(1i64), Value::from(2i64)]),
+            json!([1, 2]),
             "$[5]",
             0,
-            rv(Value::from(vec![Value::from(1i64), Value::from(2i64)])),
+            rv(json!([1, 2])),
             expect_error = "out of range",
             test_title = "delete index out of bounds errors (go)"
         ),
@@ -136,69 +127,57 @@ fn delete_cases() {
         ),
         // recursive descent delete
         delete_case!(
-            Value::from(vec![
-                Value::object([("User", Value::object([("Name", Value::from("Alice"))]))]),
-                Value::object([(
-                    "Items",
-                    Value::from(vec![Value::object([("Name", Value::from("Item 1"))]),])
-                )]),
+            json!([
+                { "User": { "Name": "Alice" } },
+                { "Items": [ { "Name": "Item 1" } ] },
             ]),
             "$..Name",
             2,
-            rv(Value::from(vec![
-                Value::object([("User", Value::Object(Vec::new()))]),
-                Value::object([("Items", Value::from(vec![Value::Object(Vec::new()),]))]),
+            rv(json!([
+                { "User": {} },
+                { "Items": [ {} ] },
             ])),
             test_title = "recursive descent delete removes every Name (go $..Name)"
         ),
         // slice selector delete
         delete_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64),
-                Value::from(4i64)
-            ]),
+            json!([1, 2, 3, 4]),
             "$[::2]",
             2,
-            rv(Value::from(vec![Value::from(2i64), Value::from(4i64)])),
+            rv(json!([2, 4])),
             test_title = "slice selector deletes every second element (go $[::2])"
         ),
         // root delete resets the source to its zero value
         delete_case!(
-            Value::object([("a", Value::from(1i64))]),
+            json!({ "a": 1 }),
             "$",
             1,
-            rv(Value::Null),
+            rv(json!(null)),
             test_title = "delete root resets source to zero (go Delete root object)"
         ),
         // key on a primitive errors
         delete_case!(
-            Value::from(123i64),
+            json!(123),
             "$.key",
             0,
-            rv(Value::from(123i64)),
+            rv(json!(123)),
             expect_error = "unsupported",
             test_title = "delete property from primitive errors (go)"
         ),
         // union with a negative index member deletes first and last
         delete_case!(
-            Value::from(vec![
-                Value::from(1i64),
-                Value::from(2i64),
-                Value::from(3i64)
-            ]),
+            json!([1, 2, 3]),
             "$[0,-1]",
             2,
-            rv(Value::from(vec![Value::from(2i64)])),
+            rv(json!([2])),
             test_title = "union delete with negative index member removes first and last"
         ),
         // union with a slice member deletes the expanded indices
         delete_case!(
-            Value::from((0..5).map(|i| Value::from(i as i64)).collect::<Vec<_>>()),
+            json!((0..5).map(|i| json!(i as i64)).collect::<Vec<Value>>()),
             "$[1, 2:4]",
             3,
-            rv(Value::from(vec![Value::from(0i64), Value::from(4i64)])),
+            rv(json!([0, 4])),
             test_title = "union delete with slice member removes the expanded indices"
         ),
         // --- native built-in types (not Value) -----------------------------

@@ -2,8 +2,8 @@
 
 use crate::common::{error_kind, value_of};
 use dyn_rt_reflect::{Reflect, ReflectRefMut, as_enum};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::Value;
 
 #[derive(Clone)]
 enum Subject {

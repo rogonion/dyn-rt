@@ -1,7 +1,9 @@
-//! Reflect adapters: `impl Reflect` for `shared::Value` and std types —
-//! one file per [`crate::domain::ReflectKind`] (ADR 0008), so the folder
-//! listing shows which built-in types are covered. This is the only place in
-//! the crate that imports `dyn-rt-shared`.
+//! Reflect adapters: `impl Reflect` for std types and — behind the
+//! `serde-json` feature — `serde_json::Value` (the crate's JSON value
+//! representation). One file per [`crate::domain::ReflectKind`] (ADR 0008),
+//! so the folder listing shows which built-in types are covered. External
+//! crates are imported only here, and only when the consumer opts in
+//! (ADR 0002/0003): `serde_json` in `serde_json.rs`.
 
 pub mod entity;
 pub mod enum_shape;
@@ -13,7 +15,6 @@ pub mod sequence;
 pub mod serde_json;
 pub mod tuple;
 pub mod unknown;
-pub mod value;
 
 use std::any::{Any, type_name};
 
@@ -27,19 +28,6 @@ pub(crate) fn unsupported(operation: &'static str, type_name: &str) -> ReflectEr
         operation,
         type_name: type_name.to_string(),
     }
-}
-
-/// Downcast a boxed reflected value into a concrete `Value`.
-pub(crate) fn into_value(value: Box<dyn Reflect>) -> Result<dyn_rt_shared::Value, ReflectError> {
-    let found = value.reflect_type_name().to_string();
-    let any: Box<dyn Any> = value.reflect_into_any();
-    any.downcast::<dyn_rt_shared::Value>()
-        .map(|boxed| *boxed)
-        .map_err(|_| ReflectError::ShapeMismatch {
-            operation: "into_value",
-            target: type_name::<dyn_rt_shared::Value>().to_string(),
-            source: found,
-        })
 }
 
 /// Downcast a boxed reflected value into a concrete `T`.
@@ -61,11 +49,4 @@ pub(crate) fn cloned_t<T: Reflect>(value: &dyn Reflect) -> T {
     *cloned
         .downcast::<T>()
         .expect("reflect_clone returns the same concrete type")
-}
-
-/// Extract a string key from an erased reflected key (`String`).
-pub(crate) fn key_as_str(key: &dyn Reflect) -> Option<&str> {
-    key.reflect_as_any()
-        .downcast_ref::<String>()
-        .map(|s| s.as_str())
 }

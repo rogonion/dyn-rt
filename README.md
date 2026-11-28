@@ -3,8 +3,9 @@
 dyn-rt is a **dynamic runtime layer over a language's own data types** —
 built-in types and user-defined structs/classes alike — explored and
 manipulated at any tree depth via JSONPath-style paths, reflection, and
-schemas. A metadata-model layer sits on top. `json` names only the JSON data
-model (the `Value` type and JSON text), not the dynamic layer (ADR 0010).
+schemas. A metadata-model layer sits on top. There is no built-in JSON value
+model: in Rust, JSON values are `serde_json::Value` via reflect's `serde-json`
+adapter and dynamic maps are `EntityMap` (ADR 0016, which overrules ADR 0010).
 
 Guided port of the reference implementations in `../go-json`,
 `../go-metadatamodel`, `../js-json`, `../js-metadatamodel` — Rust first
@@ -22,7 +23,6 @@ See `docs/architecture/ADRs/` for the decisions and
 
 | Module             | Rust crate                                  | npm (via `@dyn-rt/dyn-rt`)        | What it does                                                                                                                                                                                                     |
 | ------------------ | ------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shared`           | `dyn-rt-shared`                             | `shared`                          | The JSON data model: `Value`, `Number`, `JsonError`, kind helpers                                                                                                                                                |
 | `path`             | `dyn-rt-path`                               | `path`                            | JSONPath parsing/resolution over any reflected tree                                                                                                                                                              |
 | `reflect`          | `dyn-rt-reflect` (+ `reflect-derive`)       | `reflect`                         | General-purpose runtime reflection over native types (Rust rolls its own; TS uses runtime introspection)                                                                                                         |
 | `schema`           | `dyn-rt-schema`                             | `schema`                          | Schemas over reflected data: validate + convert                                                                                                                                                                  |
@@ -72,10 +72,10 @@ obj.set("$.Name[0]", "Alicia"); // => 1
 Rust:
 
 ```rust
-use dyn_rt::json::Value;
 use dyn_rt::manipulation::DynObject;
+use dyn_rt::reflect::entity_map;
 
-let mut doc = Value::object([("ID", Value::from(vec![Value::from(101i64)]))]);
+let mut doc = entity_map! { "ID" => vec![101i64] };
 let mut obj = DynObject::new(&mut doc);
 let found = obj.get("$.ID[0]").unwrap(); // 1 value
 ```

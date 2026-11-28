@@ -1,6 +1,8 @@
 # ADR 0010 — Terminology: `json` names the JSON data model, not the dynamic layer
 
-- Status: accepted
+- Status: **overruled by ADR 0016** (the `shared` crate and the facade `json`
+  module are removed; JSON values are `serde_json::Value` via reflect's
+  `serde-json` adapter, dynamic maps are `EntityMap`)
 - Date: 2026-11-11
 - Amends: ADR 0007 (module names)
 

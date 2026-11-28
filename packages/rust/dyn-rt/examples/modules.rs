@@ -1,14 +1,14 @@
-//! Per-module usage tour of the `dyn-rt` facade crate: json, path, reflect,
-//! schema, manipulation, metadatamodel.
+//! Per-module usage tour of the `dyn-rt` facade crate: path, reflect, schema,
+//! manipulation, metadatamodel (JSON values are serde_json::Value via the
+//! `serde-json` feature — there is no built-in JSON value model, ADR 0016).
 //!
 //! Run: cargo run -p dyn-rt --example modules --features metadatamodel,schema-fn,path-notebook
 
-use dyn_rt::json::Value;
 use dyn_rt::manipulation::DynObject;
 use dyn_rt::metadatamodel::core;
 use dyn_rt::metadatamodel::flattener::Flattener;
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::reflect::{ReflectStruct, entity_map, kind_of};
+use dyn_rt::reflect::{ReflectStruct, box_reflect, entity_map, kind_of};
 use dyn_rt::schema::{ComposedSchemaRuntime, ConvertOptions, SchemaRuntime};
 
 #[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
@@ -21,11 +21,11 @@ struct User {
 }
 
 fn main() {
-    // -- json: the JSON data model ------------------------------------------
-    let mut doc = Value::object([
-        ("ID", Value::from(vec![Value::from(101i64)])),
-        ("Name", Value::from(vec![Value::from("Alice")])),
-    ]);
+    // -- a JSON-ish document as an EntityMap (the dynamic map type) ---------
+    let mut doc = entity_map! {
+        "ID" => vec![101i64],
+        "Name" => vec!["Alice".to_string()],
+    };
 
     // -- path: parse a JSONPath into segments (Display renders it back) ----
     let segments = dyn_rt::path::parse("$.ID[0]");
@@ -69,10 +69,19 @@ fn main() {
         let mut obj = DynObject::new(&mut doc);
         let found = obj.get("$.ID[0]").unwrap();
         println!("manipulation get count: {}", found.len());
-        block_on(obj.set("$.Name[0]", &Value::from("Alicia"))).unwrap();
+        block_on(obj.set("$.Name[0]", &box_reflect("Alicia".to_string()))).unwrap();
         obj.delete("$.ID").unwrap();
     }
-    println!("manipulation after set/delete: {doc:?}");
+    let rendered: Vec<String> = doc
+        .iter()
+        .map(|(k, v)| {
+            format!(
+                "{k}: {}",
+                dyn_rt::metadatamodel::groupindex::render_stable_string(v)
+            )
+        })
+        .collect();
+    println!("manipulation after set/delete: {{{}}}", rendered.join(", "));
 
     // -- metadatamodel: templated group:path_key + flatten to a 2D table ----
     // the model is an EntityMap tree now (props may hold any reflected value)
@@ -91,5 +100,15 @@ fn main() {
 
     let mut flattener = Flattener::new(&model).unwrap();
     block_on(flattener.flatten(&DynObject::read_only(&user))).unwrap();
-    println!("metadatamodel table: {:?}", flattener.result());
+    // cells are cloned reflected values now — render them stably for display
+    let table: Vec<Vec<String>> = flattener
+        .result()
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| dyn_rt::metadatamodel::groupindex::render_stable_string(cell.as_ref()))
+                .collect()
+        })
+        .collect();
+    println!("metadatamodel table: {table:?}");
 }

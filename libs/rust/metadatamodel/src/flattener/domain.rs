@@ -1,14 +1,15 @@
 //! Flattener subdomain domain (port of go-metadatamodel/flattener): the
 //! 2D table types and the conversion tree.
 
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::Reflect;
 
 use crate::fieldcolumns::FieldColumnPosition;
 
-/// A single row of a flattened table. Every cell is an array (slice) for
-/// uniformity; empty cells are empty arrays (go's `FlattenedRow` /
+/// A single row of a flattened table. Every cell is a cloned reflected source
+/// value (`Box<dyn Reflect>`) — any Reflect type, not just JSON-shaped ones;
+/// a missing value is the empty-sequence placeholder (go's `FlattenedRow` /
 /// `DefaultEmptyColumn`).
-pub type FlattenedRow = Vec<Value>;
+pub type FlattenedRow = Vec<Box<dyn Reflect>>;
 
 /// A 2D linear collection — the result of flattening an object (go's
 /// `FlattenedTable`).

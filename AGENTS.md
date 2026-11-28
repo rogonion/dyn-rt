@@ -21,7 +21,7 @@ feature/subpath gating so consumers only bundle what they use (ADR 0003).
 ## Layout (ADR 0001)
 
 ```
-libs/<lang>/<module>/     ONE crate per module (ADR 0007): shared, test-support (dev-only),
+libs/<lang>/<module>/     ONE crate per module (ADR 0007): test-support (dev-only),
                           path, manipulation, schema, reflect, metadatamodel.
                           Inside each module crate: src/domain, src/application, src/adapters
                           (hexagon; only runtime/IO/connector crates are restricted to adapters —
@@ -100,8 +100,8 @@ misc/                     scratch notes, drawio MCP notes
 ## Architecture rules (ADR 0002 + ADR 0007)
 
 - Dependencies point inward. Between modules this is compiler-enforced (crate
-  = module, ADR 0007): e.g. `manipulation` may depend on `path` and
-  `shared`, never the reverse. Inside a module crate, layers are dirs:
+  = module, ADR 0007): e.g. `manipulation` may depend on `path` and `schema`,
+  never the reverse. Inside a module crate, layers are dirs:
   `domain` <- `application` <- `adapters`. Never invert.
 - Third-party crates in `domain`/`application` are allowed ONLY when they are
   pure helper libraries that are std-only underneath and run in any program
@@ -118,5 +118,5 @@ misc/                     scratch notes, drawio MCP notes
   across boundaries.
 - Core code does no IO at all; what tests may read is defined by the Testing
   rules above (local fixtures only).
-- A shape moves into `shared` only when 2+ modules need it; otherwise keep it
+- A shape moves into a lower module only when 2+ modules need it; otherwise keep it
   in its own module.

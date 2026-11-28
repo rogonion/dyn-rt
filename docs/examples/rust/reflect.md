@@ -16,7 +16,7 @@ assert_eq!(children(&vec![1i64, 2, 3]).len(), 3);
 `kind_of` returns a `ReflectKind`: `Scalar`, `Sequence`, `Map`, `Struct`,
 `Enum`, `Tuple`, `Indirection`, `Unknown`. Built-in adapters cover all
 primitive scalars, `String`, `()`, `Vec`/slices, `HashMap`/`BTreeMap`,
-`Box<T>`, `Option<T>`, tuples up to 16, and `shared::Value`.
+`Box<T>`, `Option<T>`, tuples up to 16, and `serde_json::Value` (feature `serde-json`).
 
 ## Deriving reflection for a struct
 

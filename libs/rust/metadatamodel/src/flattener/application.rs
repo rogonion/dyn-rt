@@ -10,7 +10,6 @@ use std::pin::Pin;
 use dyn_rt_manipulation::application::DynObject;
 use dyn_rt_path::RecursiveDescentSegments;
 use dyn_rt_reflect::{Reflect, ReflectRef};
-use dyn_rt_shared::Value;
 
 /// Boxed future: `recursive_convert` recurses over the conversion tree
 /// (mirroring its structure), so the async fn is boxed (non-Send).
@@ -131,11 +130,12 @@ impl<'a> Flattener<'a> {
                     });
                 };
                 let target = parse_template(&format!("$[{row_index}][{dest_col}]"))?;
-                destination.set(&target, source_col).await.map_err(|err| {
-                    MetadatamodelError::Manipulation {
+                destination
+                    .set(&target, source_col.as_ref())
+                    .await
+                    .map_err(|err| MetadatamodelError::Manipulation {
                         message: format!("write failed at row {row_index} col {dest_col}: {err}"),
-                    }
-                })?;
+                    })?;
             }
         }
         Ok(())
@@ -376,7 +376,7 @@ fn recursive_convert<'a>(
                             model,
                             source,
                             &indexes,
-                            current_rows.clone(),
+                            copy_table(&current_rows),
                         ))
                         .await?;
                         collected.extend(branch_rows);
@@ -400,7 +400,7 @@ fn recursive_convert<'a>(
             // leaf: append the cell to every current row
             let cell = cell_value(field_data);
             for row in &mut current_rows {
-                row.push(cell.clone());
+                row.push(cell.reflect_clone());
             }
         }
 
@@ -408,97 +408,26 @@ fn recursive_convert<'a>(
     })
 }
 
-/// Normalizes a found value into a cell: sequences stay whole, scalars are
-/// wrapped in a single-element array, missing values become an empty array
-/// (go's `getCellValueFromFieldData` / `DefaultEmptyColumn`).
-fn cell_value(field_data: Option<&dyn Reflect>) -> Value {
+/// Normalizes a found value into a cell: the source value is CLONED as-is
+/// (`reflect_clone` — any Reflect type, not just JSON-shaped ones); a missing
+/// value becomes the empty-sequence placeholder (go's `getCellValueFromFieldData`
+/// / `DefaultEmptyColumn`).
+fn cell_value(field_data: Option<&dyn Reflect>) -> Box<dyn Reflect> {
     match field_data {
-        None => Value::from(Vec::<Value>::new()),
-        Some(value) => {
-            if matches!(
-                value.reflect_ref().kind(),
-                dyn_rt_reflect::ReflectKind::Sequence
-            ) {
-                to_value(value)
-            } else {
-                Value::from(vec![to_value(value)])
-            }
-        }
-    }
-}
-
-/// Converts a reflected value into a [`Value`] (for table cells).
-pub fn to_value(value: &dyn Reflect) -> Value {
-    if let Some(v) = value.reflect_as_any().downcast_ref::<Value>() {
-        return v.clone();
-    }
-    match value.reflect_ref() {
-        ReflectRef::Scalar(_) => {
-            if let Some(b) = value.reflect_scalar_bool() {
-                Value::from(b)
-            } else if let Some(i) = value.reflect_scalar_i64() {
-                Value::from(i)
-            } else if let Some(f) = value.reflect_scalar_f64() {
-                Value::from(f)
-            } else if let Some(s) = value.reflect_scalar_string() {
-                Value::from(s)
-            } else {
-                Value::Null
-            }
-        }
-        ReflectRef::Sequence(seq) => Value::from(
-            (0..seq.reflect_length())
-                .filter_map(|i| seq.reflect_get(i))
-                .map(to_value)
-                .collect::<Vec<_>>(),
-        ),
-        ReflectRef::Map(map) => {
-            let mut entries: Vec<(String, Value)> = Vec::new();
-            let keys: Vec<&dyn Reflect> = map.reflect_iter_keys().collect();
-            for key in keys {
-                let key_string = to_value(key)
-                    .as_str()
-                    .map(|s| s.to_string())
-                    .unwrap_or_default();
-                if let Some(v) = map.reflect_get(key) {
-                    entries.push((key_string, to_value(v)));
-                }
-            }
-            Value::object(entries)
-        }
-        ReflectRef::Struct(s) => {
-            let mut entries: Vec<(String, Value)> = Vec::new();
-            for info in s.reflect_field_infos() {
-                if let Some(field) = s.reflect_field(info.name) {
-                    entries.push((info.name.to_string(), to_value(field)));
-                }
-            }
-            Value::object(entries)
-        }
-        ReflectRef::Enum(e) => {
-            let variant = e.reflect_active_variant();
-            if let Some(payload) = e.reflect_active_variant_payload() {
-                return Value::object([
-                    ("variant", Value::from(variant)),
-                    ("payload", to_value(payload)),
-                ]);
-            }
-            Value::from(variant)
-        }
-        ReflectRef::Indirection(i) => match i.reflect_inner_ref() {
-            Some(inner) => to_value(inner),
-            None => Value::Null,
-        },
-        ReflectRef::Unknown(_) => Value::Null,
+        None => Box::new(Vec::<Box<dyn Reflect>>::new()),
+        Some(value) => value.reflect_clone(),
     }
 }
 
 /// Rows are cloned when branching (go's copyTable): each branch gets its own
-/// copy so appending cells in one branch does not affect the others. Rust's
-/// `Vec<Value>` clone does exactly that via `current_rows.clone()` at the
-/// branch call site.
+/// copy so appending cells in one branch does not affect the others. Cells
+/// are `Box<dyn Reflect>` (not `Clone`), so the clone is a structural
+/// `reflect_clone` per cell.
 pub fn copy_table(source: &FlattenedTable) -> FlattenedTable {
-    source.clone()
+    source
+        .iter()
+        .map(|row| row.iter().map(|cell| cell.reflect_clone()).collect())
+        .collect()
 }
 
 /// Re-exported row type alias for callers building tables by hand.

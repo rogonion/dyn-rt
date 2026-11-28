@@ -3,7 +3,6 @@
 //! `ConditionTrue`).
 
 use dyn_rt_reflect::{EntityMap, Reflect};
-use dyn_rt_shared::Value;
 
 use crate::error::MetadatamodelError;
 
@@ -88,11 +87,12 @@ pub trait FilterContext {
 }
 
 /// A condition processor: decides whether `value_found` satisfies
-/// `condition` with the parameters in `filter_value` (go's `ConditionTrue`).
+/// `condition` with the parameters in `filter_value` (a query-condition
+/// document — an entity map, like the metadata model) (go's `ConditionTrue`).
 pub type ConditionProcessor = fn(
     ctx: &dyn FilterContext,
     path_key: &str,
     condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError>;

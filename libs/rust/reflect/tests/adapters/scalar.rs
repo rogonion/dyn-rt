@@ -1,10 +1,11 @@
 //! Adapter suite for `src/adapters/scalar.rs`: scalar clone/apply, and
-//! clone/apply on Value via the base Reflect impl (adapters/value.rs).
+//! clone/apply on `serde_json::Value` via the serde-json adapter
+//! (`src/adapters/serde_json.rs`, feature `serde-json`).
 
 use crate::common::{arr, error_kind, obj, value_of};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::Value;
 
 enum CloneApplyOp {
     Clone {

@@ -1,10 +1,10 @@
-//! Adapter suite for `src/adapters/sequence.rs`: ReflectSequence on Value
-//! arrays and Vec<T>.
+//! Adapter suite for `src/adapters/sequence.rs` / the serde-json adapter:
+//! ReflectSequence on `serde_json::Value` arrays and Vec<T>.
 
 use crate::common::{arr, error_kind, obj, value_of};
 use dyn_rt_reflect::{Reflect, ReflectError, ReflectRefMut, as_sequence};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::Value;
 
 enum SeqOp {
     Get {
@@ -147,7 +147,7 @@ fn value_sequence_ops() {
 
     let mut report = TestReport::new(
         "value_sequence_ops",
-        "Adapter suite for `src/adapters/sequence.rs`: ReflectSequence on Value",
+        "Adapter suite for `src/adapters/sequence.rs` / serde-json adapter:",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

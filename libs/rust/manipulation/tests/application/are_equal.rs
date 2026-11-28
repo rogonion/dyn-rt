@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use crate::common::*;
 use dyn_rt_manipulation::{CustomEqualFn, are_equal, are_equal_with};
 use dyn_rt_reflect::Reflect;
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::{Value, json};
 
 /// Custom checker for the custom-checker case: two `UserProfile`s are "equal"
 /// when only the name matches (ids ignored).
@@ -48,52 +48,42 @@ fn are_equal_cases() {
     custom_map.insert(TypeId::of::<UserProfile>(), name_only);
 
     let test_data: Vec<AreEqualCase> = vec![
+        are_equal_case!(json!(1), json!(1), true, test_title = "equal scalars"),
+        are_equal_case!(json!(1), json!(2), false, test_title = "unequal scalars"),
         are_equal_case!(
-            Value::from(1i64),
-            Value::from(1i64),
-            true,
-            test_title = "equal scalars"
-        ),
-        are_equal_case!(
-            Value::from(1i64),
-            Value::from(2i64),
-            false,
-            test_title = "unequal scalars"
-        ),
-        are_equal_case!(
-            Value::from(1i64),
-            Value::from(1f64),
+            json!(1),
+            json!(1.0),
             false,
             test_title = "int vs float of same numeric value are different concrete types"
         ),
         are_equal_case!(
-            Value::from(vec![Value::from(1i64), Value::from("x")]),
-            Value::from(vec![Value::from(1i64), Value::from("x")]),
+            json!([1, "x"]),
+            json!([1, "x"]),
             true,
             test_title = "equal sequences"
         ),
         are_equal_case!(
-            Value::from(vec![Value::from(1i64)]),
-            Value::from(vec![Value::from(1i64), Value::from(2i64)]),
+            json!([1]),
+            json!([1, 2]),
             false,
             test_title = "sequences of different length"
         ),
         // map equality is key-matched, so insertion order does not matter
         are_equal_case!(
-            Value::object([("a", Value::from(1i64)), ("b", Value::from(2i64))]),
-            Value::object([("b", Value::from(2i64)), ("a", Value::from(1i64))]),
+            json!({ "a": 1, "b": 2 }),
+            json!({ "b": 2, "a": 1 }),
             true,
             test_title = "maps equal regardless of entry order"
         ),
         are_equal_case!(
-            Value::object([("a", Value::from(1i64))]),
-            Value::object([("a", Value::from(2i64))]),
+            json!({ "a": 1 }),
+            json!({ "a": 2 }),
             false,
             test_title = "maps with different values"
         ),
         are_equal_case!(
-            Value::object([("a", Value::from(1i64))]),
-            Value::object([("b", Value::from(1i64))]),
+            json!({ "a": 1 }),
+            json!({ "b": 1 }),
             false,
             test_title = "maps with different keys"
         ),
@@ -141,13 +131,13 @@ fn are_equal_cases() {
             test_title = "custom per-TypeId checker overrides the default comparison"
         ),
         are_equal_case!(
-            Some(Value::from(1i64)),
-            Some(Value::from(1i64)),
+            Some(json!(1)),
+            Some(json!(1)),
             true,
             test_title = "Some payloads equal"
         ),
         are_equal_case!(
-            Some(Value::from(1i64)),
+            Some(json!(1)),
             None::<Value>,
             false,
             test_title = "Some vs None"
@@ -159,8 +149,8 @@ fn are_equal_cases() {
             test_title = "None vs None"
         ),
         are_equal_case!(
-            Box::new(Value::from(7i64)),
-            Box::new(Value::from(7i64)),
+            Box::new(json!(7)),
+            Box::new(json!(7)),
             true,
             test_title = "boxed values unwrap and compare"
         ),
@@ -179,9 +169,9 @@ fn are_equal_cases() {
         are_equal_case!((), (), true, test_title = "unit equals unit"),
         are_equal_case!(
             (),
-            Value::Null,
+            json!(null),
             false,
-            test_title = "unit vs Value::Null are different concrete types"
+            test_title = "unit vs json null are different concrete types"
         ),
         are_equal_case!(
             ShapeEnum::Circle(Circle { radius: 2.5 }),

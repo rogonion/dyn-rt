@@ -4,8 +4,7 @@
 //! satisfies one filter condition.
 
 use dyn_rt_manipulation::application::are_equal;
-use dyn_rt_reflect::{Reflect, ReflectRef};
-use dyn_rt_shared::Value;
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectRef};
 
 use super::domain::{
     ConditionProcessor, FilterContext, condition, condition_props, datetime_format, field_type,
@@ -37,7 +36,7 @@ pub fn is_condition_true(
     path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError> {
     match filter_condition {
         condition::NO_OF_ENTRIES_GREATER_THAN
@@ -55,8 +54,8 @@ pub fn is_condition_true(
     }
 
     let assumed = match filter_value.get(condition_props::ASSUMED_FIELD_TYPE) {
-        Some(value) => match value.as_str() {
-            Some(s) => s.to_string(),
+        Some(value) => match value.reflect_scalar_string() {
+            Some(s) => s,
             None => {
                 return error_or_default(
                     ctx,
@@ -120,7 +119,7 @@ fn dispatch_assumed_type(
     path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
     assumed: &str,
 ) -> Result<bool, MetadatamodelError> {
     match assumed {
@@ -144,7 +143,7 @@ pub fn number_of_entries_condition_true(
     _path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError> {
     let length = match value_found.reflect_ref() {
         ReflectRef::Sequence(seq) => seq.reflect_length(),
@@ -175,18 +174,17 @@ pub fn text_condition_true(
     _path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError> {
     let case_insensitive = filter_value
         .get(condition_props::CASE_INSENSITIVE)
-        .and_then(Value::as_bool)
+        .and_then(|value| value.reflect_scalar_bool())
         .unwrap_or(false);
 
     let mut values_to_compare: Vec<String> = Vec::new();
     if let Some(single) = filter_value.get(condition_props::VALUE) {
-        match single.as_str() {
+        match single.reflect_scalar_string() {
             Some(s) => {
-                let s = s.to_string();
                 values_to_compare.push(if case_insensitive {
                     s.to_lowercase()
                 } else {
@@ -204,12 +202,11 @@ pub fn text_condition_true(
             }
         }
     } else if let Some(multiple) = filter_value.get(condition_props::VALUES) {
-        match multiple.as_array() {
-            Some(items) => {
-                for item in items {
-                    match item.as_str() {
+        match multiple.reflect_ref() {
+            ReflectRef::Sequence(sequence) => {
+                for item in sequence.reflect_iter() {
+                    match item.reflect_scalar_string() {
                         Some(s) => {
-                            let s = s.to_string();
                             values_to_compare.push(if case_insensitive {
                                 s.to_lowercase()
                             } else {
@@ -228,7 +225,7 @@ pub fn text_condition_true(
                     }
                 }
             }
-            None => {
+            _ => {
                 return error_or_default(
                     ctx,
                     format!(
@@ -282,7 +279,7 @@ pub fn number_condition_true(
     _path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError> {
     let values = compare_values_f64(ctx, filter_value)?;
 
@@ -315,11 +312,11 @@ pub fn timestamp_condition_true(
     _path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError> {
     let format = match filter_value.get(condition_props::DATE_TIME_FORMAT) {
-        Some(value) => match value.as_str() {
-            Some(s) => s.to_string(),
+        Some(value) => match value.reflect_scalar_string() {
+            Some(s) => s,
             None => {
                 return error_or_default(
                     ctx,
@@ -343,35 +340,10 @@ pub fn timestamp_condition_true(
 
     // collect the comparison values as parsed timestamps
     let mut values_to_compare: Vec<Timestamp> = Vec::new();
-    let raw_values: Vec<&Value> = match filter_value.get(condition_props::VALUE) {
-        Some(single) => vec![single],
-        None => match filter_value.get(condition_props::VALUES) {
-            Some(multiple) => match multiple.as_array() {
-                Some(items) => items.iter().collect(),
-                None => {
-                    return error_or_default(
-                        ctx,
-                        format!(
-                            "filter condition property '{}' is not an array",
-                            condition_props::VALUES
-                        ),
-                    );
-                }
-            },
-            None => {
-                return error_or_default(
-                    ctx,
-                    format!(
-                        "filter condition property '{}' not found",
-                        condition_props::VALUE
-                    ),
-                );
-            }
-        },
-    };
+    let raw_values = value_or_values(ctx, filter_value)?;
     for raw in raw_values {
-        match raw.as_str() {
-            Some(s) => match Timestamp::parse_rfc3339(s) {
+        match raw.reflect_scalar_string() {
+            Some(s) => match Timestamp::parse_rfc3339(&s) {
                 Some(ts) => values_to_compare.push(ts),
                 None => {
                     return error_or_default(
@@ -427,35 +399,9 @@ pub fn default_equal_true(
     _path_key: &str,
     filter_condition: &str,
     value_found: &dyn Reflect,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<bool, MetadatamodelError> {
-    let values: Vec<&Value> = match filter_value.get(condition_props::VALUE) {
-        Some(single) => vec![single],
-        None => match filter_value.get(condition_props::VALUES) {
-            Some(multiple) => match multiple.as_array() {
-                Some(items) => items.iter().collect(),
-                None => {
-                    return error_or_default(
-                        ctx,
-                        format!(
-                            "filter condition property '{}' is not an array",
-                            condition_props::VALUES
-                        ),
-                    );
-                }
-            },
-            None => {
-                return error_or_default(
-                    ctx,
-                    format!(
-                        "filter condition property '{}' or '{}' not found",
-                        condition_props::VALUE,
-                        condition_props::VALUES
-                    ),
-                );
-            }
-        },
-    };
+    let values = value_or_values(ctx, filter_value)?;
 
     match filter_condition {
         condition::EQUAL_TO => {
@@ -474,40 +420,46 @@ pub fn default_equal_true(
 // helpers
 // ---------------------------------------------------------------------------
 
-/// `Value`/​`Values` of the filter condition as i64 (go converts to int).
+/// The `Value`/`Values` entries of a filter condition as reflected values:
+/// the single `Value` entry, or every element of the `Values` sequence.
+fn value_or_values<'a>(
+    ctx: &dyn FilterContext,
+    filter_value: &'a EntityMap,
+) -> Result<Vec<&'a dyn Reflect>, MetadatamodelError> {
+    if let Some(single) = filter_value.get(condition_props::VALUE) {
+        return Ok(vec![single]);
+    }
+    if let Some(multiple) = filter_value.get(condition_props::VALUES) {
+        return match multiple.reflect_ref() {
+            ReflectRef::Sequence(sequence) => Ok(sequence.reflect_iter().collect()),
+            _ => error_or_default(
+                ctx,
+                format!(
+                    "filter condition property '{}' is not an array",
+                    condition_props::VALUES
+                ),
+            ),
+        };
+    }
+    error_or_default(
+        ctx,
+        format!(
+            "filter condition property '{}' or '{}' not found",
+            condition_props::VALUE,
+            condition_props::VALUES
+        ),
+    )
+}
+
+/// `Value`/`Values` of the filter condition as i64 (go converts to int).
 fn compare_values_i64(
     ctx: &dyn FilterContext,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<Vec<i64>, MetadatamodelError> {
-    let raw: Vec<&Value> = match filter_value.get(condition_props::VALUE) {
-        Some(single) => vec![single],
-        None => match filter_value.get(condition_props::VALUES) {
-            Some(multiple) => match multiple.as_array() {
-                Some(items) => items.iter().collect(),
-                None => {
-                    return error_or_default(
-                        ctx,
-                        format!(
-                            "filter condition property '{}' is not an array",
-                            condition_props::VALUES
-                        ),
-                    );
-                }
-            },
-            None => {
-                return error_or_default(
-                    ctx,
-                    format!(
-                        "filter condition property '{}' not found",
-                        condition_props::VALUE
-                    ),
-                );
-            }
-        },
-    };
+    let raw = value_or_values(ctx, filter_value)?;
     let mut out = Vec::new();
     for value in raw {
-        match value.as_f64() {
+        match as_f64(value) {
             Some(f) => out.push(f as i64),
             None => {
                 return error_or_default(ctx, "filter condition value is not a number".to_string());
@@ -517,41 +469,16 @@ fn compare_values_i64(
     Ok(out)
 }
 
-/// `Value`/​`Values` of the filter condition as f64 (numeric strings are
+/// `Value`/`Values` of the filter condition as f64 (numeric strings are
 /// parsed too, mirroring go's conversion to float64).
 fn compare_values_f64(
     ctx: &dyn FilterContext,
-    filter_value: &Value,
+    filter_value: &EntityMap,
 ) -> Result<Vec<f64>, MetadatamodelError> {
-    let raw: Vec<&Value> = match filter_value.get(condition_props::VALUE) {
-        Some(single) => vec![single],
-        None => match filter_value.get(condition_props::VALUES) {
-            Some(multiple) => match multiple.as_array() {
-                Some(items) => items.iter().collect(),
-                None => {
-                    return error_or_default(
-                        ctx,
-                        format!(
-                            "filter condition property '{}' is not an array",
-                            condition_props::VALUES
-                        ),
-                    );
-                }
-            },
-            None => {
-                return error_or_default(
-                    ctx,
-                    format!(
-                        "filter condition property '{}' not found",
-                        condition_props::VALUE
-                    ),
-                );
-            }
-        },
-    };
+    let raw = value_or_values(ctx, filter_value)?;
     let mut out = Vec::new();
     for value in raw {
-        match as_f64_str(value) {
+        match as_f64(value) {
             Some(f) => out.push(f),
             None => {
                 return error_or_default(ctx, "filter condition value is not a number".to_string());
@@ -561,8 +488,7 @@ fn compare_values_f64(
     Ok(out)
 }
 
-/// Numeric view of a reflected value or a `Value` (numbers as-is, numeric
-/// strings parsed).
+/// Numeric view of a reflected value (numbers as-is, numeric strings parsed).
 fn as_f64(value: &dyn Reflect) -> Option<f64> {
     if let Some(f) = value.reflect_scalar_f64() {
         return Some(f);
@@ -574,13 +500,6 @@ fn as_f64(value: &dyn Reflect) -> Option<f64> {
         return s.trim().parse::<f64>().ok();
     }
     None
-}
-
-fn as_f64_str(value: &Value) -> Option<f64> {
-    match value.as_f64() {
-        Some(f) => Some(f),
-        None => value.as_str().and_then(|s| s.trim().parse::<f64>().ok()),
-    }
 }
 
 /// When the context silences errors, the result defaults (bool -> `false`,

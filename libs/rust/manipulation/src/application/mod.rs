@@ -21,9 +21,8 @@ pub use set::set;
 use std::any::TypeId;
 
 use dyn_rt_path::{PathSegment, PathSelector, RecursiveDescentSegments, SliceSelector};
-use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, ReflectStruct, TypeInfo};
+use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, ReflectStruct, TypeInfo, box_reflect};
 use dyn_rt_schema::convert_by_type_info;
-use dyn_rt_shared::Value;
 
 use crate::error::ManipulationError;
 
@@ -234,7 +233,7 @@ pub(crate) fn slice_indices(
 }
 
 /// A fresh instance of a runtime-known type: the carried constructor when
-/// present, else the zero of the known scalar types / `Value::Null`.
+/// present, else the zero of the known scalar types.
 pub(crate) fn construct_value(type_info: &TypeInfo) -> Option<Box<dyn Reflect>> {
     if let Some(instance) = type_info.construct() {
         return Some(instance);
@@ -248,8 +247,6 @@ pub(crate) fn construct_value(type_info: &TypeInfo) -> Option<Box<dyn Reflect>> 
         Some(Box::new(0f64))
     } else if id == TypeId::of::<bool>() {
         Some(Box::new(false))
-    } else if id == TypeId::of::<Value>() {
-        Some(Box::new(Value::Null))
     } else {
         None
     }
@@ -262,12 +259,12 @@ pub(crate) fn convert_path_key(
     key: &str,
     key_type_info: &'static TypeInfo,
 ) -> Result<Box<dyn Reflect>, ManipulationError> {
-    // string keys are the common case (Value objects, map[string]...): direct
+    // string keys are the common case (JSON objects, map[string]...): direct
     if key_type_info.type_id == std::any::TypeId::of::<String>() {
         return Ok(Box::new(key.to_string()));
     }
-    let source = Value::from(key.to_string());
-    convert_by_type_info(&source, key_type_info).map_err(|err| {
+    let source = box_reflect(key.to_string());
+    convert_by_type_info(&*source, key_type_info).map_err(|err| {
         ManipulationError::ConversionFailed {
             message: format!(
                 "convert map key {key:?} to type {} failed: {err}",

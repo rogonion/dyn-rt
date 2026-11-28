@@ -12,7 +12,6 @@
 use std::any::TypeId;
 
 use dyn_rt_reflect::{Reflect, ReflectKind, TypeInfo};
-use dyn_rt_shared::{Number, Value};
 
 use crate::error::SchemaError;
 
@@ -36,7 +35,7 @@ pub fn convert_by_type_info(
 }
 
 /// Scalar coercion of `source` into the scalar `target` type (port of go's
-/// convertTo{Int,Uint,Float,String,Bool} + the json `Value` variants).
+/// convertTo{Int,Uint,Float,String,Bool}).
 fn convert_scalar(
     source: &dyn Reflect,
     target: &'static TypeInfo,
@@ -84,19 +83,6 @@ fn convert_scalar(
     }
     if tid == TypeId::of::<String>() {
         return Ok(Box::new(to_string(source)?));
-    }
-    if tid == TypeId::of::<Value>() {
-        // produce the matching Value variant from the source scalar
-        if let Some(number) = to_number(source) {
-            return Ok(Box::new(Value::Number(number)));
-        }
-        if let Some(b) = source.reflect_scalar_bool() {
-            return Ok(Box::new(Value::Bool(b)));
-        }
-        if let Some(s) = source.reflect_scalar_string() {
-            return Ok(Box::new(Value::String(s)));
-        }
-        return Ok(Box::new(Value::Null));
     }
     Err(format!(
         "unsupported scalar target type '{}'",
@@ -185,29 +171,4 @@ fn to_string(source: &dyn Reflect) -> Result<String, String> {
         "unsupported source type '{}' for string conversion",
         source.reflect_type_name()
     ))
-}
-
-/// Source as a lossless json Number, when it is numeric or numeric-string.
-fn to_number(source: &dyn Reflect) -> Option<Number> {
-    if let Some(i) = source.reflect_scalar_i64() {
-        return Some(if i < 0 {
-            Number::NegInt(i)
-        } else {
-            Number::PosInt(i as u64)
-        });
-    }
-    if let Some(f) = source.reflect_scalar_f64() {
-        return Some(Number::Float(f));
-    }
-    if let Some(s) = source.reflect_scalar_string() {
-        if let Ok(i) = s.parse::<i64>() {
-            return Some(if i < 0 {
-                Number::NegInt(i)
-            } else {
-                Number::PosInt(i as u64)
-            });
-        }
-        return s.parse::<f64>().ok().map(Number::Float);
-    }
-    None
 }

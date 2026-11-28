@@ -2,14 +2,14 @@
 //!
 //! dyn-rt is a dynamic layer over a language's own data types (built-ins and
 //! user-defined structs/classes), explored and manipulated at any tree depth
-//! via JSONPath-style paths, reflection, and schemas. `json` names only the
-//! JSON data model (ADR 0010).
+//! via JSONPath-style paths, reflection, and schemas. There is no built-in
+//! JSON value model: JSON values are `serde_json::Value` through reflect's
+//! `serde-json` adapter (feature `serde-json`), and dynamic maps are
+//! `EntityMap` (ADR 0016 overrules ADR 0010).
 //!
 //! One crate, one module per context/feature so dependents only build what
 //! they use (ADR 0003). Module layout per ADR 0007:
 //!
-//! - `json` (feature `json`, in default): the JSON value model —
-//!   `Value` / `Number` / `JsonError`.
 //! - `path` (feature `path`, in default): JSONPath parsing/resolution over
 //!   any reflected tree.
 //! - `schema` (feature `schema`, in default): schemas over reflected data.
@@ -24,14 +24,6 @@
 //!   adapters (`FnRuntime`, `NotebookFileStoreLocator`, testkit,
 //!   `ComposedNotebookRuntime`); `notebook-runtime-file-store` adds the
 //!   `.ipynb` locator + official nbformat v4 schema validation (ADR 0011).
-
-#[cfg(feature = "json")]
-pub mod json {
-    //! The JSON data model: the pure `Value`/`Number` types and the `JsonError`
-    //! vocabulary. This is the only place `json` appears as a module name
-    //! (ADR 0010) — everything else is the dynamic layer over native types.
-    pub use dyn_rt_shared::{JsonError, Number, Value};
-}
 
 #[cfg(feature = "reflect")]
 pub mod reflect {

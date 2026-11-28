@@ -8,7 +8,6 @@ single/array cardinality for the metadatamodel).
 
 | Module                                                                                                             | Rust                                                 | TypeScript                                                 |
 | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------- |
-| `shared` (JSON value model; facade `dyn_rt::json` in Rust)                                                         | [rust/shared.md](rust/shared.md)                     | [typescript/shared.md](typescript/shared.md)               |
 | `path` (JSONPath)                                                                                                  | [rust/path.md](rust/path.md)                         | [typescript/path.md](typescript/path.md)                   |
 | `reflect` (runtime reflection)                                                                                     | [rust/reflect.md](rust/reflect.md)                   | [typescript/reflect.md](typescript/reflect.md)             |
 | `schema` (validate / convert)                                                                                      | [rust/schema.md](rust/schema.md)                     | [typescript/schema.md](typescript/schema.md)               |

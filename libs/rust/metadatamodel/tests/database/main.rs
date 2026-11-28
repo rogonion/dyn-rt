@@ -8,29 +8,15 @@ use dyn_rt_manipulation::application::{DynObject, are_equal};
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::database::{FieldValue, GetColumnFieldsOptions, get_column_fields};
 use dyn_rt_metadatamodel::fieldcolumns::PropMatch;
+use dyn_rt_metadatamodel::groupindex::render_stable_string;
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
-use dyn_rt_shared::Value;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use serde_json::json;
 
-/// Renders a reflected value for failure messages (Value/scalars; mirrors
-/// manipulation's tests/common render).
+/// Renders a reflected value for failure messages (via the groupindex
+/// stable-string renderer).
 fn render(r: &dyn Reflect) -> String {
-    if let Some(v) = r.reflect_as_any().downcast_ref::<Value>() {
-        return format!("{v:?}");
-    }
-    if let Some(b) = r.reflect_scalar_bool() {
-        return format!("{b}");
-    }
-    if let Some(i) = r.reflect_scalar_i64() {
-        return format!("{i}");
-    }
-    if let Some(f) = r.reflect_scalar_f64() {
-        return format!("{f}");
-    }
-    if let Some(s) = r.reflect_scalar_string() {
-        return format!("{s:?}");
-    }
-    format!("<{}>", r.reflect_type_name())
+    render_stable_string(r)
 }
 
 // ---------------------------------------------------------------------------
@@ -525,13 +511,7 @@ fn products_vec_with_id_7() -> Box<dyn Reflect> {
 }
 
 fn name_meta_value() -> Box<dyn Reflect> {
-    Box::new(Value::object([(
-        "Name",
-        Value::from(vec![Value::object([(
-            "x",
-            Value::object([("y", Value::from(5i64))]),
-        )])]),
-    )]))
+    Box::new(json!({"Name": [{"x": {"y": 5}}]}))
 }
 
 enum FieldValueOp {
@@ -546,7 +526,7 @@ enum FieldValueOp {
     /// set column to value, expect count + expected source afterwards
     Set {
         column: &'static str,
-        value: Value,
+        value: Box<dyn Reflect>,
         suffix: &'static str,
         indices: Vec<usize>,
         expected_count: usize,
@@ -612,7 +592,7 @@ fn field_value_cases() {
             None,
             FieldValueOp::Set {
                 column: "Name",
-                value: Value::from("Twinkies"),
+                value: Box::new("Twinkies".to_string()),
                 suffix: "",
                 indices: vec![],
                 expected_count: 1,
@@ -644,7 +624,7 @@ fn field_value_cases() {
             None,
             FieldValueOp::Set {
                 column: "Age",
-                value: Value::from(16i64),
+                value: Box::new(16i64),
                 suffix: "",
                 indices: vec![],
                 expected_count: 1,
@@ -678,7 +658,7 @@ fn field_value_cases() {
                 suffix: "x.y",
                 indices: vec![],
                 expected_count: 1,
-                expected: Box::new(Value::from(5i64)),
+                expected: Box::new(json!(5)),
             },
             test_title = "get with a suffix path appends to the field's data path"
         ),
@@ -740,7 +720,8 @@ fn field_value_cases() {
                     indices,
                     expected_count,
                     ..
-                } => match block_on(field_value.set(column, value, suffix, indices, None)) {
+                } => match block_on(field_value.set(column, value.as_ref(), suffix, indices, None))
+                {
                     Ok(count) => {
                         if count != *expected_count {
                             report.fail_case(format!(

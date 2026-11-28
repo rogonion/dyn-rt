@@ -31,13 +31,14 @@ EntityMap, &EntityMap)`. All subdomains (fieldcolumns, database, iter, filter,
 flattener, unflattener) migrated; model-side reads use `get_str` /
 `reflect_scalar_*` / `EntityMap` downcasts instead of `Value::as_*`.
 
-**What deliberately stays `shared::Value`**: data, not model — flattened
-table cells (`FlattenedRow = Vec<Value>`), groupindex signature rows, filter
-query-condition documents, and all test source-data fixtures. `Value` remains
-`Reflect`, so manipulation/schema operate on them unchanged. The full removal
-of `shared::Value` (tests would use `serde_json::Value` via reflect's
-serde-json adapter, or `EntityMap`) is a separate later step; the remaining
-touchpoints are: `shared` itself, reflect's `Value` adapters
+**What deliberately stayed `shared::Value` at the time** (all removed by
+ADR 0016, which overrules the rest of this paragraph): data, not model —
+flattened table cells, groupindex signature rows, filter query-condition
+documents, and test source-data fixtures. Today: `FlattenedRow =
+Vec<Box<dyn Reflect>>` (the flattener only clones source values into cells),
+groupindex renders any `&dyn Reflect` via `render_stable_string`, filter
+query documents are `EntityMap`, and tests use `serde_json::Value`. The old
+touchpoint list below is historical.
 (`adapters/{value,map,sequence}.rs`, `into_value`), manipulation's
 `construct_value`/`convert_path_key` + all its tests, schema's
 `convert_by_type_info` `Value`/`Number` arms + `walk::key_to_string`,
