@@ -1,13 +1,20 @@
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::parse::*;
 
 // ---------------------------------------------------------------------------
-// PathRegistry: an insertion-ordered registry of canonical JSONPath patterns
-// with kind-aware matching and tree relations (parents/children/ancestors/
-// descendants/relatives). Pure path logic — data-side ensure/delete/find go
-// through the manipulation module's DynObject; the reactive signal engine is
-// a SEPARATE layer on top of this registry, not part of it.
+// PathRegistry: a registry of canonical JSONPath patterns with two views:
+// the insertion-ordered `entries` vec (source of truth for iteration and for
+// stable tie-breaks in matching) and a `LineageTrie` — a segment trie
+// maintained on every set/remove — which answers the family queries
+// (parent/ancestors/children/descendants/relatives/find) in tree order,
+// nearest relative first, instead of insertion order. Descent (`..`) breaks
+// direct lineage: it is a sentinel edge in the trie, and descent patterns
+// rank below wildcard patterns in match scores. Pure path logic — data-side
+// ensure/delete/find go through the manipulation module's DynObject; the
+// reactive signal engine is a SEPARATE layer on top of this registry, not
+// part of it.
 // ---------------------------------------------------------------------------
 
 /// Errors of the [`PathRegistry`].
@@ -112,23 +119,28 @@ pub struct PathEntry<V> {
     pub value: V,
 }
 
-/// An insertion-ordered registry of canonical path patterns.
+/// A registry of canonical path patterns. Iteration (`iter`/`names`) follows
+/// insertion order; lineage queries follow the pattern tree (see
+/// [`PathRegistry::ancestors`] and friends).
 #[derive(Debug, Clone, Default)]
 pub struct PathRegistry<V = ()> {
     entries: Vec<PathEntry<V>>,
+    lineage: LineageTrie,
 }
 
 impl<V> PathRegistry<V> {
     pub fn new() -> Self {
         PathRegistry {
             entries: Vec::new(),
+            lineage: LineageTrie::default(),
         }
     }
 
     /// Register `pattern` under `name`. `FailIfExists` errors when the name
     /// or the canonical path is taken (by any entry); `Override` replaces the
     /// same-named entry in place. A canonical path owned by a DIFFERENT name
-    /// is always an error — two names cannot alias one path.
+    /// is always an error — two names cannot alias one path. Every accepted
+    /// mutation is mirrored into the lineage trie.
     pub fn set(
         &mut self,
         name: &str,
@@ -146,12 +158,18 @@ impl<V> PathRegistry<V> {
                 pattern.canonical, other.name
             )));
         }
-        match self.entries.iter_mut().find(|entry| entry.name == name) {
-            Some(slot) => match mode {
+        let new_keys = lineage_keys(&pattern.segments);
+        match self.entries.iter().position(|entry| entry.name == name) {
+            Some(position) => match mode {
                 SetMode::FailIfExists => Err(PathRegistryError::AlreadyExists(name.to_string())),
                 SetMode::Override => {
-                    slot.pattern = pattern;
-                    slot.value = value;
+                    if self.entries[position].pattern.canonical != pattern.canonical {
+                        let old_keys = lineage_keys(&self.entries[position].pattern.segments);
+                        self.lineage.root.remove(&old_keys, name);
+                    }
+                    self.entries[position].pattern = pattern;
+                    self.entries[position].value = value;
+                    self.lineage.root.insert(&new_keys, name);
                     Ok(())
                 }
             },
@@ -161,6 +179,7 @@ impl<V> PathRegistry<V> {
                     pattern,
                     value,
                 });
+                self.lineage.root.insert(&new_keys, name);
                 Ok(())
             }
         }
@@ -178,7 +197,10 @@ impl<V> PathRegistry<V> {
 
     pub fn remove(&mut self, name: &str) -> Option<PathEntry<V>> {
         let position = self.entries.iter().position(|entry| entry.name == name)?;
-        Some(self.entries.remove(position))
+        let removed = self.entries.remove(position);
+        let keys = lineage_keys(&removed.pattern.segments);
+        self.lineage.root.remove(&keys, name);
+        Some(removed)
     }
 
     pub fn len(&self) -> usize {
@@ -201,68 +223,83 @@ impl<V> PathRegistry<V> {
     }
 
     // -- relations over the registered pattern tree --------------------------
+    //
+    // All lineage queries walk the maintained `LineageTrie` and return
+    // entries NEAREST FIRST (smallest pattern-length distance, ties broken
+    // by canonical path) — a lineage reads parent → grandparent → …, not
+    // insertion order.
 
-    /// Entries whose pattern is a PROPER prefix of `pattern` (parents onward).
+    /// Entries whose pattern is a PROPER prefix of `pattern` (parents
+    /// onward), nearest first: parent, then grandparent, …, root last.
     pub fn ancestors(&self, pattern: &PathPattern) -> Vec<&PathEntry<V>> {
-        let target = pattern.flat();
-        self.entries
-            .iter()
-            .filter(|entry| {
-                let candidate = entry.pattern.flat();
-                candidate.len() < target.len() && is_prefix(&candidate, &target)
-            })
-            .collect()
+        let keys = lineage_keys(&pattern.segments);
+        self.sorted_by_proximity(self.lineage_hits_up(&keys))
     }
 
-    /// Entries whose pattern is a PROPER extension of `pattern` (children downward).
+    /// Entries whose pattern is a PROPER extension of `pattern` (children
+    /// downward), nearest first: children, then grandchildren, …
     pub fn descendants(&self, pattern: &PathPattern) -> Vec<&PathEntry<V>> {
-        let target = pattern.flat();
-        self.entries
-            .iter()
-            .filter(|entry| {
-                let candidate = entry.pattern.flat();
-                candidate.len() > target.len() && is_prefix(&target, &candidate)
-            })
-            .collect()
+        let keys = lineage_keys(&pattern.segments);
+        self.sorted_by_proximity(self.lineage_hits_down(&keys))
     }
 
-    /// The immediate parent entry (pattern length exactly one less), if any.
+    /// The immediate parent entry (the registered prefix one edge shorter),
+    /// if any.
     pub fn parent(&self, pattern: &PathPattern) -> Option<&PathEntry<V>> {
-        let target = pattern.flat();
-        self.entries.iter().find(|entry| {
-            entry.pattern.flat().len() == target.len().saturating_sub(1) && {
-                let candidate = entry.pattern.flat();
-                is_prefix(&candidate, &target)
-            }
-        })
+        let keys = lineage_keys(&pattern.segments);
+        if keys.len() < 2 {
+            return None;
+        }
+        let (node, depth) = self.lineage.root.walk(&keys[..keys.len() - 1]);
+        if depth == keys.len() - 1 {
+            node.entry
+                .as_ref()
+                .and_then(|name| self.entry_by_name(name))
+        } else {
+            None
+        }
     }
 
-    /// Immediate children entries (pattern length exactly one more).
+    /// Immediate children entries (registered patterns exactly one edge
+    /// longer), sorted by canonical path.
     pub fn children(&self, pattern: &PathPattern) -> Vec<&PathEntry<V>> {
-        let target = pattern.flat();
-        self.entries
-            .iter()
-            .filter(|entry| {
-                let candidate = entry.pattern.flat();
-                candidate.len() == target.len() + 1 && is_prefix(&target, &candidate)
-            })
-            .collect()
+        let keys = lineage_keys(&pattern.segments);
+        let (node, depth) = self.lineage.root.walk(&keys);
+        let mut hits: Vec<(usize, &PathEntry<V>)> = Vec::new();
+        if depth == keys.len() {
+            for child in node.children.values() {
+                if let Some(name) = &child.entry {
+                    if let Some(entry) = self.entry_by_name(name) {
+                        hits.push((1, entry));
+                    }
+                }
+            }
+        }
+        self.sorted_by_proximity(hits)
     }
 
-    /// Entries sharing the same parent as `pattern` (excluding itself).
+    /// Entries sharing the same parent as `pattern` (excluding itself),
+    /// sorted by canonical path.
     pub fn relatives(&self, pattern: &PathPattern) -> Vec<&PathEntry<V>> {
-        let target = pattern.flat();
-        let parent_len = target.len().saturating_sub(1);
-        self.entries
-            .iter()
-            .filter(|entry| {
-                let candidate = entry.pattern.flat();
-                candidate.len() == parent_len + 1
-                    && candidate.len() > 1
-                    && is_prefix(&candidate[..parent_len], &target[..parent_len])
-                    && candidate != target
-            })
-            .collect()
+        let keys = lineage_keys(&pattern.segments);
+        let mut hits: Vec<(usize, &PathEntry<V>)> = Vec::new();
+        if keys.len() >= 2 {
+            let (parent_node, parent_depth) = self.lineage.root.walk(&keys[..keys.len() - 1]);
+            if parent_depth == keys.len() - 1 {
+                let self_edge = &keys[keys.len() - 1];
+                for (edge, child) in &parent_node.children {
+                    if edge == self_edge {
+                        continue;
+                    }
+                    if let Some(name) = &child.entry {
+                        if let Some(entry) = self.entry_by_name(name) {
+                            hits.push((1, entry));
+                        }
+                    }
+                }
+            }
+        }
+        self.sorted_by_proximity(hits)
     }
 
     // -- configured find ------------------------------------------------------
@@ -270,37 +307,119 @@ impl<V> PathRegistry<V> {
     /// Find registered entries related to `pattern` per `config`: direction
     /// picks ancestors (Up), descendants (Down) or both (Both); `include_self`
     /// additionally returns the entry whose pattern equals `pattern` itself.
+    /// Results are nearest first (smallest pattern-length distance, ties by
+    /// canonical path).
     pub fn find(&self, pattern: &PathPattern, config: &FindConfig) -> Vec<&PathEntry<V>> {
-        let target = pattern.flat();
-        let mut out: Vec<&PathEntry<V>> = Vec::new();
-        for entry in &self.entries {
-            let candidate = entry.pattern.flat();
-            let delta = candidate.len().abs_diff(target.len());
-            if let Some(max_depth) = config.max_depth {
-                if delta > max_depth {
-                    continue;
-                }
-            }
-            let is_self = entry.pattern.canonical == pattern.canonical;
-            let directional = match config.direction {
-                Direction::Up => candidate.len() < target.len() && is_prefix(&candidate, &target),
-                Direction::Down => candidate.len() > target.len() && is_prefix(&target, &candidate),
-                Direction::Both => {
-                    (candidate.len() < target.len() && is_prefix(&candidate, &target))
-                        || (candidate.len() > target.len() && is_prefix(&target, &candidate))
-                }
-            };
-            if directional || (is_self && config.include_self) {
-                out.push(entry);
+        let keys = lineage_keys(&pattern.segments);
+        let mut hits: Vec<(usize, &PathEntry<V>)> = Vec::new();
+        if config.include_self {
+            if let Some(entry) = self.lineage_hit_self(&keys) {
+                hits.push((0, entry));
             }
         }
-        out
+        match config.direction {
+            Direction::Up => hits.extend(self.lineage_hits_up(&keys)),
+            Direction::Down => hits.extend(self.lineage_hits_down(&keys)),
+            Direction::Both => {
+                hits.extend(self.lineage_hits_up(&keys));
+                hits.extend(self.lineage_hits_down(&keys));
+            }
+        }
+        if let Some(max_depth) = config.max_depth {
+            hits.retain(|(delta, _)| *delta <= max_depth);
+        }
+        self.sorted_by_proximity(hits)
+    }
+
+    // -- lineage trie helpers -------------------------------------------------
+
+    fn entry_by_name(&self, name: &str) -> Option<&PathEntry<V>> {
+        self.entries.iter().find(|entry| entry.name == name)
+    }
+
+    /// Sort hits by pattern-length distance (nearest first), ties by
+    /// canonical path, and strip the distances.
+    fn sorted_by_proximity<'a>(
+        &'a self,
+        mut hits: Vec<(usize, &'a PathEntry<V>)>,
+    ) -> Vec<&'a PathEntry<V>> {
+        hits.sort_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then_with(|| a.1.pattern.canonical.cmp(&b.1.pattern.canonical))
+        });
+        hits.into_iter().map(|(_, entry)| entry).collect()
+    }
+
+    /// The entry whose pattern equals `keys` exactly, if registered.
+    fn lineage_hit_self(&self, keys: &[String]) -> Option<&PathEntry<V>> {
+        let (node, depth) = self.lineage.root.walk(keys);
+        if depth == keys.len() {
+            node.entry
+                .as_ref()
+                .and_then(|name| self.entry_by_name(name))
+        } else {
+            None
+        }
+    }
+
+    /// Registered entries on the path toward `keys` (proper prefixes), with
+    /// their distance from `keys`.
+    fn lineage_hits_up(&self, keys: &[String]) -> Vec<(usize, &PathEntry<V>)> {
+        let mut hits: Vec<(usize, &PathEntry<V>)> = Vec::new();
+        let mut node = &self.lineage.root;
+        for depth in 1..keys.len() {
+            let Some(child) = node.children.get(&keys[depth - 1]) else {
+                break;
+            };
+            if let Some(name) = &child.entry {
+                if let Some(entry) = self.entry_by_name(name) {
+                    hits.push((keys.len() - depth, entry));
+                }
+            }
+            node = child;
+        }
+        hits
+    }
+
+    /// Registered entries in the subtree below `keys` (proper extensions),
+    /// with their distance from `keys`. Empty when `keys` is not on a
+    /// registered path.
+    fn lineage_hits_down(&self, keys: &[String]) -> Vec<(usize, &PathEntry<V>)> {
+        let mut hits: Vec<(usize, &PathEntry<V>)> = Vec::new();
+        let (node, depth) = self.lineage.root.walk(keys);
+        if depth == keys.len() {
+            self.collect_subtree(node, depth, keys.len(), &mut hits);
+        }
+        hits
+    }
+
+    /// Depth-first collect of the entries in `node`'s subtree; each hit's
+    /// distance is measured against `base` (the query path length).
+    fn collect_subtree<'a>(
+        &'a self,
+        node: &'a LineageNode,
+        depth: usize,
+        base: usize,
+        hits: &mut Vec<(usize, &'a PathEntry<V>)>,
+    ) {
+        for child in node.children.values() {
+            if let Some(name) = &child.entry {
+                if let Some(entry) = self.entry_by_name(name) {
+                    hits.push((depth + 1 - base, entry));
+                }
+            }
+            self.collect_subtree(child, depth + 1, base, hits);
+        }
     }
 
     // -- kind-aware matching --------------------------------------------------
 
     /// All entries whose pattern matches the concrete `path`, best score
-    /// first (stable: insertion order breaks ties).
+    /// first (stable: insertion order breaks ties). Score tiers, best first:
+    /// exact literal patterns (direct family), then wildcard patterns
+    /// (cousins — same collection), then recursive-descent patterns (clan —
+    /// not necessarily the same lineage), then root-level patterns (the
+    /// default, matching everything).
     pub fn matching(&self, path: &RecursiveDescentSegments) -> Vec<(&PathEntry<V>, PathScore)> {
         let mut hits: Vec<(&PathEntry<V>, PathScore)> = self
             .entries
@@ -312,14 +431,91 @@ impl<V> PathRegistry<V> {
     }
 }
 
-/// Structural prefix: `prefix` is a prefix of `of`, segment by segment
-/// (wildcard equals wildcard, key equals key, …).
-fn is_prefix(prefix: &[&PathSegment], of: &[&PathSegment]) -> bool {
-    prefix.len() <= of.len()
-        && prefix
-            .iter()
-            .zip(of.iter())
-            .all(|(a, b)| a.selector == b.selector)
+// -- lineage trie -----------------------------------------------------------
+//
+// The family-tree index maintained next to the insertion-ordered entries:
+// a trie keyed by rendered segment selectors, with a sentinel edge at every
+// recursive-descent (`..`) group boundary — descent breaks direct lineage.
+
+/// Sentinel trie edge for a `..` group boundary (contains NUL, so it can
+/// never collide with a rendered selector).
+const DESCENT_EDGE: &str = "\u{0}..";
+
+/// Edge keys of a pattern in the lineage trie: each segment's rendered
+/// selector, with `DESCENT_EDGE` between descent groups.
+fn lineage_keys(segments: &RecursiveDescentSegments) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for (group_index, group) in segments.0.iter().enumerate() {
+        if group_index > 0 {
+            keys.push(DESCENT_EDGE.to_string());
+        }
+        for segment in &group.0 {
+            keys.push(segment.selector.to_string());
+        }
+    }
+    keys
+}
+
+/// The lineage trie: one node per pattern prefix; a node's `entry` holds the
+/// name of the registered entry whose pattern ends exactly there.
+#[derive(Debug, Clone, Default)]
+struct LineageTrie {
+    root: LineageNode,
+}
+
+/// One trie node. Children are keyed by rendered selector in a `BTreeMap`, so
+/// subtree walks are deterministic (sorted) regardless of insertion order.
+#[derive(Debug, Clone, Default)]
+struct LineageNode {
+    children: BTreeMap<String, LineageNode>,
+    entry: Option<String>,
+}
+
+impl LineageNode {
+    /// Insert `name` at the path `keys`, creating intermediate nodes.
+    fn insert(&mut self, keys: &[String], name: &str) {
+        if keys.is_empty() {
+            self.entry = Some(name.to_string());
+            return;
+        }
+        let child = self.children.entry(keys[0].clone()).or_default();
+        child.insert(&keys[1..], name);
+    }
+
+    /// Remove `name`'s entry at the path `keys`, pruning emptied nodes.
+    /// Returns true when this node became empty.
+    fn remove(&mut self, keys: &[String], name: &str) -> bool {
+        if keys.is_empty() {
+            if self.entry.as_deref() == Some(name) {
+                self.entry = None;
+            }
+            return self.entry.is_none() && self.children.is_empty();
+        }
+        let key = &keys[0];
+        if let Some(child) = self.children.get_mut(key) {
+            if child.remove(&keys[1..], name) {
+                self.children.remove(key);
+            }
+        }
+        self.entry.is_none() && self.children.is_empty()
+    }
+
+    /// Walk as far as possible along `keys`; returns the deepest node reached
+    /// and its depth.
+    fn walk<'a>(&'a self, keys: &[String]) -> (&'a LineageNode, usize) {
+        let mut node = self;
+        let mut depth = 0;
+        for key in keys {
+            match node.children.get(key) {
+                Some(child) => {
+                    node = child;
+                    depth += 1;
+                }
+                None => break,
+            }
+        }
+        (node, depth)
+    }
 }
 
 /// Direction of a [`PathRegistry::find`] call.
@@ -364,10 +560,14 @@ impl FindConfig {
     }
 }
 
-/// Match score of a pattern against a concrete path: more literal segments
-/// first, then fewer wildcards, then longer patterns.
+/// Match score of a pattern against a concrete path. Ordering, best first:
+/// tier (exact < wildcard < descent < root-default), then more literal
+/// segments, then fewer wildcards, then longer patterns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PathScore {
+    /// 0 = exact literals only, 1 = wildcard involved, 2 = recursive descent
+    /// involved, 3 = root-level pattern (the "default": `$`, `$[*]`, `$.*`).
+    pub tier: u8,
     pub literals: usize,
     pub wildcards: usize,
     pub pattern_len: usize,
@@ -381,9 +581,12 @@ impl PartialOrd for PathScore {
 
 impl Ord for PathScore {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        // better score = Greater: more literals, fewer wildcards, longer pattern
-        self.literals
-            .cmp(&other.literals)
+        // better score = Greater: lower tier first (exact < wildcard < descent
+        // < default), then more literals, fewer wildcards, longer pattern
+        other
+            .tier
+            .cmp(&self.tier)
+            .then(self.literals.cmp(&other.literals))
             .then(other.wildcards.cmp(&self.wildcards))
             .then(self.pattern_len.cmp(&other.pattern_len))
     }
@@ -427,7 +630,26 @@ pub fn match_score(pattern: &PathPattern, path: &RecursiveDescentSegments) -> Op
             _ => return None,
         }
     }
+    // tier: root-level patterns (`$`, `$[*]`, `$.*`) are the default tier and
+    // rank last; descent patterns rank below wildcard patterns (clan, not
+    // direct lineage); wildcard/slice/union patterns are the cousin tier;
+    // everything else is exact (direct family)
+    let descents = pattern.segments.0.len().saturating_sub(1);
+    let tier = if pattern_segments.len() <= 2
+        && pattern_segments
+            .iter()
+            .all(|s| matches!(s.selector, PathSelector::Root | PathSelector::Wildcard))
+    {
+        3
+    } else if descents > 0 {
+        2
+    } else if wildcards > 0 {
+        1
+    } else {
+        0
+    };
     Some(PathScore {
+        tier,
         literals,
         wildcards,
         pattern_len: pattern_segments.len(),

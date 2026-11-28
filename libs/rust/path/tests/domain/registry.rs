@@ -116,6 +116,70 @@ fn c_a_0() -> dyn_rt_path::domain::RecursiveDescentSegments {
     ))
 }
 
+fn p_b_c() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(
+            json_path_root_segment!(),
+            json_path_key_selector_segment!("b"),
+            json_path_key_selector_segment!("c")
+        )
+    ))
+}
+
+fn p_b_wild() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(
+            json_path_root_segment!(),
+            json_path_key_selector_segment!("b"),
+            json_path_wildcard_segment!()
+        )
+    ))
+}
+
+fn p_desc_b() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(json_path_root_segment!()),
+        new_recursive_descent_segment!(json_path_key_selector_segment!("b"))
+    ))
+}
+
+fn p_root_wild() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(json_path_root_segment!(), json_path_wildcard_segment!())
+    ))
+}
+
+fn p_desc_a_b() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(json_path_root_segment!()),
+        new_recursive_descent_segment!(
+            json_path_key_selector_segment!("a"),
+            json_path_key_selector_segment!("b")
+        )
+    ))
+}
+
+fn p_desc_a_b_c() -> PathPattern {
+    pattern(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(json_path_root_segment!()),
+        new_recursive_descent_segment!(
+            json_path_key_selector_segment!("a"),
+            json_path_key_selector_segment!("b"),
+            json_path_key_selector_segment!("c")
+        )
+    ))
+}
+
+fn c_b_c() -> dyn_rt_path::domain::RecursiveDescentSegments {
+    concrete(new_recursive_descent_segments!(
+        new_recursive_descent_segment!(
+            json_path_root_segment!(),
+            json_path_key_selector_segment!("b"),
+            json_path_key_selector_segment!("c")
+        )
+    ))
+}
+
 /// The standard fixture registry: $, $.a, $.a.b, $.a.b.c, $.a.x (insertion order).
 fn fixture_registry() -> PathRegistry<i32> {
     let mut registry = PathRegistry::new();
@@ -294,8 +358,9 @@ fn path_registry_cases() {
                 }
             },
             expected: RegistryProbe {
-                ancestors: vec!["root".into(), "a".into(), "ab".into()],
-                descendants: vec!["ab".into(), "abc".into(), "ax".into()],
+                // nearest first: parent before grandparent, children before grandchildren
+                ancestors: vec!["ab".into(), "a".into(), "root".into()],
+                descendants: vec!["ab".into(), "ax".into(), "abc".into()],
                 parent: Some("ab".into()),
                 children: vec!["ab".into(), "ax".into()],
                 relatives: vec!["ax".into()],
@@ -321,9 +386,60 @@ fn path_registry_cases() {
                 }
             },
             expected: RegistryProbe {
-                found: vec!["root".into(), "a".into(), "ab".into()],
-                down: vec!["ab".into(), "abc".into(), "ax".into()],
-                both: vec!["a".into(), "ab".into(), "abc".into()],
+                found: vec!["ab".into(), "a".into(), "root".into()],
+                down: vec!["ab".into(), "ax".into(), "abc".into()],
+                both: vec!["ab".into(), "a".into(), "abc".into()],
+                ..RegistryProbe::empty()
+            },
+        },
+        RegistryCase {
+            test_title: Some("matching() tiers: exact > wildcard > descent > root default".to_string()),
+            run: || {
+                let mut registry = fixture_registry();
+                registry.set("bexact", p_b_c(), 10, SetMode::FailIfExists).unwrap();
+                registry.set("bwild", p_b_wild(), 11, SetMode::FailIfExists).unwrap();
+                registry.set("desc", p_desc_b(), 12, SetMode::FailIfExists).unwrap();
+                registry.set("default", p_root_wild(), 13, SetMode::FailIfExists).unwrap();
+                let hits = registry.matching(&c_b_c());
+                RegistryProbe {
+                    matched: hits.iter().map(|(e, _)| e.name.clone()).collect(),
+                    ..RegistryProbe::empty()
+                }
+            },
+            expected: RegistryProbe {
+                // fixture's own `$` (root) is default-tier too, just above `$[*]`
+                matched: vec![
+                    "bexact".into(),
+                    "bwild".into(),
+                    "desc".into(),
+                    "root".into(),
+                    "default".into(),
+                ],
+                ..RegistryProbe::empty()
+            },
+        },
+        RegistryCase {
+            test_title: Some("descent breaks exact-path lineage but keeps its own; remove updates the trie".to_string()),
+            run: || {
+                let mut registry = fixture_registry();
+                registry.set("descab", p_desc_a_b(), 20, SetMode::FailIfExists).unwrap();
+                // `$..a.b.c` crosses a descent edge, so exact `$.a`/`$.a.b` are NOT
+                // its ancestors — but `$..a.b` is (descent patterns have their own lineage)
+                let desc_ancestors: Vec<String> =
+                    registry.ancestors(&p_desc_a_b_c()).iter().map(|e| e.name.clone()).collect();
+                // removing an entry prunes it from the lineage trie
+                registry.remove("ax");
+                let children_after_remove: Vec<String> =
+                    registry.children(&p_a()).iter().map(|e| e.name.clone()).collect();
+                RegistryProbe {
+                    ancestors: desc_ancestors,
+                    children: children_after_remove,
+                    ..RegistryProbe::empty()
+                }
+            },
+            expected: RegistryProbe {
+                ancestors: vec!["descab".into(), "root".into()],
+                children: vec!["ab".into()],
                 ..RegistryProbe::empty()
             },
         },
