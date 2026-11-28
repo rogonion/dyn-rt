@@ -8,6 +8,7 @@ mod entity;
 mod enum_shape;
 mod indirection;
 mod map;
+mod recursion;
 mod scalar;
 mod sequence;
 #[cfg(feature = "serde-json")]

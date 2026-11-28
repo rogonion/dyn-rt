@@ -335,3 +335,191 @@ fn reflect_with_inner_cases() {
     }
     report.finish();
 }
+
+// ---------------------------------------------------------------------------
+// stable_string recursion (src/application.rs)
+// ---------------------------------------------------------------------------
+
+use std::any::Any;
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use dyn_rt_reflect::{
+    ReflectError, ReflectRefMut, ReflectStruct, box_reflect, entity_map, stable_string,
+};
+
+/// A leaf type with a MANUAL `reflect_stable_string` override — proves the
+/// renderer recurses through each child's own method (an override must win
+/// at every depth, not just at the top level).
+#[derive(Clone)]
+struct Tagged {
+    label: String,
+}
+
+impl Reflect for Tagged {
+    fn reflect_type_name(&self) -> &'static str {
+        "Tagged"
+    }
+
+    fn reflect_kind() -> ReflectKind {
+        ReflectKind::Unknown
+    }
+
+    fn reflect_stable_string(&self) -> String {
+        format!("TAG({})", self.label)
+    }
+
+    fn reflect_ref(&self) -> ReflectRef<'_> {
+        ReflectRef::Unknown(self)
+    }
+
+    fn reflect_ref_mut(&mut self) -> ReflectRefMut<'_> {
+        ReflectRefMut::Unknown(self)
+    }
+
+    fn reflect_clone(&self) -> Box<dyn Reflect> {
+        Box::new(self.clone())
+    }
+
+    fn reflect_apply(&mut self, value: &dyn Reflect) -> Result<(), ReflectError> {
+        let source = value
+            .reflect_as_any()
+            .downcast_ref::<Tagged>()
+            .ok_or_else(|| ReflectError::ShapeMismatch {
+                operation: "reflect_apply",
+                target: "Tagged".to_string(),
+                source: value.reflect_type_name().to_string(),
+            })?;
+        self.label = source.label.clone();
+        Ok(())
+    }
+
+    fn reflect_as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn reflect_as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+
+    fn reflect_into_any(self: Box<Self>) -> Box<dyn Any> {
+        self
+    }
+}
+
+/// A derived struct holding an overridden leaf — proves struct fields recurse
+/// through the field's own method.
+#[derive(ReflectStruct, Clone)]
+struct Holder {
+    inner: Tagged,
+}
+
+fn tagged(label: &str) -> Tagged {
+    Tagged {
+        label: label.to_string(),
+    }
+}
+
+struct StableRecursionCase {
+    test_title: Option<String>,
+    value: Box<dyn Reflect>,
+    expected: String,
+}
+
+macro_rules! stable_recursion_case {
+    ($value:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        StableRecursionCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            value: $value,
+            expected: $expected.to_string(),
+        }
+    };
+}
+
+#[test]
+fn stable_string_recursion_cases() {
+    let test_data: Vec<_> = vec![
+        stable_recursion_case!(
+            box_reflect(vec![tagged("a"), tagged("b")]),
+            "[TAG(a)|TAG(b)]",
+            test_title = "sequence elements render via their own override"
+        ),
+        stable_recursion_case!(
+            box_reflect(Box::new(tagged("boxed"))),
+            "TAG(boxed)",
+            test_title = "Box indirection unwraps via the inner value's own method"
+        ),
+        stable_recursion_case!(
+            box_reflect(Some(tagged("opt"))),
+            "TAG(opt)",
+            test_title = "Option::Some payload renders via its own method"
+        ),
+        stable_recursion_case!(
+            box_reflect({
+                let mut map = BTreeMap::new();
+                map.insert("k".to_string(), tagged("m"));
+                map
+            }),
+            "{k:TAG(m)}",
+            test_title = "map values render via their own override"
+        ),
+        stable_recursion_case!(
+            box_reflect(entity_map! { "k" => tagged("e") }),
+            "{k:TAG(e)}",
+            test_title = "EntityMap values render via their own override"
+        ),
+        stable_recursion_case!(
+            box_reflect(Mutex::new(tagged("mutex"))),
+            "TAG(mutex)",
+            test_title = "Mutex borrows in the callback and renders via the inner method"
+        ),
+        stable_recursion_case!(
+            box_reflect(Holder { inner: tagged("h") }),
+            format!("{}#{{inner:TAG(h)}}", std::any::type_name::<Holder>()),
+            test_title = "struct fields render via the field's own override"
+        ),
+        stable_recursion_case!(
+            box_reflect(vec![vec![tagged("deep")]]),
+            "[[TAG(deep)]]",
+            test_title = "nesting recurses at every level"
+        ),
+        stable_recursion_case!(
+            box_reflect(vec![1i64, 2i64]),
+            "[1|2]",
+            test_title = "plain scalars still render through the default path"
+        ),
+        stable_recursion_case!(
+            box_reflect(serde_json::json!({"k": [1, "x"]})),
+            "{k:[1|x]}",
+            test_title = "serde_json values render structurally"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "stable_string_recursion_cases",
+        "application::stable_string / Reflect::reflect_stable_string recursion through child methods (src/application.rs)",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title);
+        report.begin_case(title.clone());
+        // the trait method and the free renderer agree on container values
+        // (container adapters delegate to the free renderer, which recurses
+        // through each child's own method)
+        let via_method = case.value.reflect_stable_string();
+        let via_free_fn = stable_string(case.value.as_ref());
+        if via_method != case.expected {
+            report.fail_case(format!(
+                "method: expected {:?}, got {via_method:?}",
+                case.expected
+            ));
+        } else if via_free_fn != case.expected {
+            report.fail_case(format!(
+                "free fn: expected {:?}, got {via_free_fn:?}",
+                case.expected
+            ));
+        } else {
+            report.pass(title.clone());
+        }
+    }
+    report.finish();
+}
