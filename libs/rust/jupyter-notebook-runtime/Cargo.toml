@@ -1,0 +1,30 @@
+[package]
+name = "dyn-rt-jupyter-notebook-runtime"
+description = "dyn-rt jupyter-notebook-runtime module (ADR 0017): the Jupyter Messaging Protocol (v5.4) wire types and server-side ports — KernelBackend, KernelProvisioner, KernelManager, ContentsService, SessionManager — as transport-agnostic traits, an evolution of the notebook-runtime module, with a fn-invocation backend adapter for dyn-rt hooks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[features]
+# fn backend adapter: bridges a notebook-runtime KernelDispatcher (e.g.
+# FnKernel) into a KernelBackend, for in-program fn invocation / dyn-rt hooks
+fn = ["dep:dyn-rt-notebook-runtime"]
+
+[dependencies]
+# entity values are Box<dyn Reflect>
+dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
+# async_trait(?Send) desugars async fn in traits into boxed futures — a
+# std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
+async-trait = "0.1"
+# imported ONLY in src/adapters/ behind the fn feature
+dyn-rt-notebook-runtime = { path = "../notebook-runtime", version = "2.0.0", optional = true }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../test-support" }
+# enable the adapter under test when running this crate's own tests
+dyn-rt-jupyter-notebook-runtime = { path = ".", features = ["fn"] }
+dyn-rt-notebook-runtime = { path = "../notebook-runtime" }
+serde_json = { version = "1", features = ["preserve_order"] }

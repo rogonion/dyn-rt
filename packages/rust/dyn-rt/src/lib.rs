@@ -105,6 +105,19 @@ pub mod notebook_runtime {
     pub use dyn_rt_notebook_runtime::*;
 }
 
+#[cfg(feature = "jupyter-notebook-runtime")]
+pub mod jupyter_notebook_runtime {
+    //! The jupyter-notebook-runtime module (ADR 0017): the Jupyter Messaging
+    //! Protocol (v5.4) wire types (`JupyterMessage`/`JupyterHeader`/
+    //! `JupyterChannel`) and the transport-agnostic server ports
+    //! (`KernelBackend` with the protocol state machine as a provided
+    //! `handle_request`, `KernelProvisioner`, `KernelManager` +
+    //! `ChannelConnection`, `ContentsService`, `SessionManager`), plus the
+    //! `fn` backend adapter (feature `jupyter-notebook-runtime-fn`) bridging a
+    //! notebook-runtime `KernelDispatcher` into a `KernelBackend`.
+    pub use dyn_rt_jupyter_notebook_runtime::*;
+}
+
 #[cfg(feature = "path-notebook")]
 pub mod path_notebook {
     //! The path-notebook module (ADR 0013): the standard for path-keyed

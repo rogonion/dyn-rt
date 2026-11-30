@@ -34,6 +34,13 @@ notebook-runtime-file-store = ["notebook-runtime", "dyn-rt-notebook-runtime/file
 # the path-notebook module (ADR 0013): the standard for path-keyed locator
 # references — a PathRegistry of references executed through a NotebookRuntime
 path-notebook = ["dep:dyn-rt-path-notebook", "notebook-runtime", "path"]
+# the jupyter-notebook-runtime module (ADR 0017): Jupyter Messaging Protocol
+# (v5.4) wire types + transport-agnostic server ports (KernelBackend,
+# KernelProvisioner, KernelManager, ContentsService, SessionManager)
+jupyter-notebook-runtime = ["dep:dyn-rt-jupyter-notebook-runtime", "reflect"]
+# additionally the fn backend adapter: a notebook-runtime KernelDispatcher
+# (e.g. FnKernel) behind the Jupyter KernelBackend port
+jupyter-notebook-runtime-fn = ["jupyter-notebook-runtime", "notebook-runtime", "dyn-rt-jupyter-notebook-runtime/fn"]
 
 [[example]]
 name = "schema_deser"
@@ -49,6 +56,7 @@ dyn-rt-path = { path = "../../../libs/rust/path", version = "2.0.0", optional = 
 dyn-rt-schema = { path = "../../../libs/rust/schema", version = "2.0.0", optional = true }
 dyn-rt-metadatamodel = { path = "../../../libs/rust/metadatamodel", version = "2.0.0", optional = true }
 dyn-rt-notebook-runtime = { path = "../../../libs/rust/notebook-runtime", version = "2.0.0", optional = true }
+dyn-rt-jupyter-notebook-runtime = { path = "../../../libs/rust/jupyter-notebook-runtime", version = "2.0.0", optional = true }
 dyn-rt-path-notebook = { path = "../../../libs/rust/path-notebook", version = "2.0.0", optional = true }
 dyn-rt-reflect = { path = "../../../libs/rust/reflect", version = "2.0.0", optional = true }
 # used only via the serde-json feature (reflect's serde-json adapter)
