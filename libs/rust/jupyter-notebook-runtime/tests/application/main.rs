@@ -3,10 +3,11 @@
 //! 8601 dates, parent correlation) and src/application/session.rs (notebook
 //! metadata extraction + dynrt.expose resolution).
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use dyn_rt_jupyter_notebook_runtime::application::message::*;
-use dyn_rt_jupyter_notebook_runtime::application::session::*;
+use dyn_rt_jupyter_notebook_runtime::application::server::*;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
 use dyn_rt_reflect::{box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -279,6 +280,167 @@ fn session_metadata_cases() {
             None => report.pass(title.clone()),
             Some(reason) => report.fail_case(reason),
         }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// server notebook helpers + client outputs/wait (application/server, application/client)
+// ---------------------------------------------------------------------------
+
+use dyn_rt_jupyter_notebook_runtime::application::client::{ReplyWaiter, apply_execution_outputs};
+use dyn_rt_jupyter_notebook_runtime::application::server::cell_by_id;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+fn sample_doc() -> dyn_rt_reflect::EntityMap {
+    entity_map! {
+        NB_CELLS => vec![
+            entity_map! { CELL_ID => "c1".to_string(), CELL_TYPE => "code".to_string(), CELL_SOURCE => "1+1".to_string() },
+            entity_map! { CELL_ID => "c2".to_string(), CELL_TYPE => "code".to_string(), CELL_SOURCE => "2+2".to_string() },
+        ],
+        NB_METADATA => entity_map! { "kernelspec" => entity_map!{ "name" => "dynrt-fn".to_string() } },
+    }
+}
+
+struct NotebookCase {
+    test_title: Option<String>,
+    check: fn() -> Option<String>,
+}
+
+#[test]
+fn notebook_helper_cases() {
+    let test_data: Vec<NotebookCase> = vec![
+        NotebookCase {
+            test_title: Some("cell_by_id locates a cell in the stored notebook document".to_string()),
+            check: || {
+                let doc = sample_doc();
+                let cell = cell_by_id(&doc, "c2");
+                match cell.and_then(|c| c.get_str(CELL_SOURCE).map(|s| s.to_string())) {
+                    Some(source) if source == "2+2" => None,
+                    other => Some(format!("cell c2 source = {other:?}")),
+                }
+            },
+        },
+        NotebookCase {
+            test_title: Some("cell_by_id of an unknown id is None".to_string()),
+            check: || {
+                if cell_by_id(&sample_doc(), "nope").is_some() {
+                    return Some("unexpected cell".to_string());
+                }
+                None
+            },
+        },
+        NotebookCase {
+            test_title: Some("apply_execution_outputs merges outputs + execution_count into the cell, leaving others untouched".to_string()),
+            check: || {
+                let doc = sample_doc();
+                let outputs = vec![entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => "hi".to_string() }];
+                let updated = apply_execution_outputs(&doc, "c1", outputs, 7);
+                let cell = cell_by_id(&updated, "c1").expect("c1 present");
+                if cell.get_i64(CELL_EXECUTION_COUNT) != Some(7) {
+                    return Some("execution_count not set".to_string());
+                }
+                if cell.get(CELL_OUTPUTS).is_none() {
+                    return Some("outputs not set".to_string());
+                }
+                // original document untouched
+                if cell_by_id(&doc, "c1").unwrap().get(CELL_OUTPUTS).is_some() {
+                    return Some("input document mutated".to_string());
+                }
+                // other cell untouched
+                if cell_by_id(&updated, "c2").unwrap().get(CELL_OUTPUTS).is_some() {
+                    return Some("c2 was modified".to_string());
+                }
+                None
+            },
+        },
+    ];
+    let mut report = TestReport::new(
+        "notebook_helper_cases",
+        "cell_by_id + apply_execution_outputs (src/application/server/notebook.rs, src/application/client/outputs.rs)",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title);
+        report.begin_case(title.clone());
+        match (case.check)() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
+        }
+    }
+    report.finish();
+}
+
+#[test]
+fn reply_waiter_cases() {
+    let mut report = TestReport::new(
+        "reply_waiter_cases",
+        "ReplyWaiter correlate-by-parent_header with deadline/withdraw (src/application/client/wait.rs)",
+    );
+    let log: Rc<RefCell<Vec<JupyterMessage>>> = Rc::new(RefCell::new(Vec::new()));
+    let waiter = ReplyWaiter::new(log.clone());
+
+    // a request and its correlated reply
+    let req = request(
+        "s",
+        MSG_EXECUTE_REQUEST,
+        entity_map! { CONTENT_CODE => "1".to_string() },
+        JupyterChannel::Shell,
+    );
+    let req_id = req.header.msg_id.clone();
+    waiter.register(&req_id);
+    log.borrow_mut().push(reply(
+        &req,
+        JupyterChannel::Shell,
+        MSG_EXECUTE_REPLY,
+        entity_map! { CONTENT_STATUS => "ok".to_string() },
+    ));
+    report.begin_case(new_test_title!(None::<String>));
+    match waiter.wait_for_reply(&req_id, Duration::from_millis(50)) {
+        Some(msg) if msg.header.msg_type == MSG_EXECUTE_REPLY => {
+            report.pass(new_test_title!(None::<String>))
+        }
+        other => report.fail_case(format!("expected execute_reply, got {other:?}")),
+    }
+
+    // withdraw before any reply -> None
+    let req2 = request(
+        "s",
+        MSG_KERNEL_INFO_REQUEST,
+        entity_map! {},
+        JupyterChannel::Shell,
+    );
+    let req2_id = req2.header.msg_id.clone();
+    waiter.register(&req2_id);
+    report.begin_case(new_test_title!(None::<String>));
+    if waiter.withdraw(&req2_id)
+        && waiter
+            .wait_for_reply(&req2_id, Duration::from_millis(50))
+            .is_none()
+    {
+        report.pass(new_test_title!(None::<String>));
+    } else {
+        report.fail_case("withdraw did not cancel the wait".to_string());
+    }
+
+    // deadline with no reply -> None
+    let req3 = request(
+        "s",
+        MSG_KERNEL_INFO_REQUEST,
+        entity_map! {},
+        JupyterChannel::Shell,
+    );
+    let req3_id = req3.header.msg_id.clone();
+    waiter.register(&req3_id);
+    report.begin_case(new_test_title!(None::<String>));
+    if waiter
+        .wait_for_reply(&req3_id, Duration::from_millis(20))
+        .is_none()
+    {
+        report.pass(new_test_title!(None::<String>));
+    } else {
+        report.fail_case("deadline did not fire".to_string());
     }
     report.finish();
 }

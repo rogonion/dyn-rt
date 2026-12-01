@@ -5,9 +5,9 @@
 
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectRef};
 
-use crate::domain::error::{ContentsError, SessionError};
 use crate::domain::models::ContentType;
-use crate::domain::ports::ContentsService;
+use crate::domain::server::error::{ContentsError, SessionError};
+use crate::domain::server::ports::ContentsService;
 use crate::domain::wire::{DYNRT_EXPOSE, DYNRT_METADATA, NB_METADATA};
 
 /// Fetch the notebook document at `path` and return its top-level `metadata`

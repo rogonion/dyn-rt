@@ -19,10 +19,10 @@ use dyn_rt_notebook_runtime::{KernelDispatcher, set_dynrt};
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 
 use crate::application::message::{error_msg, reply, stream};
-use crate::application::session::exposed_slugs;
-use crate::domain::error::KernelBackendError;
+use crate::application::server::exposed_slugs;
+use crate::domain::kernel::KernelBackendError;
+use crate::domain::kernel::{KernelBackend, MessageSink};
 use crate::domain::models::{ExecutionContext, KernelInfo, LanguageInfo};
-use crate::domain::ports::{KernelBackend, MessageSink};
 use crate::domain::wire::{
     CONTENT_CODE, CONTENT_DATA, CONTENT_EXECUTION_COUNT, CONTENT_METADATA, CONTENT_SILENT,
     CONTENT_STATUS, CONTENT_STORE_HISTORY, CONTENT_USER_EXPRESSIONS, JupyterChannel,

@@ -1,9 +1,8 @@
-//! Error vocabulary for the jupyter-notebook-runtime module (ADR 0002/0017). Each
-//! port owns a BASE error enum marked `#[non_exhaustive]` with mechanical
-//! variants; adapters extend them through the `Adapter(Box<dyn Error>)` variant
-//! (chained via `Error::source()`). No thiserror/anyhow.
-
-use std::fmt;
+//! Shared error machinery for the jupyter-notebook-runtime module (ADR
+//! 0002/0017/0018): each role (client/server/kernel) owns `#[non_exhaustive]`
+//! base error enums built with this macro — mechanical variants plus the
+//! `Adapter(Box<dyn Error>)` extension chained via `Error::source()`. No
+//! thiserror/anyhow.
 
 macro_rules! port_error {
     ($name:ident, $doc:literal, { $($variant:ident($inner:ty) => $text:literal),* $(,)? }) => {
@@ -19,8 +18,8 @@ macro_rules! port_error {
             Adapter(Box<dyn std::error::Error>),
         }
 
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 match self {
                     $($name::$variant(inner) => write!(f, concat!($text, ": {}"), inner),)*
                     $name::Adapter(inner) => write!(f, "adapter error: {}", inner),
@@ -39,32 +38,4 @@ macro_rules! port_error {
     };
 }
 
-port_error!(KernelBackendError, "Errors from the [`KernelBackend`](crate::domain::ports::KernelBackend) port.", {
-    NotFound(String) => "backend not found",
-    UnsupportedMessage(String) => "unsupported message type",
-    ExecutionFailed(String) => "execution failed",
-    ShutdownFailed(String) => "shutdown failed",
-});
-
-port_error!(ProvisionerError, "Errors from the [`KernelProvisioner`](crate::domain::ports::KernelProvisioner) port.", {
-    UnknownKernel(String) => "unknown kernel name",
-    LaunchFailed(String) => "kernel launch failed",
-});
-
-port_error!(KernelManagerError, "Errors from the [`KernelManager`](crate::domain::ports::KernelManager) / [`ChannelConnection`](crate::domain::ports::ChannelConnection) ports.", {
-    NotFound(String) => "kernel not found",
-    AlreadyExists(String) => "kernel already exists",
-    Closed(String) => "channel connection closed",
-});
-
-port_error!(ContentsError, "Errors from the [`ContentsService`](crate::domain::ports::ContentsService) port.", {
-    NotFound(String) => "path not found",
-    AlreadyExists(String) => "path already exists",
-    InvalidContent(String) => "invalid content",
-    CheckpointNotFound(String) => "checkpoint not found",
-});
-
-port_error!(SessionError, "Errors from the [`SessionManager`](crate::domain::ports::SessionManager) port.", {
-    NotFound(String) => "session not found",
-    AlreadyExists(String) => "session already exists",
-});
+pub(crate) use port_error;

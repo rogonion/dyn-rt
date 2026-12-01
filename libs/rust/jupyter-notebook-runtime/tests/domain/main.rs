@@ -2,6 +2,7 @@
 //! (ADR 0004/0009): src/domain/wire.rs — channels, headers, messages,
 //! parent correlation, and the msg_type/content key constants.
 
+#[path = "../common/mod.rs"]
 mod common;
 
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
@@ -177,4 +178,78 @@ fn message_cases() {
 #[allow(dead_code)]
 fn _unused(_: &dyn dyn_rt_reflect::Reflect) {
     let _ = entity_map! {};
+}
+
+// ---------------------------------------------------------------------------
+// declared_side (src/domain/wire.rs)
+// ---------------------------------------------------------------------------
+
+struct SideCase {
+    test_title: Option<String>,
+    key: &'static str,
+    expected: Side,
+}
+
+#[test]
+fn declared_side_cases() {
+    let test_data = vec![
+        SideCase {
+            test_title: None,
+            key: DYNRT_EXPOSE,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: DYNRT_FN,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: DYNRT_HOOK,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: CONTENT_CELL_ID,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: CONTENT_CODE,
+            expected: Side::Client,
+        },
+        SideCase {
+            test_title: None,
+            key: CONTENT_SILENT,
+            expected: Side::Client,
+        },
+        SideCase {
+            test_title: None,
+            key: MSG_EXECUTE_REQUEST,
+            expected: Side::Shared,
+        },
+        SideCase {
+            test_title: None,
+            key: "something-custom",
+            expected: Side::Shared,
+        },
+    ];
+    let mut report = TestReport::new(
+        "declared_side_cases",
+        "declared_side home-side tagging of contract keys (src/domain/wire.rs)",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title);
+        report.begin_case(title.clone());
+        let got = declared_side(case.key);
+        if got != case.expected {
+            report.fail_case(format!(
+                "{} => {:?}, expected {:?}",
+                case.key, got, case.expected
+            ));
+        } else {
+            report.pass(title.clone());
+        }
+    }
+    report.finish();
 }

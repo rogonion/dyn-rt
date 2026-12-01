@@ -7,10 +7,12 @@
 use std::rc::Rc;
 
 use crate::common::Collect;
-use dyn_rt_jupyter_notebook_runtime::adapters::fn_backend::{FN_KERNEL_NAME, FnBackendKernel};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_backend::{
+    FN_KERNEL_NAME, FnBackendKernel,
+};
 use dyn_rt_jupyter_notebook_runtime::application::message::request;
+use dyn_rt_jupyter_notebook_runtime::domain::kernel::KernelBackend;
 use dyn_rt_jupyter_notebook_runtime::domain::models::ExecutionContext;
-use dyn_rt_jupyter_notebook_runtime::domain::ports::KernelBackend;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;

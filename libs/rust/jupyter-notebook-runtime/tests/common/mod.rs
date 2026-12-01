@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dyn_rt_jupyter_notebook_runtime::domain::ports::MessageSink;
+use dyn_rt_jupyter_notebook_runtime::domain::kernel::MessageSink;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::JupyterMessage;
 
 /// A collecting `MessageSink`: every emitted frame lands here, in order.
