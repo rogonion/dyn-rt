@@ -9,23 +9,24 @@ The Jupyter server/runtime layer (ADR 0017, role split per ADR 0018) — the evo
 
 The ports carry no server-specific types (the TypeScript spec is the reference): messages flow through a `MessageSink` (`emit`), client connections through a `ChannelConnection` (`send`/`subscribe`/`close`). In-memory, WebSocket, stdio and ZMQ implementations are all adapters behind the same traits — this crate ships **no server-transport adapters**; the shipped adapters are `adapters::client::in_program` (an in-program client), `adapters::kernel::fn_backend` (feature `fn`, bridging an execution-core `KernelDispatcher` such as `FnKernel` into a `KernelBackend` for in-program fn invocation — dyn-rt hooks), and the absorbed execution-core adapters under `adapters::kernel` (`fn_kernel`/`fn_locator`/`contexts`/`runtimes`/`hooks`/`keys`/`kind`/`run`) plus `adapters::server::{locators, nbformat}` (feature `file-store`, raw `.ipynb` reading + official nbformat v4 schema validation).
 
-- **Domain**: `wire.rs`, `models.rs`, and the role folders `client/` / `server/` / `kernel/` (each with `ports.rs` + `error.rs` — one `#[non_exhaustive]` enum per port). The role contents are also flattened at `domain::` root, so the absorbed core keeps its historical paths (`domain::Locator`, `domain::KernelDispatcher`, `domain::LocatorError`, …).
-- **Application**: message/header factory (std-only msg ids + ISO 8601 dates), session metadata propagation (`metadata.dynrt.expose` resolution), notebook cell lookup, client-side reply waiting and output application.
-- **Adapters**: `block_on` (std-only future driver), `client::in_program`, `kernel::fn_backend` (feature `fn`), `kernel::*` (absorbed execution-core adapters), `server::locators` + `server::nbformat` (feature `file-store`).
+- **Domain**: `wire.rs`, `models.rs`, and the role folders `client/` / `server/` / `kernel/` / `extensions/` (each with `ports.rs`-style files + `error.rs` — one `#[non_exhaustive]` enum per port). The role contents are also flattened at `domain::` root, so the absorbed core keeps its historical paths (`domain::Locator`, `domain::KernelDispatcher`, `domain::LocatorError`, …).
+- **Application**: message/header factory (std-only msg ids + ISO 8601 dates), session metadata propagation (`metadata.dynrt.expose` resolution), notebook cell lookup, client-side reply waiting and output application, extension dispatch (`extensions::dispatch_extension`).
+- **Adapters**: `block_on` (std-only future driver), `client::in_program`, `kernel::fn_backend` (feature `fn`, the pure fn kernel), `kernel::*` (absorbed execution-core adapters), `extensions::kernel_registry`, `server::locators` + `server::nbformat` (feature `file-store`).
 
 ```rust
 use std::rc::Rc;
-use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_backend::FnBackendKernel;
-use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
-use dyn_rt::jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
+use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_backend::FnKernelBackend;
 use dyn_rt::jupyter_notebook_runtime::application::message::request;
+use dyn_rt::jupyter_notebook_runtime::domain::extensions::FnRegistry;
 use dyn_rt::jupyter_notebook_runtime::domain::kernel::KernelBackend;
 use dyn_rt::jupyter_notebook_runtime::domain::wire::*;
 
-let kernel = Rc::new(FnKernel::new().register("add", &["a", "b"], handler(|_ctx, args| {
+let backend = FnKernelBackend::new();
+// in-program registration door (a wire client can only invoke):
+backend.register_fn("add", vec!["a".into(), "b".into()], Rc::new(|args| {
     Ok(dyn_rt::reflect::entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
-})));
-let backend = FnBackendKernel::new(kernel);
+})).unwrap();
+// wire invocation door: execute_request + metadata.dynrt {fn, args}
 let req = request("sess-1", MSG_EXECUTE_REQUEST, dyn_rt::reflect::entity_map! { CONTENT_CODE => "add".to_string() }, JupyterChannel::Shell);
 // backend.handle_request(req, &ctx, &sink) → busy, execute_input, execute_result, execute_reply, idle
 ```
@@ -67,14 +68,23 @@ execute_request ──► handle_request(msg, ctx, sink)
 
 Every emitted frame goes through the `MessageSink` and fans out to all subscribed connections. `interrupt`/`shutdown` map to `KernelManager::interrupt_kernel`/`restart_kernel`/`shutdown_kernel` → `backend.interrupt()` / `backend.shutdown(restart)`; deleting a session shuts its kernel down.
 
-### 4. The fn backend (in-process — dyn-rt hooks)
+### 4. The fn kernel (in-process — dyn-rt hooks)
 
-With feature `fn`, `adapters::kernel::fn_backend::FnBackendKernel` **is** a `KernelBackend`, so flows 1–3 are identical; only `on_execute` differs:
+With feature `fn`, `adapters::kernel::fn_backend::FnKernelBackend` **is** a `KernelBackend` whose only state is an fn registry — a pure kernel, no `Locator`/`KernelDispatcher`/`NotebookRuntime` (the client↔server↔kernel ports express what those did; the absorbed execution core under `domain::kernel` remains only for path-notebook/schema). Flows 1–3 are identical; only `on_execute` differs:
 
-1. Resolve the cell: `ctx.cell_metadata` when the session attached one, else a `code` cell built from `content.code` plus the message's `metadata.dynrt` `{fn, args}` reference (marked `contract: "fn"`).
-2. Validate `metadata.dynrt.expose` (notebook ∪ cell ∪ message) against the fn registry — an unknown slug yields an `ExposedFunctionNotFound` error reply.
-3. Run the cell through the inner dispatcher (`prepare` → `execute`; hooks begin/output/end are driven inside), map the result entity's nbformat `outputs` onto iopub frames, and reply on shell.
+1. Resolve the invocation: `metadata.dynrt {fn, args}` from the message (or from `ctx.cell_metadata` when the request carried `content.cell_id`), else `content.code` naming a registered slug.
+2. Validate `metadata.dynrt.expose` (notebook ∪ cell ∪ message) against the registry — an unknown slug yields an `ExposedFunctionNotFound` error reply.
+3. Run the handler with the args entity, map the result's nbformat `outputs` (or a bare result entity → `execute_result` with `text/plain` = its stable string) onto iopub frames, and reply on shell.
 
-A server/foreign kernel (Boa on a worker thread, Node over stdio, Python via a ZMQ bridge) implements `KernelBackend` directly and never touches the absorbed execution core's `Locator`/`KernelDispatcher` — those ports exist only for the in-process fn path (hooks, path-notebook registries), where the execution unit is a cell in a notebook `EntityMap`.
+Two doors reach the same registry: **in-program** — hold the backend (or downcast `Box<dyn KernelBackend>` via `as_any`) and call `FnRegistry::register_fn` (`domain::extensions::fn_registry`); **wire** — a vanilla client (VS Code) can only _invoke_ (`metadata.dynrt.fn` + args); registration of native fns over the wire is refused explicitly (`RegistrationUnsupported`), because code text cannot carry a closure.
+
+### 5. Vendor extensions (`domain::extensions`, ADR 0018)
+
+A fourth role-level folder next to `client`/`server`/`kernel` holds the protocol extensions — additions that never modify the base protocol (vanilla clients never send the `dynrt.*` msg_types and ignore their replies):
+
+- `kernel_registry` — the server-level dynamic kernel registry: `KernelRegistryProvider` port (register/remove/enable/disable/list specs) + `adapters::extensions::{InMemoryKernelRegistry, KernelRegistryExtension}` answering the `dynrt.*_kernel_*` frames. A server adapter registers the extension and calls `application::extensions::dispatch_extension` before forwarding a shell/control frame to a kernel — so the server does not need to come pre-baked with kernels.
+- `fn_registry` — the kernel-level `FnRegistry` port (see above).
+
+A server/foreign kernel (Boa on a worker thread, Node over stdio, Python via a ZMQ bridge) implements `KernelBackend` directly and never touches the absorbed execution core.
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

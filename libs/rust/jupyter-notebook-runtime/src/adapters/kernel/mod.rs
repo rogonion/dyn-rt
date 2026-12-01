@@ -1,8 +1,10 @@
 //! Kernel-face adapters (server↔kernel seam implementations plus the absorbed
 //! in-process execution-core adapters): `fn_kernel`/`fn_locator`/`contexts`/
 //! `runtimes`/`hooks`/`keys`/`kind`/`run` are always available (the execution
-//! unit is a cell in a notebook `EntityMap`); `fn_backend` (feature `fn`)
-//! bridges a dispatcher into the wire-level `KernelBackend` port.
+//! unit is a cell in a notebook `EntityMap`; kept for path-notebook/schema);
+//! `fn_backend` (feature `fn`) is the PURE fn kernel — a `KernelBackend` whose
+//! only state is an fn registry (`FnRegistry` extension port), no
+//! locator/dispatcher/runtime.
 
 pub mod contexts;
 #[cfg(feature = "fn")]

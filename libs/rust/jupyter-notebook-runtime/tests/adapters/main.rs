@@ -9,5 +9,6 @@ mod common;
 #[path = "client/in_program.rs"]
 mod in_program;
 
+pub mod extensions;
 pub mod kernel;
 pub mod server;

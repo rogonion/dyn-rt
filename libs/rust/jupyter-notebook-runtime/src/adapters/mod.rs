@@ -9,5 +9,6 @@
 
 pub mod block_on;
 pub mod client;
+pub mod extensions;
 pub mod kernel;
 pub mod server;

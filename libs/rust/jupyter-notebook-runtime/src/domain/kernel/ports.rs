@@ -54,6 +54,12 @@ pub trait KernelBackend {
     /// Static metadata for `kernel_info_request`.
     fn info(&self) -> KernelInfo;
 
+    /// Downcast hook (same pattern as `Reflect::reflect_as_any`): lets
+    /// in-program code reach a kernel-level extension port — e.g.
+    /// `backend.as_any().downcast_ref::<dyn FnRegistry>()` — without
+    /// touching the wire. `KernelModel` itself stays the vanilla wire shape.
+    fn as_any(&self) -> &dyn std::any::Any;
+
     /// Current execution count (backends with state override; default 0).
     fn execution_count(&self) -> u64 {
         0

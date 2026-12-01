@@ -9,12 +9,11 @@ use std::time::Duration;
 
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_jupyter_notebook_runtime::adapters::client::{InProgramChannel, InProgramClient};
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_backend::FnBackendKernel;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_backend::FnKernelBackend;
 use dyn_rt_jupyter_notebook_runtime::application::client::ReplyWaiter;
 use dyn_rt_jupyter_notebook_runtime::application::message::request;
 use dyn_rt_jupyter_notebook_runtime::domain::client::ports::{ClientChannel, KernelClient};
+use dyn_rt_jupyter_notebook_runtime::domain::extensions::FnRegistry;
 use dyn_rt_jupyter_notebook_runtime::domain::kernel::KernelBackend;
 use dyn_rt_jupyter_notebook_runtime::domain::models::ExecutionContext;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
@@ -22,11 +21,20 @@ use dyn_rt_jupyter_notebook_runtime::domain::wire::{DYNRT_ARGS, DYNRT_FN};
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-fn test_backend() -> FnBackendKernel {
-    let kernel = Rc::new(FnKernel::new().register("add", &["a", "b"], handler(|_ctx, args| {
-        Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
-    })));
-    FnBackendKernel::new(kernel)
+fn test_backend() -> FnKernelBackend {
+    let backend = FnKernelBackend::new();
+    backend
+        .register_fn(
+            "add",
+            vec!["a".to_string(), "b".to_string()],
+            Rc::new(|args| {
+                let a = args.get_i64("a").unwrap_or(0);
+                let b = args.get_i64("b").unwrap_or(0);
+                Ok(entity_map! { "value" => a + b })
+            }),
+        )
+        .expect("register add");
+    backend
 }
 
 fn plain_ctx() -> ExecutionContext {

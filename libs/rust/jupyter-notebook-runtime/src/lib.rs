@@ -12,15 +12,21 @@
 //!   `KernelBackend` with the protocol state machine as a provided
 //!   `handle_request`, `KernelProvisioner`) PLUS the absorbed in-process
 //!   execution core (`Locator`, `KernelDispatcher`, `Context`,
-//!   `NotebookCellExecutor`, `NotebookRuntime` provider) — the execution unit
-//!   is a cell inside a notebook `EntityMap`; hooks and registry entries are
-//!   such cells
+//!   `NotebookCellExecutor`, `NotebookRuntime` provider) — kept for
+//!   path-notebook/schema; the fn backend no longer uses it
+//! - `domain::extensions` — vendor protocol extensions (fourth role-level
+//!   folder): `kernel_registry` (server-level dynamic kernel registry) and
+//!   `fn_registry` (kernel-level fn registry), plus the `ServerExtension`
+//!   acceptance mechanism. Extensions add to the base protocol without
+//!   modifying it — vanilla clients never send the `dynrt.*` msg_types
 //!
 //! `application/` mirrors the roles (`server`: session boot + `cell_by_id`;
-//! `client`: `ReplyWaiter`, `apply_execution_outputs`; `message`: frame
-//! factory). `adapters/`: `kernel::fn_backend` (feature `fn`, the in-program fn
-//! backend), `client::in_program` (the in-program client), `block_on`.
-//! notebook-runtime is absorbed here (its folder is slated for deletion).
+//! `client`: `ReplyWaiter`, `apply_execution_outputs`; `extensions`:
+//! `dispatch_extension`; `message`: frame factory). `adapters/`:
+//! `kernel::fn_backend` (feature `fn`, the pure fn kernel backend — a
+//! `KernelBackend` whose only state is an fn registry), `extensions`
+//! (kernel-registry extension), `client::in_program` (the in-program client),
+//! `block_on`. notebook-runtime is absorbed here (its folder is deleted).
 
 pub mod adapters;
 pub mod application;

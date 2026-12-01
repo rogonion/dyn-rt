@@ -237,6 +237,26 @@ fn declared_side_cases() {
             key: "something-custom",
             expected: Side::Shared,
         },
+        SideCase {
+            test_title: Some("vendor extension msg_types are server-handled".to_string()),
+            key: MSG_DYNRT_REGISTER_KERNEL_REQUEST,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: MSG_DYNRT_LIST_FNS_REQUEST,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: DYNRT_SPEC,
+            expected: Side::Server,
+        },
+        SideCase {
+            test_title: None,
+            key: DYNRT_REGISTER,
+            expected: Side::Server,
+        },
     ];
     let mut report = TestReport::new(
         "declared_side_cases",

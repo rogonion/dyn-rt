@@ -43,6 +43,17 @@ pub const DYNRT_HANDLER: &str = "handler";
 pub const DYNRT_LOCATOR: &str = "locator";
 pub const DYNRT_LOCATORS: &str = "locators";
 pub const DYNRT_KERNELS: &str = "kernels";
+/// `metadata.dynrt.register` / `unregister` (kernel-level fn-registry ops;
+/// in-program only — a wire client can invoke but never register native fns).
+pub const DYNRT_REGISTER: &str = "register";
+pub const DYNRT_UNREGISTER: &str = "unregister";
+/// `metadata.dynrt.fns`: fn slug list (list-fns reply payload).
+pub const DYNRT_FNS: &str = "fns";
+/// Kernel-registry extension payload keys (server-level, ADR 0018
+/// `domain::extensions::kernel_registry`): the kernel `spec` entity and the
+/// `enabled` flag.
+pub const DYNRT_SPEC: &str = "spec";
+pub const DYNRT_ENABLED: &str = "enabled";
 
 /// Reserved mime key in an output's `data` bundle that carries a directive.
 pub const DIRECTIVE_MIME: &str = "application/vnd.dynrt.directive+json";
@@ -112,6 +123,24 @@ pub const MSG_IS_COMPLETE_REPLY: &str = "is_complete_reply";
 pub const MSG_INTERRUPT_REQUEST: &str = "interrupt_request";
 pub const MSG_SHUTDOWN_REQUEST: &str = "shutdown_request";
 pub const MSG_SHUTDOWN_REPLY: &str = "shutdown_reply";
+
+// -- vendor extension msg_types (ADR 0018 `domain::extensions`) ---------------
+// These extend the base protocol WITHOUT adding to or modifying it: vanilla
+// clients never send them and ignore the replies; vanilla servers pass
+// unknown shell/control frames through. The `dynrt.*` prefix is the vendor
+// namespace. Kernel-registry ops are handled by the SERVER (Side::Server) and
+// never forwarded to a kernel; fn-registry ops are kernel-bound.
+
+pub const MSG_DYNRT_LIST_KERNELS_REQUEST: &str = "dynrt.list_kernels_request";
+pub const MSG_DYNRT_LIST_KERNELS_REPLY: &str = "dynrt.list_kernels_reply";
+pub const MSG_DYNRT_REGISTER_KERNEL_REQUEST: &str = "dynrt.register_kernel_request";
+pub const MSG_DYNRT_REGISTER_KERNEL_REPLY: &str = "dynrt.register_kernel_reply";
+pub const MSG_DYNRT_REMOVE_KERNEL_REQUEST: &str = "dynrt.remove_kernel_request";
+pub const MSG_DYNRT_REMOVE_KERNEL_REPLY: &str = "dynrt.remove_kernel_reply";
+pub const MSG_DYNRT_SET_KERNEL_ENABLED_REQUEST: &str = "dynrt.set_kernel_enabled_request";
+pub const MSG_DYNRT_SET_KERNEL_ENABLED_REPLY: &str = "dynrt.set_kernel_enabled_reply";
+pub const MSG_DYNRT_LIST_FNS_REQUEST: &str = "dynrt.list_fns_request";
+pub const MSG_DYNRT_LIST_FNS_REPLY: &str = "dynrt.list_fns_reply";
 
 // -- content keys --------------------------------------------------------------
 
@@ -239,9 +268,17 @@ pub fn declared_side(key: &str) -> Side {
         // server-side execution/extension keys: the server locates the cell,
         // the kernel consumes the fn reference and hooks
         DYNRT_EXPOSE | DYNRT_FN | DYNRT_ARGS | DYNRT_CONTRACT | DYNRT_HOOK | DYNRT_KERNEL
-        | DYNRT_HANDLER | DYNRT_LOCATOR | DYNRT_LOCATORS | DYNRT_KERNELS | CONTENT_CELL_ID => {
+        | DYNRT_HANDLER | DYNRT_LOCATOR | DYNRT_LOCATORS | DYNRT_KERNELS | DYNRT_REGISTER
+        | DYNRT_UNREGISTER | DYNRT_FNS | DYNRT_SPEC | DYNRT_ENABLED | CONTENT_CELL_ID => {
             Side::Server
         }
+        // vendor extension msg_types: handled by the server hub (kernel
+        // registry) or routed to the kernel (fn list) — never client-owned
+        MSG_DYNRT_LIST_KERNELS_REQUEST
+        | MSG_DYNRT_REGISTER_KERNEL_REQUEST
+        | MSG_DYNRT_REMOVE_KERNEL_REQUEST
+        | MSG_DYNRT_SET_KERNEL_ENABLED_REQUEST
+        | MSG_DYNRT_LIST_FNS_REQUEST => Side::Server,
         // client-side keys: the requester sends code and renders outputs
         CONTENT_CODE | CONTENT_SILENT | CONTENT_STORE_HISTORY => Side::Client,
         _ => Side::Shared,
