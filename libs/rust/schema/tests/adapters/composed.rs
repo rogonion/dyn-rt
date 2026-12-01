@@ -6,10 +6,10 @@
 mod common;
 
 use common::fn_registry_with;
-use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt_notebook_runtime::adapters::runtimes::handler;
-use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
+use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
+use dyn_rt_jupyter_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
 use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
@@ -24,39 +24,45 @@ fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {
 }
 
 /// double: {value: i64} -> {value: 2*value}
-fn double() -> Box<dyn dyn_rt_notebook_runtime::adapters::runtimes::Handler> {
+fn double() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
     handler(|_ctx, args| {
         let value = args
             .get("value")
             .and_then(|v| v.reflect_scalar_i64())
-            .ok_or_else(|| KernelDispatcherError::Execute("value is not an i64".to_string()))?;
+            .ok_or_else(|| {
+                KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
+            })?;
         Ok(entity_map! { "value" => box_reflect(value * 2) })
     })
 }
 
 /// triple: {value: i64} -> {value: 3*value}
-fn triple() -> Box<dyn dyn_rt_notebook_runtime::adapters::runtimes::Handler> {
+fn triple() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
     handler(|_ctx, args| {
         let value = args
             .get("value")
             .and_then(|v| v.reflect_scalar_i64())
-            .ok_or_else(|| KernelDispatcherError::Execute("value is not an i64".to_string()))?;
+            .ok_or_else(|| {
+                KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
+            })?;
         Ok(entity_map! { "value" => box_reflect(value * 3) })
     })
 }
 
 /// always_fails: converter that errors, to exercise try_all / ConversionFailed.
-fn always_fails() -> Box<dyn dyn_rt_notebook_runtime::adapters::runtimes::Handler> {
-    handler(|_ctx, _args| Err(KernelDispatcherError::Execute("boom".to_string())))
+fn always_fails() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
+    handler(|_ctx, _args| Err(KernelDispatcherError::ExecutionFailed("boom".to_string())))
 }
 
 /// non_negative validator: {valid: bool}
-fn non_negative() -> Box<dyn dyn_rt_notebook_runtime::adapters::runtimes::Handler> {
+fn non_negative() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
     handler(|_ctx, args| {
         let value = args
             .get("value")
             .and_then(|v| v.reflect_scalar_i64())
-            .ok_or_else(|| KernelDispatcherError::Execute("value is not an i64".to_string()))?;
+            .ok_or_else(|| {
+                KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
+            })?;
         Ok(entity_map! { "valid" => box_reflect(value >= 0) })
     })
 }
@@ -202,10 +208,12 @@ fn composed_runtime_cases() {
                     &[],
                     None,
                 );
-                converters.set_default(dyn_rt_notebook_runtime::adapters::runtimes::fn_ref(
-                    "triple",
-                    entity_map! {},
-                ));
+                converters.set_default(
+                    dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::fn_ref(
+                        "triple",
+                        entity_map! {},
+                    ),
+                );
                 let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));

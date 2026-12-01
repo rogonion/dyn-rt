@@ -211,7 +211,6 @@ dependencies = [
  "dyn-rt-jupyter-notebook-runtime",
  "dyn-rt-manipulation",
  "dyn-rt-metadatamodel",
- "dyn-rt-notebook-runtime",
  "dyn-rt-path",
  "dyn-rt-path-notebook",
  "dyn-rt-reflect",
@@ -225,9 +224,9 @@ version = "2.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-jupyter-notebook-runtime",
- "dyn-rt-notebook-runtime",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
+ "jsonschema",
  "serde_json",
 ]
 
@@ -255,18 +254,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-notebook-runtime"
-version = "2.0.0"
-dependencies = [
- "async-trait",
- "dyn-rt-notebook-runtime",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "jsonschema",
- "serde_json",
-]
-
-[[package]]
 name = "dyn-rt-path"
 version = "2.0.0"
 dependencies = [
@@ -280,7 +267,7 @@ name = "dyn-rt-path-notebook"
 version = "2.0.0"
 dependencies = [
  "async-trait",
- "dyn-rt-notebook-runtime",
+ "dyn-rt-jupyter-notebook-runtime",
  "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
@@ -310,7 +297,7 @@ name = "dyn-rt-schema"
 version = "2.0.0"
 dependencies = [
  "async-trait",
- "dyn-rt-notebook-runtime",
+ "dyn-rt-jupyter-notebook-runtime",
  "dyn-rt-path",
  "dyn-rt-path-notebook",
  "dyn-rt-reflect",

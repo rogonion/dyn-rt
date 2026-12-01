@@ -7,10 +7,10 @@
 mod common;
 
 use common::fn_registry_with;
-use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt_notebook_runtime::adapters::runtimes::handler;
-use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
+use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
+use dyn_rt_jupyter_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
 use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
@@ -31,10 +31,10 @@ fn parse_int_kernel() -> FnKernel {
         &["value"],
         handler(|_ctx, args| {
             let text = args.get_str("value").ok_or_else(|| {
-                KernelDispatcherError::Execute("value is not a string".to_string())
+                KernelDispatcherError::ExecutionFailed("value is not a string".to_string())
             })?;
             let parsed: i64 = text.parse().map_err(|_| {
-                KernelDispatcherError::Execute(format!("cannot parse '{text}' as i64"))
+                KernelDispatcherError::ExecutionFailed(format!("cannot parse '{text}' as i64"))
             })?;
             Ok(entity_map! { "value" => box_reflect(parsed) })
         }),
@@ -50,7 +50,9 @@ fn non_negative_kernel() -> FnKernel {
             let value = args
                 .get("value")
                 .and_then(|v| v.reflect_scalar_i64())
-                .ok_or_else(|| KernelDispatcherError::Execute("value is not an i64".to_string()))?;
+                .ok_or_else(|| {
+                    KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
+                })?;
             if value >= 0 {
                 Ok(entity_map! { "valid" => box_reflect(true) })
             } else {

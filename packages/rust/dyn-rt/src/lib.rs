@@ -94,27 +94,23 @@ pub mod metadatamodel {
     pub use dyn_rt_metadatamodel::unflattener;
 }
 
-#[cfg(feature = "notebook-runtime")]
-pub mod notebook_runtime {
-    //! The notebook-runtime module (ADR 0011): the execution runtime for
-    //! nbformat notebooks over the dynamic layer. Domain ports (`Locator`,
-    //! `KernelDispatcher`, `Context`, `NotebookCellExecutor`, and the
-    //! `NotebookRuntime` provider port) plus adapters organized by port
-    //! (`locators/`, `kernels/`, `contexts/`, `runtimes/` with
-    //! `ComposedNotebookRuntime`, the `FnRuntime` bundle and the testkit).
-    pub use dyn_rt_notebook_runtime::*;
-}
-
 #[cfg(feature = "jupyter-notebook-runtime")]
 pub mod jupyter_notebook_runtime {
-    //! The jupyter-notebook-runtime module (ADR 0017): the Jupyter Messaging
-    //! Protocol (v5.4) wire types (`JupyterMessage`/`JupyterHeader`/
-    //! `JupyterChannel`) and the transport-agnostic server ports
+    //! The jupyter-notebook-runtime module (ADR 0017/0018, absorbing the
+    //! notebook-runtime module of ADR 0011): the Jupyter Messaging Protocol
+    //! (v5.4) wire types (`JupyterMessage`/`JupyterHeader`/`JupyterChannel`)
+    //! as the shared wire contract, the three-role port split (`client/`,
+    //! `server/`, `kernel/`) with the transport-agnostic server ports
     //! (`KernelBackend` with the protocol state machine as a provided
     //! `handle_request`, `KernelProvisioner`, `KernelManager` +
-    //! `ChannelConnection`, `ContentsService`, `SessionManager`), plus the
-    //! `fn` backend adapter (feature `jupyter-notebook-runtime-fn`) bridging a
-    //! notebook-runtime `KernelDispatcher` into a `KernelBackend`.
+    //! `ChannelConnection`, `ContentsService`, `SessionManager`), and the
+    //! absorbed in-process execution core under `domain::kernel` (`Locator`,
+    //! `KernelDispatcher`, `Context`, `NotebookCellExecutor`, the
+    //! `NotebookRuntime` provider port) with its adapters under
+    //! `adapters::kernel` (`FnKernel`, `FnLocator`, `contexts`, `runtimes`
+    //! with `ComposedNotebookRuntime`/`FnRuntime`/testkit), plus the `fn`
+    //! backend adapter (feature `jupyter-notebook-runtime-fn`) bridging a
+    //! `KernelDispatcher` into a `KernelBackend`.
     pub use dyn_rt_jupyter_notebook_runtime::*;
 }
 

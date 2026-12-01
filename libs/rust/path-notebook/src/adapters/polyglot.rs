@@ -11,12 +11,14 @@
 use std::rc::Rc;
 
 use async_trait::async_trait;
-use dyn_rt_notebook_runtime::adapters::keys::{DESC_SCHEMES, REF_LOCATORS, REF_SCHEME};
-use dyn_rt_notebook_runtime::domain::nbformat::{
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::keys::{
+    DESC_SCHEMES, REF_LOCATORS, REF_SCHEME,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::wire::{
     CELL_METADATA, DYNRT_KERNEL, DYNRT_KERNELS, DYNRT_LOCATOR, DYNRT_METADATA, kernel_id_of,
     set_dynrt,
 };
-use dyn_rt_notebook_runtime::domain::{
+use dyn_rt_jupyter_notebook_runtime::domain::{
     Context, EmptyContext, EntityMap, KernelDispatcher, KernelDispatcherError, Locator,
     LocatorError, PreparedCell, box_reflect,
 };

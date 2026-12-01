@@ -16,21 +16,22 @@ use crate::domain::kernel::ports::{KernelBackend, MessageSink};
 use crate::domain::models::ExecutionContext;
 use crate::domain::wire::JupyterMessage;
 
+type ListenerList = Rc<RefCell<Vec<Rc<dyn Fn(JupyterMessage)>>>>;
+type MessageLog = Rc<RefCell<Vec<JupyterMessage>>>;
+
 /// A channel to an in-process backend: `send` drives `handle_request` with a
 /// sink that logs every emitted frame and notifies subscribers.
 pub struct InProgramChannel {
     backend: Rc<dyn KernelBackend>,
-    ctx: ExecutionContext,
-    log: Rc<RefCell<Vec<JupyterMessage>>>,
-    listeners: Rc<RefCell<Vec<Rc<dyn Fn(JupyterMessage)>>>>,
+    log: MessageLog,
+    listeners: ListenerList,
     closed: Rc<RefCell<bool>>,
 }
 
 impl InProgramChannel {
-    pub fn new(backend: Rc<dyn KernelBackend>, ctx: ExecutionContext) -> Self {
+    pub fn new(backend: Rc<dyn KernelBackend>, _ctx: ExecutionContext) -> Self {
         InProgramChannel {
             backend,
-            ctx,
             log: Rc::new(RefCell::new(Vec::new())),
             listeners: Rc::new(RefCell::new(Vec::new())),
             closed: Rc::new(RefCell::new(false)),
@@ -38,14 +39,14 @@ impl InProgramChannel {
     }
 
     /// The log of every frame the backend has emitted on this channel.
-    pub fn log(&self) -> Rc<RefCell<Vec<JupyterMessage>>> {
+    pub fn log(&self) -> MessageLog {
         self.log.clone()
     }
 }
 
 struct ChannelSink {
-    log: Rc<RefCell<Vec<JupyterMessage>>>,
-    listeners: Rc<RefCell<Vec<Rc<dyn Fn(JupyterMessage)>>>>,
+    log: MessageLog,
+    listeners: ListenerList,
 }
 
 impl MessageSink for ChannelSink {

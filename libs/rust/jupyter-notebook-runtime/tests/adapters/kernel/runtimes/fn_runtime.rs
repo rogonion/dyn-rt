@@ -1,0 +1,651 @@
+//! Adapter suite for `src/adapters/runtimes/fn_runtime.rs` (ADR 0004/0009):
+//! the in-program fn runtime — `FnLocator` + `FnKernel` (also bundled as
+//! `FnRuntime`), driving hooks itself, with the id/descriptor system.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_locator::{FN_ID, REF_ARGS, REF_FN};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::hooks::hooks_entity;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::keys::{
+    CTX_DISPATCHER_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
+};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::testkit::{
+    MockLocator, recording_handler,
+};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{
+    ComposedNotebookRuntime, FnRuntime,
+};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{Handler, handler};
+use dyn_rt_jupyter_notebook_runtime::domain::wire::{
+    CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_KERNEL, DYNRT_METADATA,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::{
+    Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator, box_reflect,
+};
+use dyn_rt_jupyter_notebook_runtime::{
+    NotebookRuntime, async_trait, entity_map, kernel_id_of, set_dynrt,
+};
+use dyn_rt_reflect::Reflect;
+use dyn_rt_test_support::{TestReport, new_test_title};
+
+fn reference_fn(slug: &str, args: EntityMap) -> EntityMap {
+    entity_map! {
+        REF_FN => slug.to_string(),
+        REF_ARGS => args,
+    }
+}
+
+/// A script-kind cell (to prove the fn runtime refuses it explicitly).
+fn script_cell(id: &str) -> EntityMap {
+    let mut dynrt = EntityMap::new();
+    dynrt.insert(DYNRT_CONTRACT, box_reflect("script".to_string()));
+    let mut metadata = EntityMap::new();
+    metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
+    entity_map! {
+        "cell_type" => "code".to_string(),
+        CELL_ID => id.to_string(),
+        "source" => "print(1)".to_string(),
+        CELL_METADATA => metadata,
+    }
+}
+
+fn callable_cell(slug: &str) -> EntityMap {
+    let mut dynrt = EntityMap::new();
+    dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
+    dynrt.insert(DYNRT_FN, box_reflect(slug.to_string()));
+    dynrt.insert(DYNRT_ARGS, box_reflect(entity_map! {}));
+    let mut metadata = EntityMap::new();
+    metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
+    entity_map! {
+        "cell_type" => "code".to_string(),
+        CELL_ID => slug.to_string(),
+        "source" => "".to_string(),
+        CELL_METADATA => metadata,
+    }
+}
+
+/// A handler that echoes the host capability `app.name` from the ctx.
+struct AppName;
+
+#[async_trait(?Send)]
+impl Handler for AppName {
+    async fn call(
+        &self,
+        ctx: &dyn Context,
+        _args: &EntityMap,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        let name = ctx
+            .get("app.name", None)
+            .await
+            .ok()
+            .and_then(|v| v.reflect_as_any().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        Ok(entity_map! { "app" => name })
+    }
+}
+
+/// What one case observes.
+struct Probe {
+    error: Option<String>,
+    value: Option<i64>,
+    app: Option<String>,
+    hook_log: Vec<String>,
+    cell_contract: Option<String>,
+    cell_fn: Option<String>,
+    cell_args_a: Option<i64>,
+    kernel_id: Option<String>,
+    locator_id: Option<String>,
+    descriptor_id: Option<String>,
+    descriptor_kind: Option<String>,
+    descriptor_contracts: Vec<String>,
+    descriptor_languages: Vec<String>,
+    prepared_kernel: Option<String>,
+}
+
+struct FnCase {
+    test_title: Option<String>,
+    run: fn() -> Probe,
+    expected: ProbeExpect,
+}
+
+#[derive(Default)]
+struct ProbeExpect {
+    error_contains: Option<String>,
+    value: Option<i64>,
+    app: Option<String>,
+    hook_log: Option<Vec<String>>,
+    cell_contract: Option<String>,
+    cell_fn: Option<String>,
+    cell_args_a: Option<i64>,
+    kernel_id: Option<String>,
+    locator_id: Option<String>,
+    descriptor_id: Option<String>,
+    descriptor_kind: Option<String>,
+    descriptor_contracts: Option<Vec<String>>,
+    descriptor_languages: Option<Vec<String>>,
+    prepared_kernel: Option<String>,
+}
+
+fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
+    match (&probe.error, &want.error_contains) {
+        (Some(err), Some(w)) => {
+            if !err.to_string().contains(w.as_str()) {
+                report.fail_case(format!("error: expected to contain {w:?}, got {err}"));
+            }
+        }
+        (Some(err), None) => report.fail_case(format!("unexpected error: {err}")),
+        (None, Some(w)) => report.fail_case(format!("expected error containing {w:?}, got Ok")),
+        (None, None) => {}
+    }
+    if let Some(w) = want.value {
+        if probe.value != Some(w) {
+            report.fail_case(format!("value: expected {w}, got {:?}", probe.value));
+        }
+    }
+    if let Some(w) = &want.app {
+        if probe.app.as_ref() != Some(w) {
+            report.fail_case(format!("app: expected {w:?}, got {:?}", probe.app));
+        }
+    }
+    if let Some(w) = &want.hook_log {
+        if &probe.hook_log != w {
+            report.fail_case(format!(
+                "hook_log: expected {w:?}, got {:?}",
+                probe.hook_log
+            ));
+        }
+    }
+    if let Some(w) = &want.cell_contract {
+        if probe.cell_contract.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "cell contract: expected {w:?}, got {:?}",
+                probe.cell_contract
+            ));
+        }
+    }
+    if let Some(w) = &want.cell_fn {
+        if probe.cell_fn.as_ref() != Some(w) {
+            report.fail_case(format!("cell fn: expected {w:?}, got {:?}", probe.cell_fn));
+        }
+    }
+    if let Some(w) = want.cell_args_a {
+        if probe.cell_args_a != Some(w) {
+            report.fail_case(format!(
+                "cell args.a: expected {w}, got {:?}",
+                probe.cell_args_a
+            ));
+        }
+    }
+    if let Some(w) = &want.kernel_id {
+        if probe.kernel_id.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "kernel id: expected {w:?}, got {:?}",
+                probe.kernel_id
+            ));
+        }
+    }
+    if let Some(w) = &want.locator_id {
+        if probe.locator_id.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "locator id: expected {w:?}, got {:?}",
+                probe.locator_id
+            ));
+        }
+    }
+    if let Some(w) = &want.descriptor_id {
+        if probe.descriptor_id.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "descriptor id: expected {w:?}, got {:?}",
+                probe.descriptor_id
+            ));
+        }
+    }
+    if let Some(w) = &want.descriptor_kind {
+        if probe.descriptor_kind.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "descriptor kind: expected {w:?}, got {:?}",
+                probe.descriptor_kind
+            ));
+        }
+    }
+    if let Some(w) = &want.descriptor_contracts {
+        if &probe.descriptor_contracts != w {
+            report.fail_case(format!(
+                "descriptor contracts: expected {w:?}, got {:?}",
+                probe.descriptor_contracts
+            ));
+        }
+    }
+    if let Some(w) = &want.descriptor_languages {
+        if &probe.descriptor_languages != w {
+            report.fail_case(format!(
+                "descriptor languages: expected {w:?}, got {:?}",
+                probe.descriptor_languages
+            ));
+        }
+    }
+    if let Some(w) = &want.prepared_kernel {
+        if probe.prepared_kernel.as_ref() != Some(w) {
+            report.fail_case(format!(
+                "prepared kernel: expected {w:?}, got {:?}",
+                probe.prepared_kernel
+            ));
+        }
+    }
+}
+
+#[test]
+fn fn_runtime_cases() {
+    let test_data: Vec<FnCase> = vec![
+        FnCase {
+            test_title: Some(
+                "a registered fn runs end-to-end through NotebookRuntime (reference {fn, args})"
+                    .to_string(),
+            ),
+            run: || {
+                let runtime = FnRuntime::new()
+                    .register(
+                        "add",
+                        &["a", "b"],
+                        handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })),
+                    )
+                    .into_runtime();
+                let reference = reference_fn("add", entity_map! { "a" => 1i64, "b" => 2i64 });
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    value: outcome.as_ref().ok().and_then(|r| r.get_i64("value")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(3),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "a missing required arg is the adapter-owned FnError::MissingArg".to_string(),
+            ),
+            run: || {
+                let runtime = FnRuntime::new()
+                    .register(
+                        "add",
+                        &["a", "b"],
+                        handler(|_ctx, _args| Ok(entity_map! {})),
+                    )
+                    .into_runtime();
+                let reference = reference_fn("add", entity_map! { "a" => 1i64 });
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                error_contains: Some(
+                    "cell executor error: dispatcher error: adapter error: missing required arg \"b\" for fn \"add\"".to_string(),
+                ),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some("an unknown fn slug is KernelDispatcherError::NotFound".to_string()),
+            run: || {
+                let runtime = FnRuntime::new().into_runtime();
+                let reference = reference_fn("nope", entity_map! {});
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                error_contains: Some("cell executor error: dispatcher error: not found".to_string()),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "a script-kind cell is an explicit unsupported_signature, never a fallback"
+                    .to_string(),
+            ),
+            run: || {
+                // drive the FnKernel directly with a script cell via a mock locator
+                let mut locator = MockLocator::new();
+                locator.add("nb", "c1", script_cell("c1"));
+                let kernel = FnRuntime::new().kernel;
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let reference =
+                    entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                error_contains: Some(
+                    "cell executor error: dispatcher error: adapter error: unsupported signature: script".to_string(),
+                ),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "the locator turns a {fn, args} reference into a callable cell".to_string(),
+            ),
+            run: || {
+                let locator = FnRuntime::new().locator;
+                let reference = reference_fn("charts.draw", entity_map! { "a" => 7i64 });
+                let cell = block_on(locator.locate(&reference)).expect("locate");
+                let dynrt = cell
+                    .get(CELL_METADATA)
+                    .and_then(|m| m.reflect_as_any().downcast_ref::<EntityMap>())
+                    .and_then(|m| m.get(DYNRT_METADATA))
+                    .and_then(|d| d.reflect_as_any().downcast_ref::<EntityMap>())
+                    .cloned()
+                    .unwrap_or_default();
+                Probe {
+                    cell_contract: dynrt.get_str(DYNRT_CONTRACT).map(|s| s.to_string()),
+                    cell_fn: dynrt.get_str(DYNRT_FN).map(|s| s.to_string()),
+                    cell_args_a: dynrt
+                        .get(DYNRT_ARGS)
+                        .and_then(|a| a.reflect_as_any().downcast_ref::<EntityMap>())
+                        .and_then(|a| a.get_i64("a")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                cell_contract: Some("fn".to_string()),
+                cell_fn: Some("charts.draw".to_string()),
+                cell_args_a: Some(7),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some("handlers reach host capabilities through the context".to_string()),
+            run: || {
+                let runtime = FnRuntime::new()
+                    .with_capability("app.name", "dyn-rt".to_string())
+                    .register("whoami", &[], Box::new(AppName))
+                    .into_runtime();
+                let reference = reference_fn("whoami", entity_map! {});
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    app: outcome
+                        .as_ref()
+                        .ok()
+                        .and_then(|r| r.get_str("app").map(|s| s.to_string())),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                app: Some("dyn-rt".to_string()),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "the fn kernel drives dynrt:hooks itself around the handler call".to_string(),
+            ),
+            run: || {
+                let hook_log = Rc::new(RefCell::new(Vec::new()));
+                let runtime = FnRuntime::new()
+                    .with_capability(
+                        "dynrt:hooks",
+                        hooks_entity(
+                            Some(callable_cell("hook.begin")),
+                            Some(callable_cell("hook.output")),
+                            Some(callable_cell("hook.end")),
+                        ),
+                    )
+                    .register(
+                        "hook.begin",
+                        &[],
+                        recording_handler(hook_log.clone(), "begin", None),
+                    )
+                    .register(
+                        "hook.output",
+                        &[],
+                        recording_handler(
+                            hook_log.clone(),
+                            "output",
+                            Some(entity_map! { "wrapped" => true }),
+                        ),
+                    )
+                    .register(
+                        "hook.end",
+                        &[],
+                        recording_handler(hook_log.clone(), "end", None),
+                    )
+                    .register(
+                        "work",
+                        &[],
+                        handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })),
+                    )
+                    .into_runtime();
+                let reference = reference_fn("work", entity_map! {});
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    value: outcome
+                        .as_ref()
+                        .ok()
+                        .and_then(|r| r.get_i64("value"))
+                        .or(Some(-1))
+                        .filter(|_| outcome.is_ok()),
+                    hook_log: hook_log.borrow().clone(),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                hook_log: Some(vec![
+                    "begin".to_string(),
+                    "output(input)".to_string(),
+                    "end".to_string(),
+                ]),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "port ids + descriptor keys identify the fn runtime (routing)".to_string(),
+            ),
+            run: || {
+                let runtime =
+                    FnRuntime::new().register("x", &[], handler(|_ctx, _args| Ok(entity_map! {})));
+                let kernel_id = runtime.kernel.id().to_string();
+                let locator_id = runtime.locator.id().to_string();
+                let ctx = block_on(runtime.kernel.context()).expect("context");
+                let descriptor =
+                    block_on(ctx.get(CTX_DISPATCHER_DESCRIPTOR, None)).expect("descriptor");
+                let descriptor = descriptor
+                    .reflect_as_any()
+                    .downcast_ref::<EntityMap>()
+                    .cloned()
+                    .unwrap_or_default();
+                Probe {
+                    kernel_id: Some(kernel_id),
+                    locator_id: Some(locator_id),
+                    descriptor_id: descriptor.get_str(DESC_ID).map(|s| s.to_string()),
+                    descriptor_kind: descriptor.get_str(DESC_KIND).map(|s| s.to_string()),
+                    descriptor_contracts: descriptor
+                        .get(DESC_CONTRACTS)
+                        .and_then(|v| dyn_rt_reflect::as_sequence(v))
+                        .map(|s| {
+                            s.reflect_iter()
+                                .filter_map(|i| {
+                                    i.reflect_as_any().downcast_ref::<String>().cloned()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    descriptor_languages: descriptor
+                        .get(DESC_LANGUAGES)
+                        .and_then(|v| dyn_rt_reflect::as_sequence(v))
+                        .map(|s| {
+                            s.reflect_iter()
+                                .filter_map(|i| {
+                                    i.reflect_as_any().downcast_ref::<String>().cloned()
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                kernel_id: Some(FN_ID.to_string()),
+                locator_id: Some(FN_ID.to_string()),
+                descriptor_id: Some(FN_ID.to_string()),
+                descriptor_kind: Some("dispatcher".to_string()),
+                descriptor_contracts: Some(vec!["callable".to_string()]),
+                descriptor_languages: Some(vec!["rust".to_string()]),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "prepare alone records the resolved kernel id at metadata.dynrt.kernel (no execution)"
+                    .to_string(),
+            ),
+            run: || {
+                let fnrt = FnRuntime::new().register(
+                    "add",
+                    &["a", "b"],
+                    handler(|_ctx, _args| Ok(entity_map! {})),
+                );
+                let prepared = block_on(fnrt.kernel.prepare(&callable_cell("add"))).expect("prepare");
+                Probe {
+                    prepared_kernel: kernel_id_of(&prepared.cell).map(|s| s.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                prepared_kernel: Some(FN_ID.to_string()),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "a cell hinting at another kernel id fails resolution with NotFound (not executable here)"
+                    .to_string(),
+            ),
+            run: || {
+                let mut cell = callable_cell("add");
+                set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect("python".to_string()));
+                let mut locator = MockLocator::new();
+                locator.add("nb", "c1", cell);
+                let kernel = FnRuntime::new()
+                    .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
+                    .kernel;
+                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let reference =
+                    entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                error_contains: Some(
+                    "cell executor error: dispatcher error: not found: cell requests kernel \"python\"".to_string(),
+                ),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "an inline handler in the fn prop runs end-to-end without any registry entry".to_string(),
+            ),
+            run: || {
+                let runtime = FnRuntime::new().into_runtime();
+                let reference = dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::fn_inline(
+                    handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
+                    entity_map! { "n" => 41i64 },
+                );
+                let outcome = block_on(runtime.run(&reference));
+                Probe {
+                    error: outcome.as_ref().err().map(|e| e.to_string()),
+                    value: outcome.as_ref().ok().and_then(|r| r.get_i64("value")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(42),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "an inline handler takes precedence over a registered slug in the same cell".to_string(),
+            ),
+            run: || {
+                let fnrt = FnRuntime::new().register(
+                    "add",
+                    &[],
+                    handler(|_ctx, _args| Ok(entity_map! { "value" => 999i64 })),
+                );
+                // locate a slug reference, then graft the inline handler onto the cell
+                let mut reference = reference_fn("add", entity_map! {});
+                reference.insert(
+                    "fn",
+                    box_reflect(dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::InlineHandler(
+                        std::rc::Rc::from(handler(|_ctx, _args| {
+                            Ok(entity_map! { "value" => 1i64 })
+                        })),
+                    )),
+                );
+                let outcome = block_on(fnrt.locator.locate(&reference));
+                let cell = outcome.expect("locate");
+                let prepared = block_on(fnrt.kernel.prepare(&cell)).expect("prepare");
+                let result = block_on(fnrt.kernel.execute(&prepared.cell, prepared.context.as_ref()));
+                Probe {
+                    error: result.as_ref().err().map(|e| e.to_string()),
+                    value: result.as_ref().ok().and_then(|r| r.get_i64("value")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(1),
+                ..ProbeExpect::default()
+            },
+        },
+    ];
+
+    let mut report = TestReport::new(
+        "fn_runtime_cases",
+        "Adapter suite for src/adapters/runtimes/fn_runtime.rs: the in-program fn runtime",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title.clone());
+        let probe = (case.run)();
+        check(&mut report, &probe, &case.expected);
+    }
+    report.finish();
+}
+
+fn empty_probe() -> Probe {
+    Probe {
+        error: None,
+        value: None,
+        app: None,
+        hook_log: Vec::new(),
+        cell_contract: None,
+        cell_fn: None,
+        cell_args_a: None,
+        kernel_id: None,
+        locator_id: None,
+        descriptor_id: None,
+        descriptor_kind: None,
+        descriptor_contracts: Vec::new(),
+        descriptor_languages: Vec::new(),
+        prepared_kernel: None,
+    }
+}

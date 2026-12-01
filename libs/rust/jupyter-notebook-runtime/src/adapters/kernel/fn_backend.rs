@@ -11,12 +11,13 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use async_trait::async_trait;
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt_notebook_runtime::domain::nbformat::{
+use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
+
+use crate::adapters::kernel::fn_kernel::FnKernel;
+use crate::domain::wire::{
     CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA,
 };
-use dyn_rt_notebook_runtime::{KernelDispatcher, set_dynrt};
-use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
+use crate::domain::{KernelDispatcher, set_dynrt};
 
 use crate::application::message::{error_msg, reply, stream};
 use crate::application::server::exposed_slugs;

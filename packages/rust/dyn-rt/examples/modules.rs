@@ -4,10 +4,10 @@
 //!
 //! Run: cargo run -p dyn-rt --example modules --features metadatamodel,schema-fn,path-notebook
 
+use dyn_rt::jupyter_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::manipulation::DynObject;
 use dyn_rt::metadatamodel::core;
 use dyn_rt::metadatamodel::flattener::Flattener;
-use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::reflect::{ReflectStruct, box_reflect, entity_map, kind_of};
 use dyn_rt::schema::{ComposedSchemaRuntime, ConvertOptions, SchemaRuntime};
 
@@ -42,12 +42,12 @@ fn main() {
     let runtime = ComposedSchemaRuntime::new(
         Box::new(
             dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+                dyn_rt::jupyter_notebook_runtime::adapters::kernel::runtimes::FnKernel::new(),
             ),
         ),
         Box::new(
             dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+                dyn_rt::jupyter_notebook_runtime::adapters::kernel::runtimes::FnKernel::new(),
             ),
         ),
     );

@@ -172,6 +172,16 @@ pub trait Locator {
         std::any::type_name::<Self>()
     }
 
+    /// The locator's descriptor entity (standard `DESC_*` keys: `id`, `kind`,
+    /// `schemes`) for introspection and polyglot scheme routing. Default: id
+    /// + kind only, no schemes.
+    fn descriptor(&self) -> EntityMap {
+        let mut descriptor = EntityMap::new();
+        descriptor.insert("id", box_reflect(self.id().to_string()));
+        descriptor.insert("kind", box_reflect("locator".to_string()));
+        descriptor
+    }
+
     /// Resolve `reference` (an opaque entity) into the resolved-cell entity.
     async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError>;
 }
@@ -221,6 +231,16 @@ pub trait KernelDispatcher {
     /// Stable identity slug of this dispatcher. Default: the type name.
     fn id(&self) -> &str {
         std::any::type_name::<Self>()
+    }
+
+    /// The dispatcher's descriptor entity (standard `DESC_*` keys: `id`,
+    /// `kind`, `contracts`, `languages`) for introspection and polyglot
+    /// routing. Default: id + kind only.
+    fn descriptor(&self) -> EntityMap {
+        let mut descriptor = EntityMap::new();
+        descriptor.insert("id", box_reflect(self.id().to_string()));
+        descriptor.insert("kind", box_reflect("dispatcher".to_string()));
+        descriptor
     }
 
     /// The dispatcher's ambient context. Default: [`EmptyContext`].

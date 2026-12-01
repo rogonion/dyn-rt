@@ -9,13 +9,15 @@
 //! they track all the way to `execute`.
 
 use async_trait::async_trait;
-use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS, REF_SCHEME};
-use dyn_rt_notebook_runtime::domain::{
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::keys::{
+    REF_KERNELS, REF_LOCATORS, REF_SCHEME,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::{
     EntityMap, LocatorError, NotebookRuntime, NotebookRuntimeError,
 };
 use dyn_rt_path::domain::{MatchHit, PathEntry, PathRegistry, RecursiveDescentSegments};
 
-pub use dyn_rt_notebook_runtime::adapters::keys::{SCHEME_CELL, SCHEME_FN};
+pub use dyn_rt_jupyter_notebook_runtime::adapters::kernel::keys::{SCHEME_CELL, SCHEME_FN};
 
 /// The scheme key of a reference (re-exported for one-import convenience).
 pub const REFERENCE_SCHEME: &str = REF_SCHEME;

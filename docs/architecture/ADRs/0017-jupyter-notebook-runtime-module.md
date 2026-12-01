@@ -2,7 +2,8 @@
 
 - Status: accepted
 - Date: 2026-11-30
-- Amends: ADR 0002 (layering), ADR 0007 (module org), ADR 0009 (test org), ADR 0011 (notebook-runtime ports), ADR 0016 (no shared::Value)
+- Amends: ADR 0002 (layering), ADR 0007 (module org), ADR 0009 (test org), ADR 0011 (notebook-runtime ports — absorbed per ADR 0018), ADR 0016 (no shared::Value)
+- Amended by: ADR 0018 (client/server/kernel role split; notebook-runtime absorbed into this module)
 - Reference specs (in `.tmp/`, not normative): jupyter-server-rust-spec, jupyter-server-typescript-spec, browser-worker-kernel-implementation
 
 ## Context

@@ -5,6 +5,10 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+// the absorbed in-process execution core (src/domain/kernel/, was the
+// notebook-runtime module's src/domain/)
+mod absorbed_core;
+
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
 use dyn_rt_reflect::entity_map;
 use dyn_rt_test_support::{TestReport, new_test_title};

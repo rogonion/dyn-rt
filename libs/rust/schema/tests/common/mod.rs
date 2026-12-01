@@ -2,7 +2,7 @@
 #[allow(unused_imports)]
 pub use dyn_rt_test_support::fixtures;
 
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnKernel, fn_ref};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{FnKernel, fn_ref};
 use dyn_rt_path::domain::SetMode;
 use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
 use dyn_rt_reflect::entity_map;

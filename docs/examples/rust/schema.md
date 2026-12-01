@@ -2,7 +2,7 @@
 
 Module crate: `dyn-rt-schema` (`libs/rust/schema`), facade `dyn_rt::schema`.
 Feature `schema` (in `default`); the in-process fn wiring needs feature
-`schema-fn` (+ `path-notebook`, `notebook-runtime`); text deserialization
+`schema-fn` (+ `path-notebook`, `jupyter-notebook-runtime`); text deserialization
 adapters need feature `deser`.
 
 Per ADR 0014 the schema module has no entity tree: it is **converter and
@@ -13,7 +13,7 @@ default methods on the port. Matching is closest-first by path score (exact >
 wildcard > descent > root-level); the explicit default slot runs only with
 `include_default`; `try_all` walks lesser matches when a conversion fails.
 
-All examples below drive the async use cases with notebook-runtime's std-only
+All examples below drive the async use cases with jupyter-notebook-runtime's std-only
 test `block_on` (`dyn_rt::notebook_runtime::adapters::block_on::block_on`); in a
 real app you would use your own executor.
 

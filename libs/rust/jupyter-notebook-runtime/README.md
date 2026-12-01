@@ -1,21 +1,26 @@
 # dyn-rt-jupyter-notebook-runtime
 
-The Jupyter server/runtime layer (ADR 0017) — an evolution of the `notebook-runtime` module (ADR 0011). Where notebook-runtime is the in-process execution core (Locator → KernelDispatcher → cell execution), this module adds the **Jupyter Messaging Protocol (v5.4) wire types** and the **transport-agnostic server ports**, so a custom Jupyter server can be built such that regular clients (VS Code, JupyterLab, classic notebook) connect unmodified, while the extended nbformat metadata (`metadata.dynrt`) flows from the `.ipynb` into the execution engine.
+The Jupyter server/runtime layer (ADR 0017, role split per ADR 0018) — the evolution of the `notebook-runtime` module (ADR 0011), which is now **absorbed into this module and its folder deleted**. The module is organized as a three-role split around the two seams of a typical Jupyter interaction (client ↔ server ↔ kernel):
 
-The ports carry no server-specific types (the TypeScript spec is the reference): messages flow through a `MessageSink` (`emit`), client connections through a `ChannelConnection` (`send`/`subscribe`/`close`). In-memory, WebSocket, stdio and ZMQ implementations are all adapters behind the same traits — this crate ships **no server adapters**; the only adapter shipped is the `fn` backend (feature `jupyter-notebook-runtime-fn` at the façade) bridging a notebook-runtime `KernelDispatcher` (e.g. `FnKernel`) into a `KernelBackend` for in-program fn invocation (dyn-rt hooks).
+- `domain::wire` + `domain::models` — the universal **wire contract** (Jupyter Messaging Protocol v5.4 frames, nbformat cell/reference keys, `Side` tagging), shared by both seams. The extended nbformat metadata (`metadata.dynrt`) flows from the `.ipynb` into the execution engine, so a custom Jupyter server built on these ports lets regular clients (VS Code, JupyterLab, classic notebook) connect unmodified.
+- `domain::client` — the **client↔server seam** ports (the requester's life: `ContentsClient`, `SessionClient`, `KernelClient` over a `ClientChannel`).
+- `domain::server` — the **hub** (`KernelManager`, `ChannelConnection`, `ContentsService`, `SessionManager`): the server stores the notebook documents and locates cells in them.
+- `domain::kernel` — the **server↔kernel seam** (`MessageSink`, `KernelBackend` with the busy/idle state machine as a provided `handle_request`, `KernelProvisioner`) **plus the absorbed in-process execution core** (`Locator`, `Context`, `KernelDispatcher`, `NotebookCellExecutor`, the `NotebookRuntime` provider port). The execution unit is a cell inside a notebook `EntityMap`; hooks and path-registry entries are such cells.
 
-- **Domain**: `wire.rs` (`JupyterMessage`/`JupyterHeader`/`JupyterChannel`, msg_type/content keys, `PROTOCOL_VERSION`), `models.rs` (`KernelInfo`/`KernelSpec`/`KernelModel`, `ContentModel`/`Checkpoint`, `SessionModel`/requests, `ExecutionContext`), `ports.rs` (`KernelBackend` with the busy/idle + parent_header state machine as a provided `handle_request`, `KernelProvisioner`, `KernelManager`, `ContentsService`, `SessionManager`), `error.rs` (one `#[non_exhaustive]` enum per port).
-- **Application**: message/header factory (std-only msg ids + ISO 8601 dates), session metadata propagation (`metadata.dynrt.expose` resolution).
-- **Adapters**: `fn_backend` (feature `fn`).
+The ports carry no server-specific types (the TypeScript spec is the reference): messages flow through a `MessageSink` (`emit`), client connections through a `ChannelConnection` (`send`/`subscribe`/`close`). In-memory, WebSocket, stdio and ZMQ implementations are all adapters behind the same traits — this crate ships **no server-transport adapters**; the shipped adapters are `adapters::client::in_program` (an in-program client), `adapters::kernel::fn_backend` (feature `fn`, bridging an execution-core `KernelDispatcher` such as `FnKernel` into a `KernelBackend` for in-program fn invocation — dyn-rt hooks), and the absorbed execution-core adapters under `adapters::kernel` (`fn_kernel`/`fn_locator`/`contexts`/`runtimes`/`hooks`/`keys`/`kind`/`run`) plus `adapters::server::{locators, nbformat}` (feature `file-store`, raw `.ipynb` reading + official nbformat v4 schema validation).
+
+- **Domain**: `wire.rs`, `models.rs`, and the role folders `client/` / `server/` / `kernel/` (each with `ports.rs` + `error.rs` — one `#[non_exhaustive]` enum per port). The role contents are also flattened at `domain::` root, so the absorbed core keeps its historical paths (`domain::Locator`, `domain::KernelDispatcher`, `domain::LocatorError`, …).
+- **Application**: message/header factory (std-only msg ids + ISO 8601 dates), session metadata propagation (`metadata.dynrt.expose` resolution), notebook cell lookup, client-side reply waiting and output application.
+- **Adapters**: `block_on` (std-only future driver), `client::in_program`, `kernel::fn_backend` (feature `fn`), `kernel::*` (absorbed execution-core adapters), `server::locators` + `server::nbformat` (feature `file-store`).
 
 ```rust
 use std::rc::Rc;
-use dyn_rt::jupyter_notebook_runtime::adapters::fn_backend::FnBackendKernel;
+use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_backend::FnBackendKernel;
+use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
+use dyn_rt::jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
 use dyn_rt::jupyter_notebook_runtime::application::message::request;
-use dyn_rt::jupyter_notebook_runtime::domain::ports::KernelBackend;
+use dyn_rt::jupyter_notebook_runtime::domain::kernel::KernelBackend;
 use dyn_rt::jupyter_notebook_runtime::domain::wire::*;
-use dyn_rt::notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt::notebook_runtime::adapters::runtimes::handler;
 
 let kernel = Rc::new(FnKernel::new().register("add", &["a", "b"], handler(|_ctx, args| {
     Ok(dyn_rt::reflect::entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
@@ -48,7 +53,7 @@ ContentsService::get(path, content=true, Notebook)   // the .ipynb document, met
 
 ### 3. Executing a cell — the state machine is the provided `KernelBackend::handle_request`
 
-The client sends `execute_request {code, silent, store_history}` on the shell channel:
+The client sends `execute_request {code, silent, store_history}` on the shell channel. A vanilla Jupyter server stores the notebook itself (ContentsService) and receives only `code` — no cell reference — so our extension is `content.cell_id` plus the server-side cell lookup into `ExecutionContext.cell_metadata`; the client saves outputs back into the notebook document (PUT contents).
 
 ```
 execute_request ──► handle_request(msg, ctx, sink)
@@ -64,12 +69,12 @@ Every emitted frame goes through the `MessageSink` and fans out to all subscribe
 
 ### 4. The fn backend (in-process — dyn-rt hooks)
 
-With feature `fn`, `adapters::fn_backend::FnBackendKernel` **is** a `KernelBackend`, so flows 1–3 are identical; only `on_execute` differs:
+With feature `fn`, `adapters::kernel::fn_backend::FnBackendKernel` **is** a `KernelBackend`, so flows 1–3 are identical; only `on_execute` differs:
 
 1. Resolve the cell: `ctx.cell_metadata` when the session attached one, else a `code` cell built from `content.code` plus the message's `metadata.dynrt` `{fn, args}` reference (marked `contract: "fn"`).
 2. Validate `metadata.dynrt.expose` (notebook ∪ cell ∪ message) against the fn registry — an unknown slug yields an `ExposedFunctionNotFound` error reply.
 3. Run the cell through the inner dispatcher (`prepare` → `execute`; hooks begin/output/end are driven inside), map the result entity's nbformat `outputs` onto iopub frames, and reply on shell.
 
-A server/foreign kernel (Boa on a worker thread, Node over stdio, Python via a ZMQ bridge) implements `KernelBackend` directly and never touches notebook-runtime's `Locator`/`KernelDispatcher` — those ports exist only for this in-process fn path. That is why notebook-runtime can be removed later without affecting server kernels: the fn backend's design is fully the jupyter ports above, and its dispatcher internals move into this module when that happens.
+A server/foreign kernel (Boa on a worker thread, Node over stdio, Python via a ZMQ bridge) implements `KernelBackend` directly and never touches the absorbed execution core's `Locator`/`KernelDispatcher` — those ports exist only for the in-process fn path (hooks, path-notebook registries), where the execution unit is a cell in a notebook `EntityMap`.
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

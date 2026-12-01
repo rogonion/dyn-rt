@@ -3,15 +3,17 @@
 //! to the notebook-runtime `FnLocator` (slug or inline handler), with the
 //! routing hints stamped into the resolved cell.
 
-use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS, REF_SCHEME, SCHEME_CELL};
-use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
-use dyn_rt_notebook_runtime::domain::nbformat::{
+use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::keys::{
+    REF_KERNELS, REF_LOCATORS, REF_SCHEME, SCHEME_CELL,
+};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{fn_inline, fn_ref, handler};
+use dyn_rt_jupyter_notebook_runtime::domain::wire::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
     DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_METADATA,
 };
-use dyn_rt_notebook_runtime::domain::{EntityMap, Locator};
-use dyn_rt_notebook_runtime::entity_map;
+use dyn_rt_jupyter_notebook_runtime::domain::{EntityMap, Locator};
+use dyn_rt_jupyter_notebook_runtime::entity_map;
 use dyn_rt_path_notebook::adapters::cell_ref::{CELL_REF_ID, CellRefLocator, REF_CELL_INLINE};
 use dyn_rt_test_support::{TestReport, new_test_title};
 

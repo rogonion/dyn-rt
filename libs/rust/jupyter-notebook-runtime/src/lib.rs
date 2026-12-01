@@ -30,3 +30,4 @@ pub mod domain;
 // impls against the port traits without their own dependency entry
 pub use async_trait::async_trait;
 pub use domain::*;
+pub use dyn_rt_reflect::entity_map;

@@ -5,8 +5,8 @@
 //!
 //! Run: cargo run -p dyn-rt --example schema_deser --features deser,schema-fn,path-notebook
 
-use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt::jupyter_notebook_runtime::adapters::kernel::runtimes::{FnKernel, fn_ref, handler};
 use dyn_rt::path::SetMode;
 use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
@@ -26,12 +26,12 @@ struct User {
 }
 
 /// The root-level converter entry: parsed object -> User.
-fn to_user() -> Box<dyn dyn_rt::notebook_runtime::adapters::runtimes::Handler> {
+fn to_user() -> Box<dyn dyn_rt::jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
     handler(|_ctx, args| {
         let value = args.get("value").expect("value arg");
         let ReflectRef::Map(map) = value.reflect_ref() else {
             return Err(
-                dyn_rt::notebook_runtime::domain::KernelDispatcherError::Execute(
+                dyn_rt::jupyter_notebook_runtime::domain::KernelDispatcherError::ExecutionFailed(
                     "expected an object".to_string(),
                 ),
             );

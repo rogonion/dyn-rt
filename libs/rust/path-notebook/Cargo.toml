@@ -11,7 +11,7 @@ readme = "README.md"
 [dependencies]
 dyn-rt-path = { path = "../path", version = "2.0.0" }
 dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
-dyn-rt-notebook-runtime = { path = "../notebook-runtime", version = "2.0.0" }
+dyn-rt-jupyter-notebook-runtime = { path = "../jupyter-notebook-runtime", version = "2.0.0" }
 # async_trait(?Send) desugars async fns in traits into boxed futures — a
 # std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
 async-trait = "0.1"

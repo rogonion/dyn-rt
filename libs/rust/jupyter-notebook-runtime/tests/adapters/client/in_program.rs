@@ -10,15 +10,15 @@ use std::time::Duration;
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_jupyter_notebook_runtime::adapters::client::{InProgramChannel, InProgramClient};
 use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_backend::FnBackendKernel;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
 use dyn_rt_jupyter_notebook_runtime::application::client::ReplyWaiter;
 use dyn_rt_jupyter_notebook_runtime::application::message::request;
 use dyn_rt_jupyter_notebook_runtime::domain::client::ports::{ClientChannel, KernelClient};
 use dyn_rt_jupyter_notebook_runtime::domain::kernel::KernelBackend;
 use dyn_rt_jupyter_notebook_runtime::domain::models::ExecutionContext;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt_notebook_runtime::adapters::runtimes::handler;
-use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_ARGS, DYNRT_FN};
+use dyn_rt_jupyter_notebook_runtime::domain::wire::{DYNRT_ARGS, DYNRT_FN};
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 

@@ -7,9 +7,9 @@
 use dyn_rt_path_notebook::domain::PathNotebookRegistry;
 
 #[cfg(feature = "fn")]
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
 #[cfg(feature = "fn")]
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::FN_ID;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_locator::FN_ID;
 #[cfg(feature = "fn")]
 use dyn_rt_path_notebook::adapters::{
     CELL_REF_ID, CellRefLocator, ComposedPathNotebookRuntime, PolyglotKernelDispatcher,

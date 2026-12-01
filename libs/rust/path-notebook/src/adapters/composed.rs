@@ -2,10 +2,10 @@
 //! adapter — a `ComposedPathRegistry<EntityMap>` of references plus a
 //! `ComposedNotebookRuntime`, wired to the ref/polyglot adapters by default.
 
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::FN_ID;
-use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
-use dyn_rt_notebook_runtime::domain::{EntityMap, NotebookRuntime};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_locator::FN_ID;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::ComposedNotebookRuntime;
+use dyn_rt_jupyter_notebook_runtime::domain::{EntityMap, NotebookRuntime};
 use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
 
@@ -27,8 +27,8 @@ pub struct ComposedPathNotebookRuntime {
 
 impl ComposedPathNotebookRuntime {
     pub fn new<
-        L: dyn_rt_notebook_runtime::domain::Locator + 'static,
-        D: dyn_rt_notebook_runtime::domain::KernelDispatcher + 'static,
+        L: dyn_rt_jupyter_notebook_runtime::domain::Locator + 'static,
+        D: dyn_rt_jupyter_notebook_runtime::domain::KernelDispatcher + 'static,
     >(
         locator: L,
         dispatcher: D,

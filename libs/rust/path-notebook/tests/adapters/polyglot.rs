@@ -7,17 +7,19 @@
 //! sub-dispatcher stamps the resolved `metadata.dynrt.kernel`) and `execute`
 //! reads that resolution.
 
-use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS, REF_SCHEME};
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::FnLocator;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
-use dyn_rt_notebook_runtime::domain::nbformat::{
+use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_locator::FnLocator;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::keys::{
+    REF_KERNELS, REF_LOCATORS, REF_SCHEME,
+};
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt_jupyter_notebook_runtime::domain::wire::{
     CELL_METADATA, CELL_SOURCE, DYNRT_CONTRACT, DYNRT_KERNEL, DYNRT_LOCATOR, DYNRT_METADATA,
 };
-use dyn_rt_notebook_runtime::domain::{
+use dyn_rt_jupyter_notebook_runtime::domain::{
     EntityMap, KernelDispatcher, Locator, LocatorError, box_reflect, kernel_id_of, set_dynrt,
 };
-use dyn_rt_notebook_runtime::{async_trait, entity_map};
+use dyn_rt_jupyter_notebook_runtime::{async_trait, entity_map};
 use dyn_rt_path_notebook::adapters::cell_ref::{CELL_REF_ID, CellRefLocator};
 use dyn_rt_path_notebook::adapters::polyglot::{PolyglotKernelDispatcher, PolyglotLocator};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -350,7 +352,7 @@ fn polyglot_cases() {
                 }
             },
             expected: ProbeExpect {
-                error_contains: Some("no kernel found: cell requests kernel \"python\"".to_string()),
+                error_contains: Some("not found: cell requests kernel \"python\"".to_string()),
                 ..ProbeExpect::default()
             },
         },
