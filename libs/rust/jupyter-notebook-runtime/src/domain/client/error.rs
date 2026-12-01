@@ -9,4 +9,5 @@ port_error!(ClientError, "Errors from the client-face ports.", {
     Withdrawn(String) => "request withdrawn",
     Closed(String) => "channel closed",
     SendFailed(String) => "send failed",
+    Unsupported(String) => "unsupported in this client mode",
 });

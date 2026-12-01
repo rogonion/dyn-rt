@@ -22,11 +22,17 @@
 //!
 //! `application/` mirrors the roles (`server`: session boot + `cell_by_id`;
 //! `client`: `ReplyWaiter`, `apply_execution_outputs`; `extensions`:
-//! `dispatch_extension`; `message`: frame factory). `adapters/`:
-//! `kernel::fn_backend` (feature `fn`, the pure fn kernel backend — a
-//! `KernelBackend` whose only state is an fn registry), `extensions`
-//! (kernel-registry extension), `client::in_program` (the in-program client),
-//! `block_on`. notebook-runtime is absorbed here (its folder is deleted).
+//! `dispatch_extension`; `message`: frame factory). `adapters/`, grouped by
+//! what is general vs fn/notebook-specific: `server::composed` is the GENERAL
+//! transport-agnostic hub (`ComposedServer` + `InMemoryContents` +
+//! `ComposedChannel` — accepts any provisioner/contents/`ServerExtension`s;
+//! a WS/REST/ZMQ transport is a thin shell over `ComposedChannel`),
+//! `client::in_program` is the general in-program client (direct-backend mode
+//! or full-pipeline `over_server` mode), `kernel::fn_backend` (feature `fn`,
+//! the pure fn kernel), `extensions` (kernel-registry extension),
+//! `server::file_store` (feature `file-store`), `kernel::*` (absorbed
+//! execution-core adapters), `block_on`. notebook-runtime is absorbed here
+//! (its folder is deleted).
 
 pub mod adapters;
 pub mod application;

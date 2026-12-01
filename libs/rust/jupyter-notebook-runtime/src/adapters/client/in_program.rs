@@ -1,8 +1,13 @@
-//! The in-program client adapter (ADR 0018): implements the client-face
-//! `KernelClient`/`ClientChannel` ports by driving a kernel-face
-//! [`KernelBackend`] directly over the callback seam — the embedded
-//! (fabric-lite) mode where client and kernel live in one process. A wire
-//! client (WS/REST) is another adapter over the same ports.
+//! The in-program client adapter (ADR 0018), in two modes over the SAME
+//! client-face ports:
+//! - `InProgramClient::new(backend, ctx)` — DIRECT mode: drives a kernel-face
+//!   [`KernelBackend`] over the callback seam (client and kernel in one
+//!   process, no server in between).
+//! - `InProgramClient::over_server(server)` — FULL PIPELINE mode: talks to a
+//!   [`ComposedServer`] through its server-hub ports, so frames flow
+//!   client → server (contents/sessions/extensions/cell location) → kernel.
+//!
+//! A wire client (VS Code over WS/REST) is another adapter over the same ports.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,10 +15,16 @@ use std::rc::Rc;
 use async_trait::async_trait;
 
 use super::super::block_on::block_on;
+use crate::adapters::server::composed::ComposedServer;
 use crate::domain::client::error::ClientError;
-use crate::domain::client::ports::{ClientChannel, KernelClient};
+use crate::domain::client::ports::{ClientChannel, ContentsClient, KernelClient, SessionClient};
 use crate::domain::kernel::ports::{KernelBackend, MessageSink};
-use crate::domain::models::ExecutionContext;
+use crate::domain::models::{
+    ContentModel, ContentType, CreateSessionRequest, ExecutionContext, SessionModel,
+};
+use crate::domain::server::ports::{
+    ChannelConnection, ContentsService, KernelManager, SessionManager,
+};
 use crate::domain::wire::JupyterMessage;
 
 type ListenerList = Rc<RefCell<Vec<Rc<dyn Fn(JupyterMessage)>>>>;
@@ -89,13 +100,54 @@ impl ClientChannel for InProgramChannel {
 
 /// An in-program `KernelClient` over one backend.
 pub struct InProgramClient {
-    backend: Rc<dyn KernelBackend>,
-    ctx: ExecutionContext,
+    mode: ClientMode,
+}
+
+enum ClientMode {
+    /// Direct client↔kernel (no server in between).
+    Direct {
+        backend: Rc<dyn KernelBackend>,
+        ctx: ExecutionContext,
+    },
+    /// Full client↔server↔kernel pipeline through a composed server hub.
+    Server { server: Rc<ComposedServer> },
 }
 
 impl InProgramClient {
     pub fn new(backend: Rc<dyn KernelBackend>, ctx: ExecutionContext) -> Self {
-        InProgramClient { backend, ctx }
+        InProgramClient {
+            mode: ClientMode::Direct { backend, ctx },
+        }
+    }
+
+    /// Full-pipeline mode: this client drives a [`ComposedServer`]'s hub ports.
+    pub fn over_server(server: Rc<ComposedServer>) -> Self {
+        InProgramClient {
+            mode: ClientMode::Server { server },
+        }
+    }
+}
+
+/// A client-face channel over a server-hub channel connection.
+struct ServerChannel {
+    inner: Box<dyn ChannelConnection>,
+}
+
+#[async_trait(?Send)]
+impl ClientChannel for ServerChannel {
+    async fn send(&self, msg: JupyterMessage, ctx: &ExecutionContext) -> Result<(), ClientError> {
+        self.inner
+            .send(msg, ctx)
+            .await
+            .map_err(|e| ClientError::SendFailed(format!("{e}")))
+    }
+
+    fn subscribe(&self, listener: Rc<dyn Fn(JupyterMessage)>) -> Rc<dyn Fn()> {
+        self.inner.subscribe(listener)
+    }
+
+    fn close(&self) {
+        self.inner.close()
     }
 }
 
@@ -103,23 +155,127 @@ impl InProgramClient {
 impl KernelClient for InProgramClient {
     async fn connect_channels(
         &self,
-        _kernel_id: &str,
+        kernel_id: &str,
     ) -> Result<Box<dyn ClientChannel>, ClientError> {
-        Ok(Box::new(InProgramChannel::new(
-            self.backend.clone(),
-            self.ctx.clone(),
-        )))
+        match &self.mode {
+            ClientMode::Direct { backend, ctx } => Ok(Box::new(InProgramChannel::new(
+                backend.clone(),
+                ctx.clone(),
+            ))),
+            ClientMode::Server { server } => Ok(Box::new(ServerChannel {
+                inner: server
+                    .connect_channels(kernel_id)
+                    .await
+                    .map_err(|e| ClientError::SendFailed(format!("{e}")))?,
+            })),
+        }
     }
 
-    async fn interrupt_kernel(&self, _id: &str) -> Result<(), ClientError> {
-        block_on(self.backend.interrupt()).map_err(|e| ClientError::SendFailed(format!("{e}")))
+    async fn interrupt_kernel(&self, id: &str) -> Result<(), ClientError> {
+        match &self.mode {
+            ClientMode::Direct { backend, .. } => {
+                block_on(backend.interrupt()).map_err(|e| ClientError::SendFailed(format!("{e}")))
+            }
+            ClientMode::Server { server } => server
+                .interrupt_kernel(id)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+        }
     }
 
-    async fn restart_kernel(&self, _id: &str) -> Result<(), ClientError> {
-        block_on(self.backend.shutdown(true)).map_err(|e| ClientError::SendFailed(format!("{e}")))
+    async fn restart_kernel(&self, id: &str) -> Result<(), ClientError> {
+        match &self.mode {
+            ClientMode::Direct { backend, .. } => block_on(backend.shutdown(true))
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Server { server } => server
+                .restart_kernel(id)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+        }
     }
 
-    async fn shutdown_kernel(&self, _id: &str) -> Result<(), ClientError> {
-        block_on(self.backend.shutdown(false)).map_err(|e| ClientError::SendFailed(format!("{e}")))
+    async fn shutdown_kernel(&self, id: &str) -> Result<(), ClientError> {
+        match &self.mode {
+            ClientMode::Direct { backend, .. } => block_on(backend.shutdown(false))
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Server { server } => server
+                .shutdown_kernel(id)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+        }
+    }
+}
+
+#[async_trait(?Send)]
+impl ContentsClient for InProgramClient {
+    async fn get(
+        &self,
+        path: &str,
+        content: bool,
+        file_type: Option<ContentType>,
+    ) -> Result<ContentModel, ClientError> {
+        match &self.mode {
+            ClientMode::Server { server } => server
+                .get(path, content, file_type)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Direct { .. } => Err(ClientError::Unsupported(
+                "contents ops need over_server mode".to_string(),
+            )),
+        }
+    }
+
+    async fn save(&self, path: &str, model: ContentModel) -> Result<ContentModel, ClientError> {
+        match &self.mode {
+            ClientMode::Server { server } => server
+                .save(path, model)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Direct { .. } => Err(ClientError::Unsupported(
+                "contents ops need over_server mode".to_string(),
+            )),
+        }
+    }
+}
+
+#[async_trait(?Send)]
+impl SessionClient for InProgramClient {
+    async fn create_or_get_session(
+        &self,
+        req: CreateSessionRequest,
+    ) -> Result<SessionModel, ClientError> {
+        match &self.mode {
+            ClientMode::Server { server } => server
+                .create_or_get_session(req)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Direct { .. } => Err(ClientError::Unsupported(
+                "session ops need over_server mode".to_string(),
+            )),
+        }
+    }
+
+    async fn get_session(&self, id: &str) -> Result<SessionModel, ClientError> {
+        match &self.mode {
+            ClientMode::Server { server } => server
+                .get_session(id)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Direct { .. } => Err(ClientError::Unsupported(
+                "session ops need over_server mode".to_string(),
+            )),
+        }
+    }
+
+    async fn delete_session(&self, id: &str) -> Result<(), ClientError> {
+        match &self.mode {
+            ClientMode::Server { server } => server
+                .delete_session(id)
+                .await
+                .map_err(|e| ClientError::SendFailed(format!("{e}"))),
+            ClientMode::Direct { .. } => Err(ClientError::Unsupported(
+                "session ops need over_server mode".to_string(),
+            )),
+        }
     }
 }

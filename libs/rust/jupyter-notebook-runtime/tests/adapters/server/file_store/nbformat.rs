@@ -3,7 +3,7 @@
 //! reflected documents (in-code case table) — plus `validate_json` over the
 //! checked-in `libs/schemas/dynrt/v1/` schema assets and their examples.
 
-use dyn_rt_jupyter_notebook_runtime::adapters::server::nbformat::{
+use dyn_rt_jupyter_notebook_runtime::adapters::server::file_store::nbformat::{
     NBFORMAT_V4_SCHEMA_JSON, validate_json, validate_notebook,
 };
 use dyn_rt_jupyter_notebook_runtime::domain::wire::DIRECTIVE_MIME;

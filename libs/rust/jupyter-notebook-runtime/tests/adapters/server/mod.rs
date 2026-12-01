@@ -1,5 +1,5 @@
 //! Adapter suites for src/adapters/server/.
 
-pub mod locators;
+pub mod composed;
 #[cfg(feature = "file-store")]
-pub mod nbformat;
+pub mod file_store;

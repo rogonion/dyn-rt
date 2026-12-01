@@ -4,7 +4,7 @@
 //! in source). One case table, one loop.
 
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_jupyter_notebook_runtime::adapters::server::locators::notebook_file_store::NotebookFileStoreLocator;
+use dyn_rt_jupyter_notebook_runtime::adapters::server::file_store::locators::notebook_file_store::NotebookFileStoreLocator;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE,
     DIRECTIVE_MIME, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA, REF_CELL, REF_NOTEBOOK,

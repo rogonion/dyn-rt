@@ -17,13 +17,13 @@ use crate::domain::{EntityMap, LocatorError, box_reflect};
 /// and versioned under `libs/schemas/nbformat/v4/` (shared with the TS port)
 /// — see `nbformat.v4.schema.json.source` there for upstream provenance.
 pub const NBFORMAT_V4_SCHEMA_JSON: &str =
-    include_str!("../../../../../schemas/nbformat/v4/nbformat.v4.schema.json");
+    include_str!("../../../../../../schemas/nbformat/v4/nbformat.v4.schema.json");
 
 /// The dyn-rt v1 extension schema (`metadata.dynrt` fragment), checked in and
 /// versioned under `libs/schemas/dynrt/v1/` (shared with the TS port) — see the
 /// README there for the full asset set (cells, references, descriptors, hooks).
 pub const DYNRT_V1_SCHEMA_JSON: &str =
-    include_str!("../../../../../schemas/dynrt/v1/dynrt.v1.schema.json");
+    include_str!("../../../../../../schemas/dynrt/v1/dynrt.v1.schema.json");
 
 /// The compiled official nbformat v4 validator, built once.
 fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> {

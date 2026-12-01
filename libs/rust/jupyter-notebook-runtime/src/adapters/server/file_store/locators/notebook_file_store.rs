@@ -2,7 +2,7 @@
 //! directory of raw nbformat v4 `.ipynb` files — the "notebook file store".
 //!
 //! - File boundary (load): the JSON is parsed and validated against the
-//!   OFFICIAL nbformat v4 JSON Schema via [`crate::adapters::server::nbformat`] —
+//!   OFFICIAL nbformat v4 JSON Schema via [`crate::adapters::server::file_store::nbformat`] —
 //!   invalid documents never enter memory and come back as
 //!   [`LocatorError::InvalidNotebook`].
 //! - In memory: the resolved cell is an open [`EntityMap`], not JSON-limited.
@@ -15,7 +15,9 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use serde_json::{Map, Value as Json};
 
-use crate::adapters::server::nbformat::{get_json, json_to_reflect, validate_notebook_json};
+use crate::adapters::server::file_store::nbformat::{
+    get_json, json_to_reflect, validate_notebook_json,
+};
 use crate::domain::wire::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE,
     DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA, REF_CELL, REF_NOTEBOOK,

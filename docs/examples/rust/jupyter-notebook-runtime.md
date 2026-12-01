@@ -339,7 +339,7 @@ let reference = entity_map! {
 ```rust
 // Cargo.toml: dyn-rt-jupyter-notebook-runtime = { version = "…", features = ["file-store"] }
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_jupyter_notebook_runtime::adapters::server::locators::notebook_file_store::NotebookFileStoreLocator;
+use dyn_rt_jupyter_notebook_runtime::adapters::server::file_store::locators::notebook_file_store::NotebookFileStoreLocator;
 use dyn_rt_jupyter_notebook_runtime::domain::Locator;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::{REF_CELL, REF_NOTEBOOK};
 use dyn_rt_jupyter_notebook_runtime::entity_map;

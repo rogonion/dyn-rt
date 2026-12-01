@@ -11,7 +11,7 @@ The ports carry no server-specific types (the TypeScript spec is the reference):
 
 - **Domain**: `wire.rs`, `models.rs`, and the role folders `client/` / `server/` / `kernel/` / `extensions/` (each with `ports.rs`-style files + `error.rs` — one `#[non_exhaustive]` enum per port). The role contents are also flattened at `domain::` root, so the absorbed core keeps its historical paths (`domain::Locator`, `domain::KernelDispatcher`, `domain::LocatorError`, …).
 - **Application**: message/header factory (std-only msg ids + ISO 8601 dates), session metadata propagation (`metadata.dynrt.expose` resolution), notebook cell lookup, client-side reply waiting and output application, extension dispatch (`extensions::dispatch_extension`).
-- **Adapters**: `block_on` (std-only future driver), `client::in_program`, `kernel::fn_backend` (feature `fn`, the pure fn kernel), `kernel::*` (absorbed execution-core adapters), `extensions::kernel_registry`, `server::locators` + `server::nbformat` (feature `file-store`).
+- **Adapters**: `block_on` (std-only future driver), `client::in_program` (general in-program client: direct-backend or over a `ComposedServer`), `server::composed` (the GENERAL transport-agnostic hub: `ComposedServer` + `InMemoryContents` + `ComposedChannel` — accepts any provisioner/contents/extensions), `kernel::fn_backend` (feature `fn`, the pure fn kernel), `kernel::*` (absorbed execution-core adapters), `extensions::kernel_registry`, `server::file_store` (feature `file-store`; fn/notebook-file-specific `.ipynb` reading + schema validation).
 
 ```rust
 use std::rc::Rc;
@@ -86,5 +86,9 @@ A fourth role-level folder next to `client`/`server`/`kernel` holds the protocol
 - `fn_registry` — the kernel-level `FnRegistry` port (see above).
 
 A server/foreign kernel (Boa on a worker thread, Node over stdio, Python via a ZMQ bridge) implements `KernelBackend` directly and never touches the absorbed execution core.
+
+### 6. The general composed server (`adapters::server::composed`)
+
+`ComposedServer` is the GENERAL hub — not in-memory-specific and not transport-specific: it implements `KernelManager` + `SessionManager` (+ `ContentsService` by delegation) over three seams: a `KernelProvisioner` (launches backends), a `ContentsService` (`InMemoryContents` is the default), and a list of `ServerExtension`s (e.g. the kernel registry) that get first refusal on vendor `dynrt.*` frames. Per frame, a `ComposedChannel` (what a WS/REST/ZMQ transport wraps thinly) runs: locate the cell (`content.cell_id` → `cell_by_id` in the stored document) → vendor extension frames answered by the extensions, never forwarded → everything else to `KernelBackend::handle_request`, with all emitted frames broadcast to every subscribed channel of that kernel. The in-program client speaks to it in full-pipeline mode via `InProgramClient::over_server(server)`, so tests exercise the whole client↔server↔kernel path in one process.
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

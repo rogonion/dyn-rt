@@ -28,6 +28,12 @@ Vanilla Jupyter facts that shaped the split (verified against the specs): an `ex
 - `KernelBackend` gains a required `as_any()` (the `Reflect` pattern) so in-program code can downcast `Box<dyn KernelBackend>` to a typed extension port; `KernelModel` stays the vanilla wire shape — no model extension.
 - The `fn` backend is redone as `FnKernelBackend`: a PURE `KernelBackend` whose only state is an fn registry + execution count. No `Locator`/`KernelDispatcher`/`NotebookRuntime` on this path — the 3-role ports subsume them. Registration is in-program only (`FnRegistry::register_fn`, or the `as_any` downcast); wire clients invoke via `execute_request` + `metadata.dynrt {fn, args}` (or `content.code` naming a slug) and get an explicit `RegistrationUnsupported` error if they try to register — a vanilla client cannot carry a Rust closure as code. The absorbed execution core stays under `domain::kernel` for path-notebook/schema until they migrate to frame-based execution, then disappears.
 
+## Amendment 2 (same day) — general composed server hub + adapter grouping
+
+- `adapters::server::composed` ships the GENERAL hub: `ComposedServer` implements `KernelManager`/`SessionManager` (and `ContentsService` by delegation) over a `KernelProvisioner` + `ContentsService` (`InMemoryContents` default) + `Vec<Rc<dyn ServerExtension>>`; `ComposedChannel` is the transport-agnostic connection a WS/REST/ZMQ/in-memory transport wraps. Pipeline per frame: cell location (`content.cell_id` → stored document) → vendor `dynrt.*` frames answered by extensions, never forwarded → `KernelBackend::handle_request`, broadcast to all subscribed channels. `InProgramClient::over_server(server)` drives the full client↔server↔kernel pipeline in one process (direct-backend mode remains for embedded use).
+- Adapters are grouped by what is general vs fn/notebook-specific: `server::composed` + `client::in_program` are general (work with ANY backend/provisioner — adding another open client or server is a new adapter over the same ports); `kernel/*` (fn backend + absorbed execution core), `server::file_store` (was `server::{locators,nbformat}`), and `extensions` are the fn/notebook-specific ones.
+- `ClientError` gains an `Unsupported` variant for direct-mode-only ops.
+
 ## Consequences
 
 - One module owns both the Jupyter wire/server layer and the in-process execution core; the client↔server and server↔kernel seams are explicit folder boundaries, and `Side` tagging documents which side each contract key belongs to.
