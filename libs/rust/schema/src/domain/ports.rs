@@ -19,7 +19,7 @@
 //! match and aggregates errors.
 //!
 //! Entry (handler) conventions: every entry is a locator reference executed
-//! via `run_with_args(reference, entry_args(path, value))` — args carry
+//! via the registry's `ReferenceExecutor` (an execute_request frame) — args carry
 //! `value` (the data at the path) and `path` (canonical JSONPath). A validator
 //! returns `Ok(entity)` (invalid when the entity carries `valid: false`; its
 //! `errors` are collected) or `Err` (recorded as an error). A converter returns
@@ -125,8 +125,8 @@ impl ValidationOutcome {
 }
 
 /// Port: supplies the validator and converter registries. Both are
-/// path-notebook registries (`PathRegistry<EntityMap>` of locator references +
-/// the executing `NotebookRuntime`); the metadatamodel supplies its own.
+/// path-notebook registries (`PathRegistry<EntityMap>` of references +
+/// the executing `ReferenceExecutor`); the metadatamodel supplies its own.
 pub trait SchemaProvider {
     fn validators(&self) -> &dyn PathNotebookRegistry;
 
@@ -192,7 +192,7 @@ pub trait SchemaRuntime {
         let mut outcome = ValidationOutcome::default();
         for reference in to_run {
             let args = entry_args(path, data);
-            match registry.runtime().run_with_args(reference, &args).await {
+            match registry.executor().execute(reference, Some(&args)).await {
                 Ok(result) => {
                     if is_invalid(&result) {
                         outcome.errors.push(result);
@@ -237,7 +237,7 @@ pub trait SchemaRuntime {
         let mut attempts: Vec<String> = Vec::new();
         for reference in refs.iter().take(limit) {
             let args = entry_args(path, value);
-            match registry.runtime().run_with_args(reference, &args).await {
+            match registry.executor().execute(reference, Some(&args)).await {
                 Ok(result) => return Ok(result_value(result)),
                 Err(err) => attempts.push(err.to_string()),
             }

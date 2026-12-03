@@ -1,32 +1,117 @@
 #![allow(clippy::duplicate_mod)]
+#![allow(dead_code)]
 #[allow(unused_imports)]
 pub use dyn_rt_test_support::fixtures;
 
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{FnKernel, fn_ref};
-use dyn_rt_path::domain::SetMode;
-use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
-use dyn_rt_reflect::entity_map;
+use std::rc::Rc;
 
-/// Build a registry backed by an fn kernel that runs the given slug for each (name, path) ref.
+use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
+use dyn_rt_jupyter_notebook_runtime::adapters::client::InProgramClient;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_backend::FnKernelBackend;
+use dyn_rt_jupyter_notebook_runtime::adapters::server::{ComposedServer, InMemoryContents};
+use dyn_rt_jupyter_notebook_runtime::async_trait;
+use dyn_rt_jupyter_notebook_runtime::domain::client::ports::{KernelClient, SessionClient};
+use dyn_rt_jupyter_notebook_runtime::domain::extensions::{FnHandler, FnRegistry};
+use dyn_rt_jupyter_notebook_runtime::domain::kernel::{
+    KernelBackend, KernelProvisioner, ProvisionerError,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::models::{
+    CreateSessionRequest, ExecutionContext, KernelSelection, KernelSpec,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
+use dyn_rt_path::domain::SetMode;
+use dyn_rt_path_notebook::adapters::{ChannelReferenceExecutor, ComposedPathNotebookRuntime};
+use dyn_rt_path_notebook::domain::{REF_FN, REFERENCE_SCHEME, ReferenceExecutor, SCHEME_FN};
+use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
+
+/// A wire-safe fn reference: `{scheme: "fn", fn: slug}`.
+pub fn fn_ref(slug: &str) -> EntityMap {
+    entity_map! { REFERENCE_SCHEME => SCHEME_FN.to_string(), REF_FN => slug.to_string() }
+}
+
+struct FnProvisioner {
+    handlers: Vec<(&'static str, Vec<String>, FnHandler)>,
+}
+
+#[async_trait(?Send)]
+impl KernelProvisioner for FnProvisioner {
+    async fn list_specs(&self) -> Result<Vec<KernelSpec>, ProvisionerError> {
+        Ok(vec![KernelSpec {
+            name: "dynrt-fn".to_string(),
+            display_name: "dyn-rt fn".to_string(),
+            language: "rust".to_string(),
+            metadata: EntityMap::new(),
+        }])
+    }
+
+    async fn launch(
+        &self,
+        name: &str,
+        _metadata: Option<EntityMap>,
+    ) -> Result<Box<dyn KernelBackend>, ProvisionerError> {
+        assert_eq!(name, "dynrt-fn");
+        let backend = FnKernelBackend::new();
+        for (slug, required, handler) in &self.handlers {
+            backend
+                .register_fn(slug, required.clone(), handler.clone())
+                .map_err(|e| ProvisionerError::Adapter(Box::new(e)))?;
+        }
+        Ok(Box::new(backend))
+    }
+}
+
+/// Build ONE shared reference executor over a composed server running the fn
+/// kernel with the given handlers: `(slug, required_args, handler)`.
+pub fn fn_executor(
+    handlers: Vec<(&'static str, Vec<&'static str>, FnHandler)>,
+) -> Rc<dyn ReferenceExecutor> {
+    let contents = Rc::new(InMemoryContents::new());
+    contents.put(
+        "test.ipynb",
+        box_reflect(entity_map! { "nbformat" => 4i64, NB_CELLS => Vec::<EntityMap>::new() }),
+    );
+    let provisioner = FnProvisioner {
+        handlers: handlers
+            .into_iter()
+            .map(|(slug, args, h)| (slug, args.iter().map(|a| a.to_string()).collect(), h))
+            .collect(),
+    };
+    let server = Rc::new(ComposedServer::new(Rc::new(provisioner), contents));
+    let client = InProgramClient::over_server(server);
+    let session = block_on(client.create_or_get_session(CreateSessionRequest {
+        path: "test.ipynb".to_string(),
+        name: None,
+        session_type: None,
+        kernel: KernelSelection {
+            name: "dynrt-fn".to_string(),
+        },
+    }))
+    .expect("session");
+    let channel = block_on(client.connect_channels(&session.kernel.id)).expect("channel");
+    let ctx = ExecutionContext {
+        session_id: session.id,
+        notebook_metadata: EntityMap::new(),
+        cell_metadata: None,
+    };
+    Rc::new(ChannelReferenceExecutor::new(channel, ctx))
+}
+
+/// Build a registry backed by the shared executor that runs the given slug
+/// for each (name, path) ref.
 #[allow(dead_code)]
 pub fn fn_registry_with(
-    kernel: FnKernel,
+    executor: &Rc<dyn ReferenceExecutor>,
     refs: &[(&str, &str, &str)],
     default: Option<&str>,
 ) -> ComposedPathNotebookRuntime {
-    let mut runtime = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+    let mut runtime = ComposedPathNotebookRuntime::new(executor.clone());
     for (name, path, slug) in refs {
         runtime
-            .register_ref(
-                name,
-                path,
-                fn_ref(slug, entity_map! {}),
-                SetMode::FailIfExists,
-            )
+            .register_ref(name, path, fn_ref(slug), SetMode::FailIfExists)
             .expect("register_ref failed in test setup");
     }
     if let Some(slug) = default {
-        runtime.set_default(fn_ref(slug, entity_map! {}));
+        runtime.set_default(fn_ref(slug));
     }
     runtime
 }

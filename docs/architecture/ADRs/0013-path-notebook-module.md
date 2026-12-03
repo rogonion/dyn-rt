@@ -1,6 +1,6 @@
 # ADR 0013 — path-notebook module: path-keyed locator references over a notebook runtime
 
-- Status: accepted
+- Status: accepted (amended by ADR 0018 amendment 3: references execute as frames through the server; the Locator/KernelDispatcher/NotebookRuntime seam is replaced by ReferenceExecutor + deleted from the jupyter crate)
 - Date: 2026-11-28
 - Amends: ADR 0002 (layering), ADR 0007 (module org), ADR 0009 (test org), ADR 0011 (notebook-runtime ports), ADR 0012 (PathRegistry/LineageIndex)
 

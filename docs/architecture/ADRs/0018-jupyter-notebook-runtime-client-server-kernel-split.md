@@ -34,6 +34,13 @@ Vanilla Jupyter facts that shaped the split (verified against the specs): an `ex
 - Adapters are grouped by what is general vs fn/notebook-specific: `server::composed` + `client::in_program` are general (work with ANY backend/provisioner — adding another open client or server is a new adapter over the same ports); `kernel/*` (fn backend + absorbed execution core), `server::file_store` (was `server::{locators,nbformat}`), and `extensions` are the fn/notebook-specific ones.
 - `ClientError` gains an `Unsupported` variant for direct-mode-only ops.
 
+## Amendment 3 (same day) — hook references execute as frames; the absorbed core is deleted
+
+- **path-notebook** (ADR 0013) replaces its absorbed-runtime seam with a `ReferenceExecutor` port: `run_at` turns the best-matching reference into an `execute_request` (`{scheme:"fn", fn, args}` → `metadata.dynrt {fn, args}`; `{scheme:"cell", notebook, cell}` → `content.cell_id`, located by the server via `cell_by_id` in the stored document) sent over a client channel — `ChannelReferenceExecutor` adapter — and reads the result entity from the correlated `execute_reply` (`dynrt.result`, new wire key). The polyglot locator/dispatcher and cell-ref adapters are deleted; `ComposedPathNotebookRuntime` is now registry + executor.
+- **schema** (ADR 0014) keeps its `SchemaProvider`/`SchemaRuntime` ports and registry semantics; entries execute via `registry.executor().execute(reference, args)`. The `fn` feature and jupyter dependency are gone from the crate — `ComposedSchemaRuntime::with_executor(Rc<dyn ReferenceExecutor>)` wires both registries to one shared executor. The facade's `schema-fn` now means `jupyter-notebook-runtime-fn` + `path-notebook`.
+- **The absorbed execution core is DELETED**: `domain::kernel::{Locator, Context, KernelDispatcher, NotebookCellExecutor, NotebookRuntime}` + their error enums, `adapters::kernel::{fn_kernel, fn_locator, contexts, runtimes, hooks, keys, kind, run}`, `server::file_store::locators` (NotebookFileStoreLocator), and the wire keys they owned (`dynrt.contract/hook/handler/locator/locators`, `ref.*`, `set_dynrt`, `kernel_id_of`). `FnKernelBackend` emits the handler's result entity on the reply (`dynrt.result`) so callers get real entities back. `file_store::nbformat` stays (schema assets + validation + JSON↔reflect bridge, with its own `NbformatError`).
+- The fn kernel (`adapters::kernel::fn_backend`, feature `fn`) is now the ONLY kernel-face adapter — a pure `KernelBackend` over an fn registry.
+
 ## Consequences
 
 - One module owns both the Jupyter wire/server layer and the in-process execution core; the client↔server and server↔kernel seams are explicit folder boundaries, and `Side` tagging documents which side each contract key belongs to.

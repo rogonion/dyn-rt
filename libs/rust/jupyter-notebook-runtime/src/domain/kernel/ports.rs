@@ -1,28 +1,23 @@
 //! The KERNEL face (server↔kernel seam, ADR 0018): the Jupyter `MessageSink`
 //! (the callback seam — the only transport abstraction), `KernelBackend` (with
 //! the protocol state machine as a provided `handle_request`), and
-//! `KernelProvisioner`. Plus the ABSORBED in-process execution core (from the
-//! notebook-runtime module): `Locator`, `Context`, `KernelDispatcher`,
-//! `NotebookCellExecutor`, and the `NotebookRuntime` provider port — the
-//! vocabulary the `fn` backend is built on (execution unit = a cell inside a
-//! notebook `EntityMap`; hooks/registry entries are such cells).
+//! `KernelProvisioner`. The absorbed in-process execution core
+//! (`Locator`/`KernelDispatcher`/`NotebookRuntime`, was the notebook-runtime
+//! module) is DELETED — path-notebook/schema execute hook references as
+//! `execute_request` frames through the server instead (ADR 0018 amendment 3).
 //!
 //! Async without an executor dependency: `#[async_trait(?Send)]` desugars the
 //! `async fn`s into boxed futures, keeping every trait dyn-compatible and the
 //! domain free of any runtime (ADR 0002 amended).
 
 use async_trait::async_trait;
-use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
+use dyn_rt_reflect::{EntityMap, box_reflect};
 
-use super::error::{
-    CapabilityNotFound, KernelBackendError, KernelDispatcherError, LocatorError,
-    NotebookCellExecutorError, NotebookRuntimeError, ProvisionerError,
-};
+use super::error::{KernelBackendError, ProvisionerError};
 use crate::domain::models::{ExecutionContext, KernelInfo, KernelSpec};
 use crate::domain::wire::{
-    CONTENT_EXECUTION_STATE, CONTENT_STATUS, DYNRT_KERNEL, JupyterChannel, JupyterMessage,
-    MSG_EXECUTE_REQUEST, MSG_KERNEL_INFO_REPLY, MSG_KERNEL_INFO_REQUEST, MSG_STATUS, STATE_BUSY,
-    STATE_IDLE, reply, set_dynrt,
+    CONTENT_EXECUTION_STATE, CONTENT_STATUS, JupyterChannel, JupyterMessage, MSG_EXECUTE_REQUEST,
+    MSG_KERNEL_INFO_REPLY, MSG_KERNEL_INFO_REQUEST, MSG_STATUS, STATE_BUSY, STATE_IDLE, reply,
 };
 
 // ---------------------------------------------------------------------------
@@ -161,202 +156,4 @@ pub trait KernelProvisioner {
         kernel_name: &str,
         notebook_metadata: Option<EntityMap>,
     ) -> Result<Box<dyn KernelBackend>, ProvisionerError>;
-}
-
-// ---------------------------------------------------------------------------
-// Absorbed in-process execution core (was the notebook-runtime module)
-// ---------------------------------------------------------------------------
-
-/// Finds and resolves the cell that needs to be executed, from any kind of
-/// source — each locator declares what its references mean. The execution unit
-/// is a cell inside a notebook `EntityMap`; references (`{notebook, cell}`,
-/// `{scheme: "fn", fn, args}`, …) resolve to one.
-#[async_trait(?Send)]
-pub trait Locator {
-    /// Stable identity slug of this locator. Default: the type name.
-    fn id(&self) -> &str {
-        std::any::type_name::<Self>()
-    }
-
-    /// The locator's descriptor entity (standard `DESC_*` keys: `id`, `kind`,
-    /// `schemes`) for introspection and polyglot scheme routing. Default: id
-    /// + kind only, no schemes.
-    fn descriptor(&self) -> EntityMap {
-        let mut descriptor = EntityMap::new();
-        descriptor.insert("id", box_reflect(self.id().to_string()));
-        descriptor.insert("kind", box_reflect("locator".to_string()));
-        descriptor
-    }
-
-    /// Resolve `reference` (an opaque entity) into the resolved-cell entity.
-    async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError>;
-}
-
-/// The execution environment a dispatcher provides. Capability lookups are
-/// explicit: a miss is an error ([`CapabilityNotFound`]), never a silent default.
-#[async_trait(?Send)]
-pub trait Context {
-    async fn get(
-        &self,
-        key: &str,
-        args: Option<&EntityMap>,
-    ) -> Result<Box<dyn Reflect>, KernelDispatcherError>;
-}
-
-/// The default context: every lookup is [`CapabilityNotFound`].
-pub struct EmptyContext;
-
-#[async_trait(?Send)]
-impl Context for EmptyContext {
-    async fn get(
-        &self,
-        key: &str,
-        _args: Option<&EntityMap>,
-    ) -> Result<Box<dyn Reflect>, KernelDispatcherError> {
-        Err(KernelDispatcherError::Adapter(Box::new(
-            CapabilityNotFound(key.to_string()),
-        )))
-    }
-}
-
-/// A cell prepared for execution: the (possibly adapter-modified) cell plus the
-/// context it will run in. The cell carries the RESOLVED kernel at
-/// `metadata.dynrt.kernel` — `execute` never redoes the lookup.
-pub struct PreparedCell {
-    pub cell: EntityMap,
-    pub context: Box<dyn Context>,
-}
-
-/// The kernel DISPATCHER: the registry that resolves each cell to the concrete
-/// kernel which will execute it, then executes the resolved cell. `prepare` is
-/// the RESOLUTION step (cheap — a UI can call it to show executability) and
-/// records the resolved kernel id at `metadata.dynrt.kernel`; `execute` runs
-/// one prepared cell.
-#[async_trait(?Send)]
-pub trait KernelDispatcher {
-    /// Stable identity slug of this dispatcher. Default: the type name.
-    fn id(&self) -> &str {
-        std::any::type_name::<Self>()
-    }
-
-    /// The dispatcher's descriptor entity (standard `DESC_*` keys: `id`,
-    /// `kind`, `contracts`, `languages`) for introspection and polyglot
-    /// routing. Default: id + kind only.
-    fn descriptor(&self) -> EntityMap {
-        let mut descriptor = EntityMap::new();
-        descriptor.insert("id", box_reflect(self.id().to_string()));
-        descriptor.insert("kind", box_reflect("dispatcher".to_string()));
-        descriptor
-    }
-
-    /// The dispatcher's ambient context. Default: [`EmptyContext`].
-    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
-        Ok(Box::new(EmptyContext))
-    }
-
-    /// Resolve + prepare the next cell for execution. Default: the cell
-    /// unchanged except the resolved-kernel key, running in `context()`.
-    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelDispatcherError> {
-        let mut cell = cell.clone();
-        set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect(self.id().to_string()));
-        Ok(PreparedCell {
-            cell,
-            context: self.context().await?,
-        })
-    }
-
-    /// Execute one prepared cell in its prepared context.
-    async fn execute(
-        &self,
-        cell: &EntityMap,
-        ctx: &dyn Context,
-    ) -> Result<EntityMap, KernelDispatcherError>;
-}
-
-/// The notebook CELL EXECUTOR port: executes exactly ONE (already located)
-/// cell. Every [`KernelDispatcher`] is a cell executor (blanket impl below).
-#[async_trait(?Send)]
-pub trait NotebookCellExecutor {
-    /// The cheap executability check: resolve + prepare the cell, no execution.
-    async fn prepare_cell(
-        &self,
-        cell: &EntityMap,
-    ) -> Result<PreparedCell, NotebookCellExecutorError>;
-
-    /// Execute exactly one cell.
-    async fn execute_cell(&self, cell: &EntityMap) -> Result<EntityMap, NotebookCellExecutorError>;
-}
-
-/// Every dispatcher is a cell executor: `execute_cell` = `prepare` + `execute`.
-#[async_trait(?Send)]
-impl<D: KernelDispatcher + ?Sized> NotebookCellExecutor for D {
-    async fn prepare_cell(
-        &self,
-        cell: &EntityMap,
-    ) -> Result<PreparedCell, NotebookCellExecutorError> {
-        Ok(self.prepare(cell).await?)
-    }
-
-    async fn execute_cell(&self, cell: &EntityMap) -> Result<EntityMap, NotebookCellExecutorError> {
-        let prepared = self.prepare(cell).await?;
-        Ok(self
-            .execute(&prepared.cell, prepared.context.as_ref())
-            .await?)
-    }
-}
-
-/// Clone `cell` and set `metadata.dynrt.args = args`.
-pub fn with_args(cell: &EntityMap, args: &EntityMap) -> EntityMap {
-    let mut out = cell.clone();
-    set_dynrt(
-        &mut out,
-        crate::domain::wire::DYNRT_ARGS,
-        box_reflect(args.clone()),
-    );
-    out
-}
-
-/// The notebook RUNTIME PROVIDER port: exposes references to the [`Locator`],
-/// [`KernelDispatcher`], and [`NotebookCellExecutor`], plus setters to override
-/// them. `run`/`prepare` are convenience defaults over locator + cell executor.
-#[async_trait(?Send)]
-pub trait NotebookRuntime {
-    /// Stable identity slug of this runtime provider. Default: the type name.
-    fn id(&self) -> &str {
-        std::any::type_name::<Self>()
-    }
-
-    fn locator(&self) -> &dyn Locator;
-    fn dispatcher(&self) -> &dyn KernelDispatcher;
-    fn cell_executor(&self) -> &dyn NotebookCellExecutor;
-
-    fn set_locator(&mut self, locator: Box<dyn Locator>);
-    fn set_dispatcher(&mut self, dispatcher: Box<dyn KernelDispatcher>);
-    fn set_cell_executor(&mut self, executor: Box<dyn NotebookCellExecutor>);
-
-    /// The one-call composition: locate the cell, then execute exactly that
-    /// one cell.
-    async fn run(&self, reference: &EntityMap) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
-        Ok(self.cell_executor().execute_cell(&cell).await?)
-    }
-
-    /// The cheap resolution check: locate + `prepare_cell` only, never execute.
-    async fn prepare(&self, reference: &EntityMap) -> Result<PreparedCell, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
-        Ok(self.cell_executor().prepare_cell(&cell).await?)
-    }
-
-    /// `run` with `args` embedded at `cell.metadata.dynrt.args`.
-    async fn run_with_args(
-        &self,
-        reference: &EntityMap,
-        args: &EntityMap,
-    ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
-        Ok(self
-            .cell_executor()
-            .execute_cell(&with_args(&cell, args))
-            .await?)
-    }
 }

@@ -16,9 +16,10 @@ schema = ["dep:dyn-rt-schema", "path", "reflect"]
 manipulation = ["dep:dyn-rt-manipulation", "schema", "reflect"]
 # text deserialization (serde json/yaml/toml) into reflect-able values
 deser = ["dep:dyn-rt-schema", "dyn-rt-schema/deser"]
-# schema converter/validator registries executed in-process through the
-# jupyter-notebook-runtime fn kernel (ADR 0014: ComposedSchemaRuntime::with_fn_kernel)
-schema-fn = ["schema", "jupyter-notebook-runtime", "path-notebook", "dyn-rt-schema/fn"]
+# schema converter/validator registries executed as frames through the
+# jupyter-notebook-runtime fn kernel (ADR 0014/0018: ComposedSchemaRuntime::with_executor
+# over a ChannelReferenceExecutor to the composed server)
+schema-fn = ["schema", "path-notebook", "jupyter-notebook-runtime-fn"]
 reflect = ["dep:dyn-rt-reflect"]
 # serde_json::Value as a reflected JSON value (the JSON representation in
 # the Rust ports; serde stays in adapters per ADR 0002)

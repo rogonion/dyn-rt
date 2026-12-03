@@ -11,7 +11,7 @@
 //! `domain::nbformat`) plus [`DYNRT_EXPOSE`], the list of registry fn slugs the
 //! notebook/cell asks the backend to expose into the execution scope.
 
-use dyn_rt_reflect::{EntityMap, Reflect};
+use dyn_rt_reflect::EntityMap;
 
 /// Protocol version carried in every header.
 pub const PROTOCOL_VERSION: &str = "5.4";
@@ -20,10 +20,6 @@ pub const PROTOCOL_VERSION: &str = "5.4";
 // Absorbed from the notebook-runtime module (ADR 0018): the execution unit is a
 // CELL inside a notebook document (`EntityMap` with `cells`/`metadata`). These
 // are the key constants of that contract.
-
-/// Reference keys: `{notebook, cell}`.
-pub const REF_NOTEBOOK: &str = "notebook";
-pub const REF_CELL: &str = "cell";
 
 /// Cell keys (nbformat).
 pub const CELL_TYPE: &str = "cell_type";
@@ -34,14 +30,12 @@ pub const CELL_OUTPUTS: &str = "outputs";
 pub const CELL_EXECUTION_COUNT: &str = "execution_count";
 
 /// `metadata.dynrt` extension keys (execution directives).
-pub const DYNRT_CONTRACT: &str = "contract";
 pub const DYNRT_FN: &str = "fn";
 pub const DYNRT_ARGS: &str = "args";
-pub const DYNRT_HOOK: &str = "hook";
+/// `metadata.dynrt.kernel`: the kernel id (kernel-registry extension payload
+/// uses it as the kernel name key).
 pub const DYNRT_KERNEL: &str = "kernel";
-pub const DYNRT_HANDLER: &str = "handler";
-pub const DYNRT_LOCATOR: &str = "locator";
-pub const DYNRT_LOCATORS: &str = "locators";
+/// Payload key of a kernel-spec array (kernel-registry list reply).
 pub const DYNRT_KERNELS: &str = "kernels";
 /// `metadata.dynrt.register` / `unregister` (kernel-level fn-registry ops;
 /// in-program only — a wire client can invoke but never register native fns).
@@ -54,40 +48,14 @@ pub const DYNRT_FNS: &str = "fns";
 /// `enabled` flag.
 pub const DYNRT_SPEC: &str = "spec";
 pub const DYNRT_ENABLED: &str = "enabled";
-
 /// Reserved mime key in an output's `data` bundle that carries a directive.
 pub const DIRECTIVE_MIME: &str = "application/vnd.dynrt.directive+json";
 
-/// Set `metadata.dynrt.<key> = value` on `cell` (nested maps created as needed).
-pub fn set_dynrt(cell: &mut EntityMap, key: &str, value: Box<dyn Reflect>) {
-    if !cell.contains_key(CELL_METADATA) {
-        cell.insert(CELL_METADATA, dyn_rt_reflect::box_reflect(EntityMap::new()));
-    }
-    let metadata = cell
-        .get_mut(CELL_METADATA)
-        .and_then(|value| value.reflect_as_any_mut().downcast_mut::<EntityMap>())
-        .expect("metadata slot was just created as an EntityMap");
-    if !metadata.contains_key(DYNRT_METADATA) {
-        metadata.insert(
-            DYNRT_METADATA,
-            dyn_rt_reflect::box_reflect(EntityMap::new()),
-        );
-    }
-    let dynrt = metadata
-        .get_mut(DYNRT_METADATA)
-        .and_then(|value| value.reflect_as_any_mut().downcast_mut::<EntityMap>())
-        .expect("dynrt slot was just created as an EntityMap");
-    dynrt.insert(key, value);
-}
-
-/// The resolved-kernel id recorded at `metadata.dynrt.kernel`, when present.
-pub fn kernel_id_of(cell: &EntityMap) -> Option<&str> {
-    cell.get(CELL_METADATA)
-        .and_then(|metadata| metadata.reflect_as_any().downcast_ref::<EntityMap>())
-        .and_then(|metadata| metadata.get(DYNRT_METADATA))
-        .and_then(|dynrt| dynrt.reflect_as_any().downcast_ref::<EntityMap>())
-        .and_then(|dynrt| dynrt.get_str(DYNRT_KERNEL))
-}
+/// `execute_reply` content key carrying the handler's RESULT ENTITY (the
+/// extension on top of vanilla, where results ride iopub `execute_result`
+/// frames as display data). In-process channels pass the entity as-is; a
+/// JSON wire transport only carries JSON-representable payloads.
+pub const DYNRT_RESULT: &str = "result";
 
 /// The nbformat document/cell `metadata` key.
 pub const NB_METADATA: &str = "metadata";
@@ -267,11 +235,9 @@ pub fn declared_side(key: &str) -> Side {
     match key {
         // server-side execution/extension keys: the server locates the cell,
         // the kernel consumes the fn reference and hooks
-        DYNRT_EXPOSE | DYNRT_FN | DYNRT_ARGS | DYNRT_CONTRACT | DYNRT_HOOK | DYNRT_KERNEL
-        | DYNRT_HANDLER | DYNRT_LOCATOR | DYNRT_LOCATORS | DYNRT_KERNELS | DYNRT_REGISTER
-        | DYNRT_UNREGISTER | DYNRT_FNS | DYNRT_SPEC | DYNRT_ENABLED | CONTENT_CELL_ID => {
-            Side::Server
-        }
+        DYNRT_EXPOSE | DYNRT_FN | DYNRT_ARGS | DYNRT_KERNEL | DYNRT_KERNELS | DYNRT_REGISTER
+        | DYNRT_UNREGISTER | DYNRT_FNS | DYNRT_SPEC | DYNRT_ENABLED | DYNRT_RESULT
+        | CONTENT_CELL_ID => Side::Server,
         // vendor extension msg_types: handled by the server hub (kernel
         // registry) or routed to the kernel (fn list) — never client-owned
         MSG_DYNRT_LIST_KERNELS_REQUEST

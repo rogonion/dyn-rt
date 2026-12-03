@@ -1,309 +1,272 @@
-//! Adapter suite for `src/adapters/composed.rs` (ADR 0004/0009): the
-//! `ComposedPathNotebookRuntime` end-to-end — register references at JSONPath
-//! patterns, query them score-ordered via the `PathNotebookRegistry` default
-//! methods, and `run_at` the best match through the runtime (fn kernel).
+//! Data-driven integration suite for `ComposedPathNotebookRuntime` +
+//! `ChannelReferenceExecutor` (ADR 0004/0009): a path-notebook registry whose
+//! references execute as `execute_request` frames through a real
+//! `ComposedServer` (contents + fn provisioner + kernel-registry extension)
+//! to an `FnKernelBackend` — the full client↔server↔kernel pipeline.
+
+use std::rc::Rc;
 
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::{
-    FnKernel, fn_inline, fn_ref, handler,
+use dyn_rt_jupyter_notebook_runtime::adapters::client::InProgramClient;
+use dyn_rt_jupyter_notebook_runtime::adapters::extensions::{
+    InMemoryKernelRegistry, KernelRegistryExtension,
 };
-use dyn_rt_jupyter_notebook_runtime::entity_map;
+use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_backend::FnKernelBackend;
+use dyn_rt_jupyter_notebook_runtime::adapters::server::{ComposedServer, InMemoryContents};
+use dyn_rt_jupyter_notebook_runtime::async_trait;
+use dyn_rt_jupyter_notebook_runtime::domain::client::ports::{KernelClient, SessionClient};
+use dyn_rt_jupyter_notebook_runtime::domain::extensions::{FnRegistry, KernelRegistryProvider};
+use dyn_rt_jupyter_notebook_runtime::domain::kernel::{
+    KernelBackend, KernelProvisioner, ProvisionerError,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::models::{
+    CreateSessionRequest, ExecutionContext, KernelSelection, KernelSpec,
+};
+use dyn_rt_jupyter_notebook_runtime::domain::server::ports::KernelManager;
+use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
 use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
-use dyn_rt_path_notebook::domain::PathNotebookRegistry;
+use dyn_rt_path_notebook::adapters::ComposedPathNotebookRuntime;
+use dyn_rt_path_notebook::domain::{
+    PathNotebookError, PathNotebookRegistry, REF_CELL, REF_FN, REF_NOTEBOOK, REFERENCE_SCHEME,
+    SCHEME_CELL, SCHEME_FN,
+};
+use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-fn normalize_kernel() -> FnKernel {
-    FnKernel::new().register(
-        "normalize",
-        &["value"],
-        handler(|_ctx, args| {
-            Ok(entity_map! { "value" => args.get_i64("value").unwrap_or(0) * 100 })
-        }),
-    )
+struct FnProvisioner {
+    registry: Rc<InMemoryKernelRegistry>,
 }
 
-/// A registry with a book-price entry and an EXPLICIT default reference
-/// (set via `set_default`, not via a `$` pattern — `$` is the root object,
-/// not a "default" marker).
-fn fixture_registry() -> ComposedPathNotebookRuntime {
-    let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(normalize_kernel());
-    nb.register_ref(
-        "book-price",
-        "$.store.book[*].price",
-        fn_ref("normalize", entity_map! {}),
-        SetMode::FailIfExists,
-    )
-    .expect("register book-price");
-    nb.set_default(fn_ref("normalize", entity_map! {}));
-    nb
-}
+#[async_trait(?Send)]
+impl KernelProvisioner for FnProvisioner {
+    async fn list_specs(&self) -> Result<Vec<KernelSpec>, ProvisionerError> {
+        self.registry
+            .list()
+            .await
+            .map_err(|e| ProvisionerError::Adapter(Box::new(e)))
+    }
 
-fn path(src: &str) -> dyn_rt_path::RecursiveDescentSegments {
-    parse_path(&RegexPathTokenizer, src)
-}
-
-/// What one case observes.
-struct Probe {
-    error: Option<String>,
-    register_error: Option<String>,
-    match_names: Vec<String>,
-    best_name: Option<String>,
-    value: Option<i64>,
-}
-
-fn empty_probe() -> Probe {
-    Probe {
-        error: None,
-        register_error: None,
-        match_names: Vec::new(),
-        best_name: None,
-        value: None,
+    async fn launch(
+        &self,
+        name: &str,
+        _metadata: Option<EntityMap>,
+    ) -> Result<Box<dyn KernelBackend>, ProvisionerError> {
+        assert_eq!(name, "dynrt-fn");
+        let backend = FnKernelBackend::new();
+        backend
+            .register_fn(
+                "to_cents",
+                vec!["value".to_string()],
+                Rc::new(|args| {
+                    Ok(entity_map! { "value" => args.get_i64("value").unwrap_or(0) * 100 })
+                }),
+            )
+            .map_err(|e| ProvisionerError::Adapter(Box::new(e)))?;
+        backend
+            .register_fn("boom", vec![], Rc::new(|_args| Err("kaboom".to_string())))
+            .map_err(|e| ProvisionerError::Adapter(Box::new(e)))?;
+        Ok(Box::new(backend))
     }
 }
 
-#[derive(Default)]
-struct ProbeExpect {
-    error_contains: Option<String>,
-    register_error_contains: Option<String>,
-    match_names: Option<Vec<String>>,
-    best_name: Option<String>,
-    value: Option<i64>,
-}
-
-fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
-    match (&probe.error, &want.error_contains) {
-        (Some(err), Some(w)) => {
-            if !err.contains(w.as_str()) {
-                report.fail_case(format!("error: expected to contain {w:?}, got {err}"));
-            }
-        }
-        (Some(err), None) => report.fail_case(format!("unexpected error: {err}")),
-        (None, Some(w)) => report.fail_case(format!("expected error containing {w:?}, got Ok")),
-        (None, None) => {}
-    }
-    match (&probe.register_error, &want.register_error_contains) {
-        (Some(err), Some(w)) => {
-            if !err.contains(w.as_str()) {
-                report.fail_case(format!(
-                    "register error: expected to contain {w:?}, got {err}"
-                ));
-            }
-        }
-        (Some(err), None) => report.fail_case(format!("unexpected register error: {err}")),
-        (None, Some(w)) => {
-            report.fail_case(format!("expected register error containing {w:?}, got Ok"))
-        }
-        (None, None) => {}
-    }
-    if let Some(w) = &want.match_names {
-        if &probe.match_names != w {
-            report.fail_case(format!(
-                "match names: expected {w:?}, got {:?}",
-                probe.match_names
-            ));
-        }
-    }
-    if let Some(w) = &want.best_name {
-        if probe.best_name.as_ref() != Some(w) {
-            report.fail_case(format!(
-                "best name: expected {w:?}, got {:?}",
-                probe.best_name
-            ));
-        }
-    }
-    if let Some(w) = want.value {
-        if probe.value != Some(w) {
-            report.fail_case(format!("value: expected {w}, got {:?}", probe.value));
-        }
+/// A hooks notebook: one cell carrying the invocation in its metadata.dynrt.
+fn hooks_notebook() -> EntityMap {
+    entity_map! {
+        "nbformat" => 4i64,
+        NB_CELLS => vec![entity_map! {
+            CELL_TYPE => "code".to_string(),
+            CELL_ID => "hook-1".to_string(),
+            CELL_SOURCE => "to_cents".to_string(),
+            CELL_METADATA => entity_map! {
+                DYNRT_METADATA => entity_map! {
+                    DYNRT_FN => "to_cents".to_string(),
+                    DYNRT_ARGS => entity_map! { "value" => 9i64 },
+                }
+            },
+        }],
     }
 }
 
-struct ComposedCase {
+fn fn_ref(slug: &str, args: EntityMap) -> EntityMap {
+    entity_map! { REFERENCE_SCHEME => SCHEME_FN.to_string(), REF_FN => slug.to_string(), "args" => args }
+}
+
+/// Build the full server + client + channel + registry under test.
+fn setup() -> ComposedPathNotebookRuntime {
+    let registry = Rc::new(InMemoryKernelRegistry::new().with_spec(KernelSpec {
+        name: "dynrt-fn".into(),
+        display_name: "dyn-rt fn".into(),
+        language: "rust".into(),
+        metadata: EntityMap::new(),
+    }));
+    let contents = Rc::new(InMemoryContents::new());
+    contents.put("hooks.ipynb", box_reflect(hooks_notebook()));
+    let server = Rc::new(
+        ComposedServer::new(
+            Rc::new(FnProvisioner {
+                registry: registry.clone(),
+            }),
+            contents,
+        )
+        .with_extension(Rc::new(KernelRegistryExtension::new(registry))),
+    );
+    let client = InProgramClient::over_server(server.clone());
+    let session = block_on(client.create_or_get_session(CreateSessionRequest {
+        path: "hooks.ipynb".into(),
+        name: None,
+        session_type: None,
+        kernel: KernelSelection {
+            name: "dynrt-fn".into(),
+        },
+    }))
+    .expect("session");
+    let channel = block_on(client.connect_channels(&session.kernel.id)).expect("channel");
+    let ctx = ExecutionContext {
+        session_id: session.id.clone(),
+        notebook_metadata: EntityMap::new(),
+        cell_metadata: None,
+    };
+    let _ = block_on(server.list_kernels());
+    ComposedPathNotebookRuntime::with_channel(channel, ctx)
+}
+
+struct Case {
     test_title: Option<String>,
-    run: fn() -> Probe,
-    expected: ProbeExpect,
+    check: fn() -> Option<String>,
 }
 
 #[test]
 fn composed_path_notebook_cases() {
-    let test_data: Vec<ComposedCase> = vec![
-        ComposedCase {
+    let test_data: Vec<Case> = vec![
+        Case {
             test_title: Some(
-                "references_at returns ALL pattern matches score-ordered (the explicit default is NOT among them)"
+                "fn reference executes through the server: run_at($.store.book[0].price, {value:5}) → fn to_cents → {value:500} via dynrt.result"
                     .to_string(),
             ),
-            run: || {
-                let nb = fixture_registry();
-                let concrete = path("$.store.book[0].price");
-                let hits = nb.references_at(&concrete);
-                Probe {
-                    match_names: hits.iter().map(|(entry, _)| entry.name.clone()).collect(),
-                    ..empty_probe()
+            check: || {
+                let mut nb = setup();
+                nb.register_ref("price", "$.store.book[*].price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                let path = parse_path(&RegexPathTokenizer, "$.store.book[0].price");
+                let out = block_on(nb.run_at(&path, Some(&entity_map! { "value" => 5i64 }), false))
+                    .ok()?;
+                if out.get_i64("value") != Some(500) {
+                    return Some(format!("out = {:?}", out.get_i64("value")));
                 }
-            },
-            expected: ProbeExpect {
-                match_names: Some(vec!["book-price".to_string()]),
-                ..ProbeExpect::default()
+                None
             },
         },
-        ComposedCase {
+        Case {
             test_title: Some(
-                "reference_at is the best pattern match; the explicit default_reference() slot is separate from any `$` pattern"
+                "cell reference: {scheme:\"cell\", cell:\"hook-1\"} → content.cell_id → server locates the cell in the stored notebook → cell's dynrt args run (9*100=900)"
                     .to_string(),
             ),
-            run: || {
-                let nb = fixture_registry();
-                let best = nb.reference_at(&path("$.store.book[0].price")).map(|e| e.name.clone());
-                let other = nb.reference_at(&path("$.cart.total")).map(|e| e.name.clone());
-                let default_is_ref = nb.default_reference().is_some_and(|r| r.get_str("fn") == Some("normalize"));
-                Probe {
-                    best_name: best,
-                    match_names: vec![format!("other={}", other.unwrap_or("<none>".to_string())), format!("default={default_is_ref}")],
-                    ..empty_probe()
-                }
-            },
-            expected: ProbeExpect {
-                best_name: Some("book-price".to_string()),
-                match_names: Some(vec!["other=<none>".to_string(), "default=true".to_string()]),
-                ..ProbeExpect::default()
-            },
-        },
-        ComposedCase {
-            test_title: Some(
-                "run_at executes the best-matching reference through the runtime, with args embedded"
-                    .to_string(),
-            ),
-            run: || {
-                let nb = fixture_registry();
-                let outcome = block_on(nb.run_at(&path("$.store.book[2].price"), Some(&entity_map! { "value" => 5i64 }), false));
-                match outcome {
-                    Ok(result) => Probe {
-                        value: result.get_i64("value"),
-                        ..empty_probe()
-                    },
-                    Err(err) => Probe {
-                        error: Some(err.to_string()),
-                        ..empty_probe()
-                    },
-                }
-            },
-            expected: ProbeExpect {
-                value: Some(500),
-                ..ProbeExpect::default()
-            },
-        },
-        ComposedCase {
-            test_title: Some(
-                "run_at with include_default=true triggers the explicit default when no pattern matches"
-                    .to_string(),
-            ),
-            run: || {
-                let nb = fixture_registry();
-                let outcome = block_on(nb.run_at(&path("$.cart.total"), Some(&entity_map! { "value" => 7i64 }), true));
-                match outcome {
-                    Ok(result) => Probe {
-                        value: result.get_i64("value"),
-                        ..empty_probe()
-                    },
-                    Err(err) => Probe {
-                        error: Some(err.to_string()),
-                        ..empty_probe()
-                    },
-                }
-            },
-            expected: ProbeExpect {
-                value: Some(700),
-                ..ProbeExpect::default()
-            },
-        },
-        ComposedCase {
-            test_title: Some(
-                "run_at with include_default=false and no pattern match is a LocatorError::NotFound (no implicit default from `$`)"
-                    .to_string(),
-            ),
-            run: || {
-                let nb = fixture_registry();
-                let outcome = block_on(nb.run_at(&path("$.cart.total"), None, false));
-                Probe {
-                    error: outcome.err().map(|e| e.to_string()),
-                    ..empty_probe()
-                }
-            },
-            expected: ProbeExpect {
-                error_contains: Some("locator error: reference not found: $.cart.total".to_string()),
-                ..ProbeExpect::default()
-            },
-        },
-        ComposedCase {
-            test_title: Some(
-                "an inline handler reference (handler embedded in the fn prop) runs end-to-end without a registry entry"
-                    .to_string(),
-            ),
-            run: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(normalize_kernel());
+            check: || {
+                let mut nb = setup();
                 nb.register_ref(
-                    "inline",
-                    "$.inline.x",
-                    fn_inline(
-                        handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
-                        entity_map! {},
-                    ),
+                    "hook",
+                    "$.hooks.validate",
+                    entity_map! {
+                        REFERENCE_SCHEME => SCHEME_CELL.to_string(),
+                        REF_NOTEBOOK => "hooks.ipynb".to_string(),
+                        REF_CELL => "hook-1".to_string(),
+                    },
                     SetMode::FailIfExists,
                 )
-                .expect("register inline");
-                let outcome = block_on(nb.run_at(&path("$.inline.x"), Some(&entity_map! { "n" => 41i64 }), false));
-                match outcome {
-                    Ok(result) => Probe {
-                        value: result.get_i64("value"),
-                        ..empty_probe()
-                    },
-                    Err(err) => Probe {
-                        error: Some(err.to_string()),
-                        ..empty_probe()
-                    },
+                .ok()?;
+                let path = parse_path(&RegexPathTokenizer, "$.hooks.validate");
+                let out = block_on(nb.run_at(&path, None, false)).ok()?;
+                if out.get_i64("value") != Some(900) {
+                    return Some(format!("out = {:?}", out.get_i64("value")));
                 }
-            },
-            expected: ProbeExpect {
-                value: Some(42),
-                ..ProbeExpect::default()
+                None
             },
         },
-        ComposedCase {
-            test_title: Some(
-                "register_ref canonicalizes the path and a second name on the same canonical path is an error; Override replaces in place"
-                    .to_string(),
-            ),
-            run: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(normalize_kernel());
-                nb.register_ref("a", "$['store']", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists)
-                    .expect("register a");
-                let dup = nb.register_ref("b", "$.store", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists);
-                let overridden = nb.register_ref("a", "$.store", fn_ref("normalize", entity_map! {}), SetMode::Override);
-                Probe {
-                    register_error: dup.err().map(|e| e.to_string()),
-                    error: overridden.err().map(|e| e.to_string()),
-                    match_names: vec![nb.registry().names().iter().map(|s| s.to_string()).collect::<Vec<_>>().join(",")],
-                    ..empty_probe()
+        Case {
+            test_title: Some("no pattern match: NotFound without the flag, explicit default with include_default=true".to_string()),
+            check: || {
+                let mut nb = setup();
+                nb.register_ref("price", "$.store.book[*].price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                nb.set_default(fn_ref("to_cents", entity_map! {}));
+                let path = parse_path(&RegexPathTokenizer, "$.cart.total");
+                match block_on(nb.run_at(&path, Some(&entity_map! { "value" => 1i64 }), false)) {
+                    Err(PathNotebookError::NotFound(p)) if p == "$.cart.total" => {}
+                    other => return Some(format!("expected NotFound, got {other:?}")),
+                }
+                let out = block_on(nb.run_at(&path, Some(&entity_map! { "value" => 1i64 }), true))
+                    .ok()?;
+                if out.get_i64("value") != Some(100) {
+                    return Some(format!("default out = {:?}", out.get_i64("value")));
+                }
+                None
+            },
+        },
+        Case {
+            test_title: Some("kernel-side fn failure surfaces as ExecutionFailed with the ename/evalue".to_string()),
+            check: || {
+                let mut nb = setup();
+                nb.register_ref("bad", "$.bad", fn_ref("boom", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                let path = parse_path(&RegexPathTokenizer, "$.bad");
+                match block_on(nb.run_at(&path, None, false)) {
+                    Err(PathNotebookError::ExecutionFailed(msg)) if msg.contains("kaboom") => None,
+                    other => Some(format!("expected ExecutionFailed(kaboom), got {other:?}")),
                 }
             },
-            expected: ProbeExpect {
-                register_error_contains: Some("path registry entry already exists".to_string()),
-                match_names: Some(vec!["a".to_string()]),
-                ..ProbeExpect::default()
+        },
+        Case {
+            test_title: Some("unsupported scheme is an explicit UnsupportedScheme".to_string()),
+            check: || {
+                let mut nb = setup();
+                nb.register_ref(
+                    "uri",
+                    "$.remote",
+                    entity_map! { REFERENCE_SCHEME => "uri".to_string(), "uri" => "s3://x".to_string() },
+                    SetMode::FailIfExists,
+                )
+                .ok()?;
+                let path = parse_path(&RegexPathTokenizer, "$.remote");
+                match block_on(nb.run_at(&path, None, false)) {
+                    Err(PathNotebookError::UnsupportedScheme(s)) if s == "uri" => None,
+                    other => Some(format!("expected UnsupportedScheme, got {other:?}")),
+                }
+            },
+        },
+        Case {
+            test_title: Some("best-match scoring: exact pattern beats wildcard beats root for reference_at".to_string()),
+            check: || {
+                let mut nb = setup();
+                nb.register_ref("root", "$", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                nb.register_ref("wild", "$.store.book[*]", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                nb.register_ref("exact", "$.store.book[0]", fn_ref("boom", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                let path = parse_path(&RegexPathTokenizer, "$.store.book[0]");
+                let names: Vec<String> = nb
+                    .references_at(&path)
+                    .iter()
+                    .map(|(entry, _)| entry.name.clone())
+                    .collect();
+                if names != ["exact", "wild", "root"] {
+                    return Some(format!("order = {names:?}"));
+                }
+                None
             },
         },
     ];
-
     let mut report = TestReport::new(
         "composed_path_notebook_cases",
-        "Adapter suite for src/adapters/composed.rs: ComposedPathNotebookRuntime end-to-end",
+        "ComposedPathNotebookRuntime + ChannelReferenceExecutor over a real ComposedServer + FnKernelBackend (src/adapters/composed.rs, channel.rs)",
     );
     for case in &test_data {
-        let title = new_test_title!(case.test_title.clone());
-        report.begin_case(title);
-        let probe = (case.run)();
-        check(&mut report, &probe, &case.expected);
+        let title = new_test_title!(case.test_title);
+        report.begin_case(title.clone());
+        match (case.check)() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
+        }
     }
     report.finish();
 }

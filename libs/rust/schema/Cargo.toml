@@ -19,9 +19,6 @@ deser = [
     "dep:toml",
     "dyn-rt-reflect/serde-json",
 ]
-# The in-process fn wiring for the composed adapter (ComposedSchemaRuntime::with_fn_kernel)
-fn = ["dep:dyn-rt-jupyter-notebook-runtime", "dyn-rt-jupyter-notebook-runtime/fn"]
-
 [dependencies]
 dyn-rt-path = { path = "../path", version = "2.0.0" }
 dyn-rt-path-notebook = { path = "../path-notebook", version = "2.0.0" }
@@ -29,8 +26,6 @@ dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
 # async_trait(?Send) desugars async fns in traits into boxed futures — a
 # std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
 async-trait = "0.1"
-# used ONLY in src/adapters/composed.rs behind the fn feature
-dyn-rt-jupyter-notebook-runtime = { path = "../jupyter-notebook-runtime", version = "2.0.0", optional = true }
 # imported ONLY in src/adapters/deser.rs behind the deser feature
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 serde_yaml = { version = "0.9", optional = true }
@@ -44,4 +39,4 @@ dyn-rt-jupyter-notebook-runtime = { path = "../jupyter-notebook-runtime", featur
 dyn-rt-reflect = { path = "../reflect", features = ["serde-json"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # enable the adapters under test when running this crate's own tests
-dyn-rt-schema = { path = ".", features = ["deser", "fn"] }
+dyn-rt-schema = { path = ".", features = ["deser"] }

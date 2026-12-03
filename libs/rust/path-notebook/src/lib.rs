@@ -1,20 +1,24 @@
-//! dyn-rt path-notebook module — the standard for **path-keyed locator
-//! references**: a `PathRegistry<EntityMap>` whose values are locator
-//! references (`{scheme, …props, locators?, kernels?}`), executed through a
-//! `NotebookRuntime` (ADR 0011 ports). One crate, hexagon inside (ADR 0007):
+//! dyn-rt path-notebook module — the standard for **path-keyed references**: a
+//! `PathRegistry<EntityMap>` whose values are references
+//! (`{scheme: "fn", fn, args}` / `{scheme: "cell", cell, …}`), executed as
+//! `execute_request` frames through the jupyter-notebook-runtime server to a
+//! kernel (ADR 0013, amended by ADR 0018 amendment 3 — the absorbed
+//! Locator/KernelDispatcher/NotebookRuntime core is gone). One crate, hexagon
+//! inside (ADR 0007):
 //!
-//! - `domain/`: `reference` — the reference vocabulary keys and the
-//!   [`domain::PathNotebookRegistry`] port (registry of references + runtime,
-//!   with default `reference_at`/`references_at`/`run_at` use cases; no
-//!   application layer — the defaults live on the port)
-//! - `adapters/`: `cell_ref` (`CellRefLocator` — inline-cell and fn
-//!   references), `polyglot` (`PolyglotLocator` / `PolyglotKernelDispatcher`
-//!   — route on the reference/cell hint arrays and port `id()`s), `composed`
-//!   (`ComposedPathNotebookRuntime` — the ready-made wiring)
+//! - `domain/`: `reference` — the reference vocabulary keys, the
+//!   [`domain::ReferenceExecutor`] port (one reference → one frame round trip),
+//!   and the [`domain::PathNotebookRegistry`] port (registry of references +
+//!   executor, with default `reference_at`/`references_at`/`run_at` use cases;
+//!   no application layer — the defaults live on the port)
+//! - `adapters/`: `channel` (`ChannelReferenceExecutor` over a client channel),
+//!   `composed` (`ComposedPathNotebookRuntime` — the ready-made wiring)
 //!
 //! Registry values are references, not notebooks: a reference is portable
-//! (wire-safe when it carries only strings) and can embed the function
-//! itself (`fn` prop as an `InlineHandler`, in-program only).
+//! (wire-safe when it carries only strings). This is how dyn-rt modules embed
+//! "notebook-backed hooks" at JSONPaths — schema validators/converters,
+//! metadatamodel field/group hooks, UI event handlers: each registers a
+//! reference at a path pattern; execution goes through the server.
 
 pub mod adapters;
 pub mod domain;

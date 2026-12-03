@@ -1,10 +1,9 @@
-//! Adapters: the reference-based locator, the polyglot routers, and the
-//! ready-made composed path-notebook runtime.
+//! Adapters: `channel` (`ChannelReferenceExecutor` — references executed as
+//! frames over a client channel) and `composed` (`ComposedPathNotebookRuntime`
+//! — the ready-made registry + executor wiring).
 
-pub mod cell_ref;
+pub mod channel;
 pub mod composed;
-pub mod polyglot;
 
-pub use cell_ref::*;
-pub use composed::*;
-pub use polyglot::*;
+pub use channel::ChannelReferenceExecutor;
+pub use composed::ComposedPathNotebookRuntime;

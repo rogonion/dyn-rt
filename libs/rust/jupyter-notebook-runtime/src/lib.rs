@@ -10,10 +10,10 @@
 //!   demux); the server stores the notebook documents and locates cells in them
 //! - `domain::kernel` — the server↔kernel seam (`MessageSink` callback seam,
 //!   `KernelBackend` with the protocol state machine as a provided
-//!   `handle_request`, `KernelProvisioner`) PLUS the absorbed in-process
-//!   execution core (`Locator`, `KernelDispatcher`, `Context`,
-//!   `NotebookCellExecutor`, `NotebookRuntime` provider) — kept for
-//!   path-notebook/schema; the fn backend no longer uses it
+//!   `handle_request`, `KernelProvisioner`). The absorbed in-process
+//!   execution core (`Locator`/`KernelDispatcher`/`NotebookRuntime`, was the
+//!   notebook-runtime module) is DELETED (ADR 0018 amendment 3): hook
+//!   references execute as `execute_request` frames through the server
 //! - `domain::extensions` — vendor protocol extensions (fourth role-level
 //!   folder): `kernel_registry` (server-level dynamic kernel registry) and
 //!   `fn_registry` (kernel-level fn registry), plus the `ServerExtension`
@@ -29,10 +29,9 @@
 //! a WS/REST/ZMQ transport is a thin shell over `ComposedChannel`),
 //! `client::in_program` is the general in-program client (direct-backend mode
 //! or full-pipeline `over_server` mode), `kernel::fn_backend` (feature `fn`,
-//! the pure fn kernel), `extensions` (kernel-registry extension),
-//! `server::file_store` (feature `file-store`), `kernel::*` (absorbed
-//! execution-core adapters), `block_on`. notebook-runtime is absorbed here
-//! (its folder is deleted).
+//! the pure fn kernel — the only kernel-face adapter left), `extensions`
+//! (kernel-registry extension), `server::file_store::nbformat` (feature
+//! `file-store`), `block_on`.
 
 pub mod adapters;
 pub mod application;

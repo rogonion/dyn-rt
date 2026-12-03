@@ -1,18 +1,19 @@
 //! Suite for `src/adapters/composed.rs`: `ComposedSchemaRuntime` — the
 //! registry use cases (`convert_at` / `validate_at` / `has_*_at` / provider
-//! override) over path-notebook registries executed by the fn kernel.
+//! override) over path-notebook registries whose entries execute as
+//! `execute_request` frames through a composed server to the fn kernel.
 
 #[path = "../common/mod.rs"]
 mod common;
 
-use common::fn_registry_with;
+use std::rc::Rc;
+
+use common::{fn_executor, fn_ref, fn_registry_with};
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
-use dyn_rt_jupyter_notebook_runtime::domain::KernelDispatcherError;
+use dyn_rt_jupyter_notebook_runtime::domain::extensions::FnHandler;
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
-use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+use dyn_rt_path_notebook::adapters::ComposedPathNotebookRuntime;
 use dyn_rt_reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt_schema::adapters::composed::{ComposedSchemaProvider, ComposedSchemaRuntime};
 use dyn_rt_schema::domain::{ConvertOptions, SchemaRuntime, ValidateOptions};
@@ -24,45 +25,39 @@ fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {
 }
 
 /// double: {value: i64} -> {value: 2*value}
-fn double() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
-    handler(|_ctx, args| {
+fn double() -> FnHandler {
+    Rc::new(|args| {
         let value = args
             .get("value")
             .and_then(|v| v.reflect_scalar_i64())
-            .ok_or_else(|| {
-                KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
-            })?;
+            .ok_or_else(|| "value is not an i64".to_string())?;
         Ok(entity_map! { "value" => box_reflect(value * 2) })
     })
 }
 
 /// triple: {value: i64} -> {value: 3*value}
-fn triple() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
-    handler(|_ctx, args| {
+fn triple() -> FnHandler {
+    Rc::new(|args| {
         let value = args
             .get("value")
             .and_then(|v| v.reflect_scalar_i64())
-            .ok_or_else(|| {
-                KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
-            })?;
+            .ok_or_else(|| "value is not an i64".to_string())?;
         Ok(entity_map! { "value" => box_reflect(value * 3) })
     })
 }
 
 /// always_fails: converter that errors, to exercise try_all / ConversionFailed.
-fn always_fails() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
-    handler(|_ctx, _args| Err(KernelDispatcherError::ExecutionFailed("boom".to_string())))
+fn always_fails() -> FnHandler {
+    Rc::new(|_args| Err("boom".to_string()))
 }
 
 /// non_negative validator: {valid: bool}
-fn non_negative() -> Box<dyn dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::Handler> {
-    handler(|_ctx, args| {
+fn non_negative() -> FnHandler {
+    Rc::new(|args| {
         let value = args
             .get("value")
             .and_then(|v| v.reflect_scalar_i64())
-            .ok_or_else(|| {
-                KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
-            })?;
+            .ok_or_else(|| "value is not an i64".to_string())?;
         Ok(entity_map! { "valid" => box_reflect(value >= 0) })
     })
 }
@@ -101,15 +96,16 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // best match wins: $.a.b (exact) over $.a.* (wildcard)
-                let kernel = FnKernel::new()
-                    .register("double", &["value"], double())
-                    .register("triple", &["value"], triple());
+                let executor = fn_executor(vec![
+                    ("double", vec!["value"], double()),
+                    ("triple", vec!["value"], triple()),
+                ]);
                 let converters = fn_registry_with(
-                    kernel,
+                    &executor,
                     &[("exact", "$.a.b", "double"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let validators = ComposedPathNotebookRuntime::new(executor.clone());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
@@ -131,15 +127,16 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // failing best match: try_all walks down to the wildcard entry
-                let kernel = FnKernel::new()
-                    .register("fails", &["value"], always_fails())
-                    .register("triple", &["value"], triple());
+                let executor = fn_executor(vec![
+                    ("fails", vec!["value"], always_fails()),
+                    ("triple", vec!["value"], triple()),
+                ]);
                 let converters = fn_registry_with(
-                    kernel,
+                    &executor,
                     &[("exact", "$.a.b", "fails"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let validators = ComposedPathNotebookRuntime::new(executor.clone());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let options = ConvertOptions::new().try_all(true);
@@ -177,12 +174,9 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // no pattern matches $.x: NoConverter without default
-                let converters = fn_registry_with(
-                    FnKernel::new().register("double", &["value"], double()),
-                    &[("a", "$.a", "double")],
-                    None,
-                );
-                let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let executor = fn_executor(vec![("double", vec!["value"], double())]);
+                let converters = fn_registry_with(&executor, &[("a", "$.a", "double")], None);
+                let validators = ComposedPathNotebookRuntime::new(executor.clone());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let err = expect_schema_err(
@@ -203,18 +197,10 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // include_default triggers the explicit default slot last
-                let mut converters = fn_registry_with(
-                    FnKernel::new().register("triple", &["value"], triple()),
-                    &[],
-                    None,
-                );
-                converters.set_default(
-                    dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::fn_ref(
-                        "triple",
-                        entity_map! {},
-                    ),
-                );
-                let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let executor = fn_executor(vec![("triple", vec!["value"], triple())]);
+                let mut converters = fn_registry_with(&executor, &[], None);
+                converters.set_default(fn_ref("triple"));
+                let validators = ComposedPathNotebookRuntime::new(executor.clone());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
@@ -249,12 +235,10 @@ fn composed_runtime_cases() {
         ),
         composed_case!(
             || {
-                let validators = fn_registry_with(
-                    FnKernel::new().register("non_negative", &["value"], non_negative()),
-                    &[("b", "$..b", "non_negative")],
-                    None,
-                );
-                let converters = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let executor = fn_executor(vec![("non_negative", vec!["value"], non_negative())]);
+                let validators =
+                    fn_registry_with(&executor, &[("b", "$..b", "non_negative")], None);
+                let converters = ComposedPathNotebookRuntime::new(executor.clone());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 // valid case
@@ -303,19 +287,17 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // set_provider swaps the whole provider
-                let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
-                let converters = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let executor = fn_executor(vec![]);
+                let validators = ComposedPathNotebookRuntime::new(executor.clone());
+                let converters = ComposedPathNotebookRuntime::new(executor.clone());
                 let mut runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 if runtime.has_converter_at(&path("$.a"), false) {
                     return Err("fresh runtime should have no converters".to_string());
                 }
-                let new_converters = fn_registry_with(
-                    FnKernel::new().register("double", &["value"], double()),
-                    &[("a", "$.a", "double")],
-                    None,
-                );
-                let new_validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let executor2 = fn_executor(vec![("double", vec!["value"], double())]);
+                let new_converters = fn_registry_with(&executor2, &[("a", "$.a", "double")], None);
+                let new_validators = ComposedPathNotebookRuntime::new(executor2.clone());
                 runtime.set_provider(Box::new(ComposedSchemaProvider::new(
                     Box::new(new_validators),
                     Box::new(new_converters),

@@ -1,59 +1,44 @@
 //! `ComposedPathNotebookRuntime`: the ready-made [`PathNotebookRegistry`]
 //! adapter — a `ComposedPathRegistry<EntityMap>` of references plus a
-//! `ComposedNotebookRuntime`, wired to the ref/polyglot adapters by default.
+//! [`ReferenceExecutor`]. `with_channel` wires the common setup: references
+//! execute as `execute_request` frames over a client channel (direct to a
+//! kernel backend, or through a `ComposedServer`).
 
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_locator::FN_ID;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::ComposedNotebookRuntime;
-use dyn_rt_jupyter_notebook_runtime::domain::{EntityMap, NotebookRuntime};
+use std::rc::Rc;
+
+use dyn_rt_jupyter_notebook_runtime::domain::client::ports::ClientChannel;
+use dyn_rt_jupyter_notebook_runtime::domain::models::ExecutionContext;
 use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
+use dyn_rt_reflect::EntityMap;
 
-use super::cell_ref::{CELL_REF_ID, CellRefLocator};
-use super::polyglot::{PolyglotKernelDispatcher, PolyglotLocator};
-use crate::domain::PathNotebookRegistry;
+use crate::adapters::channel::ChannelReferenceExecutor;
+use crate::domain::{PathNotebookRegistry, ReferenceExecutor};
 
-/// A path-notebook registry + runtime, ready to serve references.
-///
-/// `new` takes any `Locator` + `KernelDispatcher`; `with_fn_kernel` wires the
-/// common in-program setup: a `PolyglotLocator` over `CellRefLocator`
-/// (serving `cell` and `fn` references) and a `PolyglotKernelDispatcher`
-/// defaulting to the given `FnKernel`.
+/// A path-notebook registry + executor, ready to serve references.
 pub struct ComposedPathNotebookRuntime {
     registry: ComposedPathRegistry<EntityMap>,
-    runtime: ComposedNotebookRuntime,
+    executor: Rc<dyn ReferenceExecutor>,
     default: Option<EntityMap>,
 }
 
 impl ComposedPathNotebookRuntime {
-    pub fn new<
-        L: dyn_rt_jupyter_notebook_runtime::domain::Locator + 'static,
-        D: dyn_rt_jupyter_notebook_runtime::domain::KernelDispatcher + 'static,
-    >(
-        locator: L,
-        dispatcher: D,
-    ) -> Self {
+    pub fn new(executor: Rc<dyn ReferenceExecutor>) -> Self {
         ComposedPathNotebookRuntime {
             registry: ComposedPathRegistry::new(),
-            runtime: ComposedNotebookRuntime::new(locator, dispatcher),
+            executor,
             default: None,
         }
     }
 
-    /// The in-program default: `cell`/`fn` references located by
-    /// `CellRefLocator`, cells executed by `fn_kernel` (fn slug registry).
-    pub fn with_fn_kernel(fn_kernel: FnKernel) -> Self {
-        let locator = PolyglotLocator::new()
-            .register(CellRefLocator::new())
-            .with_default(CELL_REF_ID);
-        let dispatcher = PolyglotKernelDispatcher::new()
-            .register(fn_kernel)
-            .with_default(FN_ID);
-        Self::new(locator, dispatcher)
+    /// The common wiring: execute references as frames over a connected client
+    /// channel (in-program direct mode, or over a `ComposedServer`).
+    pub fn with_channel(channel: Box<dyn ClientChannel>, ctx: ExecutionContext) -> Self {
+        Self::new(Rc::new(ChannelReferenceExecutor::new(channel, ctx)))
     }
 
-    /// Register a locator reference at a JSONPath pattern
-    /// (`register_path` parses + canonicalizes; the reference is the value).
+    /// Register a reference at a JSONPath pattern (`register_path` parses +
+    /// canonicalizes; the reference is the value).
     pub fn register_ref(
         &mut self,
         name: &str,
@@ -83,11 +68,6 @@ impl ComposedPathNotebookRuntime {
     pub fn registry_mut(&mut self) -> &mut ComposedPathRegistry<EntityMap> {
         &mut self.registry
     }
-
-    /// Mutable access to the underlying runtime (swap ports via `set_*`).
-    pub fn runtime_mut(&mut self) -> &mut ComposedNotebookRuntime {
-        &mut self.runtime
-    }
 }
 
 impl PathNotebookRegistry for ComposedPathNotebookRuntime {
@@ -95,8 +75,8 @@ impl PathNotebookRegistry for ComposedPathNotebookRuntime {
         &self.registry
     }
 
-    fn runtime(&self) -> &dyn NotebookRuntime {
-        &self.runtime
+    fn executor(&self) -> &dyn ReferenceExecutor {
+        &*self.executor
     }
 
     fn default_reference(&self) -> Option<&EntityMap> {

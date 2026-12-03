@@ -1,9 +1,7 @@
 //! The fn/notebook-file-specific server adapters (feature `file-store`):
-//! `locators` (`NotebookFileStoreLocator`, a `Locator` over raw `.ipynb`
-//! files) and `nbformat` (the official nbformat v4 JSON Schema assets +
-//! validation, and the JSON↔reflect bridge).
+//! `nbformat` — the official nbformat v4 JSON Schema assets + validation and
+//! the JSON↔reflect bridge. (The `NotebookFileStoreLocator` adapter is
+//! deleted with the absorbed execution core; documents are served through the
+//! `ContentsService` seam instead.)
 
-pub mod locators;
 pub mod nbformat;
-
-pub use locators::NotebookFileStoreLocator;

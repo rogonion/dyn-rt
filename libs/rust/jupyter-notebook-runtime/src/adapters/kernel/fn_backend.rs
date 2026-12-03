@@ -32,8 +32,8 @@ use crate::domain::models::{ExecutionContext, KernelInfo, LanguageInfo};
 use crate::domain::wire::{
     CELL_OUTPUTS, CONTENT_CODE, CONTENT_DATA, CONTENT_EXECUTION_COUNT, CONTENT_METADATA,
     CONTENT_NAME, CONTENT_SILENT, CONTENT_STATUS, CONTENT_STORE_HISTORY, CONTENT_USER_EXPRESSIONS,
-    DYNRT_ARGS, DYNRT_FN, DYNRT_FNS, DYNRT_METADATA, DYNRT_REGISTER, DYNRT_UNREGISTER,
-    JupyterChannel, JupyterMessage, MSG_DISPLAY_DATA, MSG_DYNRT_LIST_FNS_REPLY,
+    DYNRT_ARGS, DYNRT_FN, DYNRT_FNS, DYNRT_METADATA, DYNRT_REGISTER, DYNRT_RESULT,
+    DYNRT_UNREGISTER, JupyterChannel, JupyterMessage, MSG_DISPLAY_DATA, MSG_DYNRT_LIST_FNS_REPLY,
     MSG_DYNRT_LIST_FNS_REQUEST, MSG_EXECUTE_INPUT, MSG_EXECUTE_REPLY, MSG_EXECUTE_RESULT,
     MSG_IS_COMPLETE_REPLY, MSG_IS_COMPLETE_REQUEST,
 };
@@ -429,6 +429,11 @@ impl KernelBackend for FnKernelBackend {
                     count,
                     !silent_of(&msg),
                 );
+                // the extension result payload: the handler's whole result
+                // entity rides the reply (DYNRT_RESULT) so callers like
+                // path-notebook/schema get a real entity back, not just the
+                // display text on iopub
+                reply_content.insert(DYNRT_RESULT, box_reflect(output));
                 if errored {
                     reply_content.insert("ename", box_reflect("ExecutionError".to_string()));
                     reply_content.insert(

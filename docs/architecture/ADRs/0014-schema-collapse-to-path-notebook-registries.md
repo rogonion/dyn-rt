@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (implemented in `libs/rust/schema`).
+Accepted (implemented in `libs/rust/schema`). Amended by ADR 0018 amendment 3: entries execute via the path-notebook `ReferenceExecutor` as `execute_request` frames through the server; the crate-level `fn` feature is gone — wire through `jupyter-notebook-runtime-fn` + `path-notebook`.
 
 ## Context
 

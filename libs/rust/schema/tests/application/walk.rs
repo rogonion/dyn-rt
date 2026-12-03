@@ -6,11 +6,9 @@
 #[path = "../common/mod.rs"]
 mod common;
 
-use common::fn_registry_with;
+use common::{fn_executor, fn_registry_with};
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::runtimes::handler;
-use dyn_rt_jupyter_notebook_runtime::domain::KernelDispatcherError;
+use dyn_rt_jupyter_notebook_runtime::domain::extensions::FnHandler;
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
 use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;
@@ -19,71 +17,60 @@ use dyn_rt_schema::adapters::composed::ComposedSchemaRuntime;
 use dyn_rt_schema::application::{convert_tree, validate_tree};
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};
 use dyn_rt_test_support::{TestReport, new_test_title};
+use std::rc::Rc;
 
 fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {
     parse_path(&RegexPathTokenizer, source)
 }
 
 /// parse_int: {value: string} -> {value: i64}
-fn parse_int_kernel() -> FnKernel {
-    FnKernel::new().register(
-        "parse_int",
-        &["value"],
-        handler(|_ctx, args| {
-            let text = args.get_str("value").ok_or_else(|| {
-                KernelDispatcherError::ExecutionFailed("value is not a string".to_string())
-            })?;
-            let parsed: i64 = text.parse().map_err(|_| {
-                KernelDispatcherError::ExecutionFailed(format!("cannot parse '{text}' as i64"))
-            })?;
-            Ok(entity_map! { "value" => box_reflect(parsed) })
-        }),
-    )
+fn parse_int() -> FnHandler {
+    Rc::new(|args| {
+        let text = args
+            .get_str("value")
+            .ok_or_else(|| "value is not a string".to_string())?;
+        let parsed: i64 = text
+            .parse()
+            .map_err(|_| format!("cannot parse '{text}' as i64"))?;
+        Ok(entity_map! { "value" => box_reflect(parsed) })
+    })
 }
 
 /// non_negative: {value: i64} -> {valid: bool, error?}
-fn non_negative_kernel() -> FnKernel {
-    FnKernel::new().register(
-        "non_negative",
-        &["value"],
-        handler(|_ctx, args| {
-            let value = args
-                .get("value")
-                .and_then(|v| v.reflect_scalar_i64())
-                .ok_or_else(|| {
-                    KernelDispatcherError::ExecutionFailed("value is not an i64".to_string())
-                })?;
-            if value >= 0 {
-                Ok(entity_map! { "valid" => box_reflect(true) })
-            } else {
-                Ok(entity_map! {
-                    "valid" => box_reflect(false),
-                    "error" => box_reflect(format!("negative value {value}")),
-                })
-            }
-        }),
-    )
+fn non_negative() -> FnHandler {
+    Rc::new(|args| {
+        let value = args
+            .get("value")
+            .and_then(|v| v.reflect_scalar_i64())
+            .ok_or_else(|| "value is not an i64".to_string())?;
+        if value >= 0 {
+            Ok(entity_map! { "valid" => box_reflect(true) })
+        } else {
+            Ok(entity_map! {
+                "valid" => box_reflect(false),
+                "error" => box_reflect(format!("negative value {value}")),
+            })
+        }
+    })
 }
 
 /// A schema runtime whose converter registry maps `$.price` -> parse_int.
 fn price_runtime() -> ComposedSchemaRuntime {
-    let converters = fn_registry_with(
-        parse_int_kernel(),
-        &[("price", "$.price", "parse_int")],
-        None,
-    );
-    let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+    let executor = fn_executor(vec![("parse_int", vec!["value"], parse_int())]);
+    let converters = fn_registry_with(&executor, &[("price", "$.price", "parse_int")], None);
+    let validators = ComposedPathNotebookRuntime::new(executor.clone());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
 /// A schema runtime whose validator registry maps `$..b` -> non_negative.
 fn lineage_validator_runtime() -> ComposedSchemaRuntime {
+    let executor = fn_executor(vec![("non_negative", vec!["value"], non_negative())]);
     let validators = fn_registry_with(
-        non_negative_kernel(),
+        &executor,
         &[("b_non_negative", "$..b", "non_negative")],
         None,
     );
-    let converters = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+    let converters = ComposedPathNotebookRuntime::new(executor.clone());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 

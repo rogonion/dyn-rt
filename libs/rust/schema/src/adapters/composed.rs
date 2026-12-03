@@ -1,22 +1,15 @@
-//! `ComposedSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
-//! a `SchemaProvider` holding the two path-notebook registries (validators,
-//! converters), each a `ComposedPathNotebookRuntime`. `with_fn_kernel` wires
-//! the common in-process setup: both registries share ONE `FnKernel` (fn slug
-//! registry) behind polyglot dispatchers.
+//! `ComposedSchemaRuntime` (ADR 0014, amended by ADR 0018 amendment 3): the
+//! reference `SchemaRuntime` adapter — a `SchemaProvider` holding the two
+//! path-notebook registries (validators, converters), each a
+//! `ComposedPathNotebookRuntime`. `with_executor` wires the common setup:
+//! both registries share ONE `ReferenceExecutor` (e.g. a
+//! `ChannelReferenceExecutor` over a client channel to the composed server's
+//! fn kernel), so every entry executes as an `execute_request` frame.
 
-use dyn_rt_path_notebook::domain::PathNotebookRegistry;
-
-#[cfg(feature = "fn")]
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_kernel::FnKernel;
-#[cfg(feature = "fn")]
-use dyn_rt_jupyter_notebook_runtime::adapters::kernel::fn_locator::FN_ID;
-#[cfg(feature = "fn")]
-use dyn_rt_path_notebook::adapters::{
-    CELL_REF_ID, CellRefLocator, ComposedPathNotebookRuntime, PolyglotKernelDispatcher,
-    PolyglotLocator,
-};
-#[cfg(feature = "fn")]
 use std::rc::Rc;
+
+use dyn_rt_path_notebook::adapters::ComposedPathNotebookRuntime;
+use dyn_rt_path_notebook::domain::{PathNotebookRegistry, ReferenceExecutor};
 
 use crate::domain::{SchemaProvider, SchemaRuntime};
 
@@ -72,22 +65,14 @@ impl ComposedSchemaRuntime {
         }
     }
 
-    /// The in-process default: both registries run fn handlers from ONE shared
-    /// `FnKernel` (references `{scheme: "fn", fn: slug, args}` via the polyglot
-    /// locator/dispatcher wiring).
-    #[cfg(feature = "fn")]
-    pub fn with_fn_kernel(kernel: FnKernel) -> Self {
-        let kernel: Rc<FnKernel> = Rc::new(kernel);
-        let make_registry = |kernel: &Rc<FnKernel>| -> Box<dyn PathNotebookRegistry> {
-            let locator = PolyglotLocator::new()
-                .register(CellRefLocator::new())
-                .with_default(CELL_REF_ID);
-            let dispatcher = PolyglotKernelDispatcher::new()
-                .register_shared(FN_ID, kernel.clone())
-                .with_default(FN_ID);
-            Box::new(ComposedPathNotebookRuntime::new(locator, dispatcher))
+    /// The common setup: both registries run entries through ONE shared
+    /// executor (references `{scheme: "fn", fn: slug, args}` execute as frames
+    /// over the client channel to the server's fn kernel).
+    pub fn with_executor(executor: Rc<dyn ReferenceExecutor>) -> Self {
+        let make_registry = || -> Box<dyn PathNotebookRegistry> {
+            Box::new(ComposedPathNotebookRuntime::new(executor.clone()))
         };
-        Self::new(make_registry(&kernel), make_registry(&kernel))
+        Self::new(make_registry(), make_registry())
     }
 }
 
