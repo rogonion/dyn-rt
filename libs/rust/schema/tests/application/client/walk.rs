@@ -3,7 +3,7 @@
 //! concrete path. Driven end-to-end through a `ComposedSchemaRuntime` whose
 //! registries run fn handlers (the in-process wiring).
 
-#[path = "../common/mod.rs"]
+#[path = "../../common/mod.rs"]
 mod common;
 
 use common::{fn_executor, fn_registry_with};
@@ -13,7 +13,7 @@ use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
 use dyn_rt_path_notebook::adapters::server::composed::ComposedPathNotebookRuntime;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
-use dyn_rt_schema::adapters::composed::ComposedSchemaRuntime;
+use dyn_rt_schema::adapters::server::composed::ComposedSchemaRuntime;
 use dyn_rt_schema::application::{convert_tree, validate_tree};
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};
 use dyn_rt_test_support::{TestReport, new_test_title};

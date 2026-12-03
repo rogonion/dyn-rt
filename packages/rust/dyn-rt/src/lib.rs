@@ -61,10 +61,9 @@ pub mod schema {
     //! them (`validate_at`/`convert_at`), the default TypeInfo converter/
     //! validator + tree walks (application), and the composed + deser
     //! adapters.
-    pub use dyn_rt_schema::adapters::*;
-    pub use dyn_rt_schema::application::*;
-    pub use dyn_rt_schema::domain::*;
-    pub use dyn_rt_schema::error::SchemaError;
+    #[cfg(feature = "deser")]
+    pub use dyn_rt_schema::adapters::client::deser;
+    pub use dyn_rt_schema::*;
 }
 
 #[cfg(feature = "manipulation")]

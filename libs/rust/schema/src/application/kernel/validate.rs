@@ -9,7 +9,7 @@
 
 use dyn_rt_reflect::{Reflect, ReflectKind, TypeInfo};
 
-use crate::error::SchemaError;
+use crate::domain::SchemaError;
 
 /// Validate `data` against the target `type_info` (default validator).
 pub fn validate_by_type_info(

@@ -12,7 +12,10 @@ use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
 use dyn_rt_reflect::EntityMap;
 
+use dyn_rt_jupyter_notebook_runtime::domain::extensions::FnRegistry;
+
 use crate::adapters::client::channel::ChannelReferenceExecutor;
+use crate::adapters::client::local::LocalReferenceExecutor;
 use crate::domain::{PathNotebookRegistry, ReferenceExecutor};
 
 /// A path-notebook registry + executor, ready to serve references.
@@ -31,10 +34,16 @@ impl ComposedPathNotebookRuntime {
         }
     }
 
-    /// The common wiring: execute references as frames over a connected client
+    /// The REMOTE wiring: execute references as frames over a connected client
     /// channel (in-program direct mode, or over a `ComposedServer`).
     pub fn with_channel(channel: Box<dyn ClientChannel>, ctx: ExecutionContext) -> Self {
         Self::new(Rc::new(ChannelReferenceExecutor::new(channel, ctx)))
+    }
+
+    /// The LOCAL wiring: execute `fn` references as direct in-process calls
+    /// against the given fn registry (no frames, no server).
+    pub fn with_local(fns: Rc<dyn FnRegistry>) -> Self {
+        Self::new(Rc::new(LocalReferenceExecutor::new(fns)))
     }
 
     /// Register a reference at a JSONPath pattern (`register_path` parses +

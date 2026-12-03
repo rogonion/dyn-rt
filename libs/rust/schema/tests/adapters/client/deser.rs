@@ -2,11 +2,11 @@
 //! adapters parse into reflected `Value`s. (Conversion of the parsed data
 //! goes through the registry use cases, covered in composed.rs.)
 
-#[path = "../common/mod.rs"]
+#[path = "../../common/mod.rs"]
 mod common;
 
 use dyn_rt_reflect::Reflect;
-use dyn_rt_schema::adapters::deser::{from_json_str, from_toml_str, from_yaml_str};
+use dyn_rt_schema::adapters::client::deser::{from_json_str, from_toml_str, from_yaml_str};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct DeserCase {

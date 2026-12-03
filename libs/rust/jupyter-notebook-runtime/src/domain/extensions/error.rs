@@ -20,4 +20,5 @@ port_error!(FnRegistryError, "Errors from the FnRegistry port (kernel-level fn r
     FnExists(String) => "fn slug already registered",
     FnNotFound(String) => "fn slug not registered",
     MissingArg(String) => "missing required arg",
+    HandlerFailed(String) => "fn handler failed",
 });

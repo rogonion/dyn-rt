@@ -131,6 +131,22 @@ impl FnRegistry for FnKernelBackend {
     fn has_fn(&self, slug: &str) -> bool {
         self.registry.borrow().contains_key(slug)
     }
+
+    fn invoke_fn(&self, slug: &str, args: &EntityMap) -> Result<EntityMap, FnRegistryError> {
+        let entry = self.registry.borrow().get(slug).map(|entry| FnEntryRef {
+            required_args: entry.required_args.clone(),
+            handler: entry.handler.clone(),
+        });
+        let Some(entry) = entry else {
+            return Err(FnRegistryError::FnNotFound(slug.to_string()));
+        };
+        for required in &entry.required_args {
+            if !args.contains_key(required) {
+                return Err(FnRegistryError::MissingArg(required.clone()));
+            }
+        }
+        (entry.handler)(args).map_err(FnRegistryError::HandlerFailed)
+    }
 }
 
 /// The `metadata.dynrt` reference of a request: the message metadata first,
@@ -367,34 +383,26 @@ impl KernelBackend for FnKernelBackend {
             .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
             .unwrap_or_default();
 
-        // run the handler (checking required args first)
-        let entry = self.registry.borrow().get(&slug).map(|entry| FnEntryRef {
-            required_args: entry.required_args.clone(),
-            handler: entry.handler.clone(),
-        });
-        let Some(entry) = entry else {
-            emit_error_reply(
-                &msg,
-                sink,
-                count,
-                "FnNotFound",
-                format!("fn slug {slug:?} is not registered"),
-            );
-            return Ok(());
-        };
-        for required in &entry.required_args {
-            if !args.contains_key(required) {
-                emit_error_reply(
-                    &msg,
-                    sink,
-                    count,
-                    "FnMissingArg",
-                    format!("missing required arg {required:?} for fn {slug:?}"),
-                );
+        // run the handler (checking required args first) via the FnRegistry
+        // port — the same call a local in-process executor makes
+        match self.invoke_fn(&slug, &args) {
+            Err(err) => {
+                let (ename, evalue) = match &err {
+                    FnRegistryError::FnNotFound(_) => {
+                        ("FnNotFound", format!("fn slug {slug:?} is not registered"))
+                    }
+                    FnRegistryError::MissingArg(arg) => (
+                        "FnMissingArg",
+                        format!("missing required arg {arg:?} for fn {slug:?}"),
+                    ),
+                    FnRegistryError::HandlerFailed(message) => {
+                        ("FnExecutionFailed", message.clone())
+                    }
+                    other => ("FnExecutionFailed", other.to_string()),
+                };
+                emit_error_reply(&msg, sink, count, ename, evalue);
                 return Ok(());
             }
-        }
-        match (entry.handler)(&args) {
             Ok(output) => {
                 let mut errored = false;
                 if let Some(outputs) = output.get(CELL_OUTPUTS) {
@@ -448,10 +456,6 @@ impl KernelBackend for FnKernelBackend {
                     MSG_EXECUTE_REPLY,
                     reply_content,
                 ));
-                Ok(())
-            }
-            Err(evalue) => {
-                emit_error_reply(&msg, sink, count, "FnExecutionFailed", evalue);
                 Ok(())
             }
         }

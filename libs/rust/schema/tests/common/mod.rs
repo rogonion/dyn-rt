@@ -115,3 +115,54 @@ pub fn fn_registry_with(
     }
     runtime
 }
+
+// -- mock reference executor (for port-level domain tests, no server) ----------
+
+use std::cell::RefCell;
+
+use dyn_rt_path_notebook::domain::PathNotebookError;
+
+pub type CallLog = Rc<RefCell<Vec<(EntityMap, Option<EntityMap>)>>>;
+
+/// A mock executor: records each (reference, args), returns a fixed result or
+/// a fixed error.
+pub struct MockExecutor {
+    pub calls: CallLog,
+    pub result: EntityMap,
+    pub error: Option<String>,
+}
+
+impl MockExecutor {
+    pub fn new(result: EntityMap) -> Self {
+        MockExecutor {
+            calls: Rc::new(RefCell::new(Vec::new())),
+            result,
+            error: None,
+        }
+    }
+
+    pub fn failing(msg: &str) -> Self {
+        MockExecutor {
+            calls: Rc::new(RefCell::new(Vec::new())),
+            result: EntityMap::new(),
+            error: Some(msg.to_string()),
+        }
+    }
+}
+
+#[async_trait(?Send)]
+impl ReferenceExecutor for MockExecutor {
+    async fn execute(
+        &self,
+        reference: &EntityMap,
+        args: Option<&EntityMap>,
+    ) -> Result<EntityMap, PathNotebookError> {
+        self.calls
+            .borrow_mut()
+            .push((reference.clone(), args.cloned()));
+        match &self.error {
+            Some(msg) => Err(PathNotebookError::ExecutionFailed(msg.clone())),
+            None => Ok(self.result.clone()),
+        }
+    }
+}

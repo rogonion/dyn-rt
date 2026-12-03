@@ -82,3 +82,15 @@ entry_args(path, value))` — args carry `value` + canonical `path`. A
   to **2.0.0** (TS mirror follows on its own versioning).
 - The deser adapters are retained; they parse text into `Value` and conversion
   hooks into the new registry system.
+
+## Amendment 1 (same day) — role split mirroring jupyter-notebook-runtime (ADR 0018)
+
+The module reorganizes into the client/server/kernel role folders (ADR 0018 amendment 5), so the seam is explicit:
+
+- `src/domain/reference.rs` — the shared entry contract (what every entry receives/returns): `entry_args` / `result_value`, `ValidateOptions` / `ConvertOptions`, `ValidationOutcome`, and the module's `SchemaError` enum (moved from `src/error.rs`).
+- `src/domain/server.rs` — the `SchemaProvider` port (the hub holding the two registries).
+- `src/domain/client.rs` — the `SchemaRuntime` port: the consumer-facing use cases (`has_*_at`, `validate_at`, `convert_at`) as default methods. Schema plays the CLIENT role toward path-notebook: it resolves entries and drives them through the registries' `ReferenceExecutor` — REMOTE (frames through a server to a kernel) or LOCAL (in-process fn call), whichever executor is plugged in; the port is transport-agnostic.
+- `src/domain/kernel.rs` — how ONE entry executes and its result is interpreted: `run_validator_entry` / `run_converter_entry` (+ `is_invalid`).
+- `src/application/client/walk.rs` — the tree walks (drive registry execution at each concrete path); `src/application/kernel/{convert,validate}.rs` — the LOCAL TypeInfo fallback execution.
+- `src/adapters/server/composed.rs` — `ComposedSchemaProvider` / `ComposedSchemaRuntime`; `src/adapters/client/deser.rs` — the `deser` feature adapters.
+- All items stay flat re-exported at the crate root (`dyn_rt_schema::{SchemaRuntime, ConvertOptions, ...}`), so consumers (manipulation, metadatamodel, facade, examples) are unaffected. Tests mirror the role folders.

@@ -3,7 +3,7 @@
 //! override) over path-notebook registries whose entries execute as
 //! `execute_request` frames through a composed server to the fn kernel.
 
-#[path = "../common/mod.rs"]
+#[path = "../../common/mod.rs"]
 mod common;
 
 use std::rc::Rc;
@@ -15,9 +15,9 @@ use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
 use dyn_rt_path_notebook::adapters::ComposedPathNotebookRuntime;
 use dyn_rt_reflect::{Reflect, box_reflect, entity_map};
-use dyn_rt_schema::adapters::composed::{ComposedSchemaProvider, ComposedSchemaRuntime};
+use dyn_rt_schema::SchemaError;
+use dyn_rt_schema::adapters::server::composed::{ComposedSchemaProvider, ComposedSchemaRuntime};
 use dyn_rt_schema::domain::{ConvertOptions, SchemaRuntime, ValidateOptions};
-use dyn_rt_schema::error::SchemaError;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {

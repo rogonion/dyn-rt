@@ -39,4 +39,11 @@ pub trait FnRegistry {
 
     /// Whether `slug` is registered.
     fn has_fn(&self, slug: &str) -> bool;
+
+    /// Invoke a registered fn IN-PROCESS (no wire frames): checks the
+    /// required args, then calls the handler and returns its result entity.
+    /// This is the door a LOCAL `ReferenceExecutor` (path-notebook) uses —
+    /// the same registry the wire path (`execute_request` + `dynrt.fn`) runs,
+    /// so local and remote execution run the SAME handlers.
+    fn invoke_fn(&self, slug: &str, args: &EntityMap) -> Result<EntityMap, FnRegistryError>;
 }

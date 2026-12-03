@@ -13,7 +13,7 @@ use std::any::TypeId;
 
 use dyn_rt_reflect::{Reflect, ReflectKind, TypeInfo};
 
-use crate::error::SchemaError;
+use crate::domain::SchemaError;
 
 /// Convert `source` into the target `type_info`, producing an owned value.
 pub fn convert_by_type_info(

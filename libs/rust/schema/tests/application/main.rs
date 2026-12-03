@@ -1,9 +1,9 @@
-//! Application-layer test suites for schema (ADR 0009): one file per
-//! src/application/ file.
+//! Application-layer test suites for schema (ADR 0009): one folder per
+//! src/application/ role — `client/` (the tree walks) and `kernel/` (the
+//! local TypeInfo fallback converter/validator).
 
 #[path = "../common/mod.rs"]
 mod common;
 
-mod convert;
-mod validate;
-mod walk;
+pub mod client;
+pub mod kernel;

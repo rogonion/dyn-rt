@@ -15,9 +15,13 @@
 //!   `run_at` use cases; no application layer — the defaults live on the
 //!   port); `kernel` — the reference → `execute_request` frame mapping the
 //!   kernel answers
-//! - `adapters/`, split by role as well: `client/` (`ChannelReferenceExecutor`
-//!   over a client channel) and `server/` (`ComposedPathNotebookRuntime` —
-//!   the ready-made registry + executor wiring)
+//! - `adapters/`, split by role as well: `client/` — the executor seam with
+//!   two doors: `ChannelReferenceExecutor` (REMOTE: references as frames over
+//!   a client channel through a server to a kernel) and
+//!   `LocalReferenceExecutor` (LOCAL: direct in-process fn-registry calls, no
+//!   frames — the same handlers, no server); `server/` —
+//!   `ComposedPathNotebookRuntime`, the ready-made registry + executor wiring
+//!   (`with_channel` for remote, `with_local` for local)
 //!
 //! Registry values are references, not notebooks: a reference is portable
 //! (wire-safe when it carries only strings). This is how dyn-rt modules embed
@@ -28,7 +32,7 @@
 pub mod adapters;
 pub mod domain;
 
-pub use adapters::{ChannelReferenceExecutor, ComposedPathNotebookRuntime};
+pub use adapters::{ChannelReferenceExecutor, ComposedPathNotebookRuntime, LocalReferenceExecutor};
 pub use domain::{
     PathNotebookError, PathNotebookRegistry, REF_ARGS, REF_CELL, REF_FN, REF_NOTEBOOK,
     REFERENCE_SCHEME, ReferenceExecutor, SCHEME_CELL, SCHEME_FN, reference_request,

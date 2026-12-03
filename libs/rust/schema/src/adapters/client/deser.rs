@@ -12,7 +12,7 @@
 
 use dyn_rt_reflect::Reflect;
 
-use crate::error::SchemaError;
+use crate::domain::SchemaError;
 
 fn map_err(text: &str) -> impl FnOnce(serde_json::Error) -> SchemaError + '_ {
     move |err| SchemaError::DeserializationFailed {

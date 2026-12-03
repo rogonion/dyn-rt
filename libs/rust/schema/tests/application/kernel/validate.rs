@@ -2,7 +2,7 @@
 //! validator (`validate_by_type_info`), the fallback used when no validator
 //! registry entry matches a path.
 
-#[path = "../common/mod.rs"]
+#[path = "../../common/mod.rs"]
 mod common;
 
 use dyn_rt_reflect::{Reflect, box_reflect};
