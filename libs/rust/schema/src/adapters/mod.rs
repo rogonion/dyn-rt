@@ -1,8 +1,13 @@
-//! Adapters: the composed schema runtime (provider + registries wired over
-//! path-notebook) and, behind the `deser` feature, text deserialization.
+//! Adapters, organized BY THE PORT THEY IMPLEMENT / their role: `runtime/`
+//! (`ComposedSchemaProvider` + `ComposedSchemaRuntime` — the SchemaProvider /
+//! SchemaRuntime ports) and `deser.rs` (feature `deser` — the text-input
+//! adapter, implements no port; the only place serde may be imported).
+//! Re-exported flat.
 
-pub mod composed;
 #[cfg(feature = "deser")]
 pub mod deser;
+pub mod runtime;
 
-pub use composed::*;
+#[cfg(feature = "deser")]
+pub use deser::*;
+pub use runtime::*;

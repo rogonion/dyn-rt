@@ -9,8 +9,8 @@ use dyn_rt_notebook_runtime::domain::{EntityMap, NotebookRuntime};
 use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
 
-use super::cell_ref::{CELL_REF_ID, CellRefLocator};
-use super::polyglot::{PolyglotKernelDispatcher, PolyglotLocator};
+use crate::adapters::locators::cell_ref::{CELL_REF_ID, CellRefLocator};
+use crate::adapters::polyglot::{PolyglotKernelDispatcher, PolyglotLocator};
 use crate::domain::PathNotebookRegistry;
 
 /// A path-notebook registry + runtime, ready to serve references.

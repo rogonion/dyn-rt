@@ -8,7 +8,7 @@
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::deser::{from_json_str, from_toml_str, from_yaml_str};

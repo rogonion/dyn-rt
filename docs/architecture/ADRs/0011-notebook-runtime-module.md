@@ -376,3 +376,7 @@ kernels):
 - Validation stays adapter-side and opt-in per fragment: the file boundary
   remains the official nbformat schema; the dynrt assets cover references,
   descriptors, hooks and extended cells.
+
+## Amendment 9 (same day) — domain organized by port
+
+`src/domain/ports.rs` + the per-port error enums in `src/domain/error.rs` split into `src/domain/ports/{locator,context,dispatcher,executor,runtime}.rs` — one file per port role, each owning its base error enum (ADR 0002); `domain/error.rs` keeps only the shared adapter-level errors (`UnsupportedSignature`, `CapabilityNotFound`). Adapters were already grouped by the port they implement (`locators/`, `contexts/`, `kernels/`, `runtimes/`). All names stay flat re-exported (`dyn_rt_notebook_runtime::Locator`, `LocatorError`, …), so consumers are unaffected. Tests mirror: `tests/domain/{error.rs, ports.rs}`.

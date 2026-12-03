@@ -1,7 +1,9 @@
-//! Notebook-runtime domain (ADR 0011): entities, the standardized key registry, the
-//! nbformat key contract, ports, errors. Std-only plus `dyn-rt-reflect` and
-//! `async-trait` (both std-only underneath — ADR 0002 amended); entity values
-//! are `Box<dyn Reflect>`.
+//! Notebook-runtime domain (ADR 0011): the nbformat key contract, the shared
+//! adapter-level errors, and the PORTS — one file per port role under
+//! `ports/` (`locator`, `context`, `dispatcher`, `executor`, `runtime`), each
+//! owning its error enum. Std-only plus `dyn-rt-reflect` and `async-trait`
+//! (both std-only underneath — ADR 0002 amended); entity values are
+//! `Box<dyn Reflect>`.
 //!
 //! The core has no concept of execution kind, run info, hooks, streams or
 //! budgets — those live in adapters (the kind vocabulary in `adapters::kind`,
@@ -15,12 +17,7 @@ pub mod ports;
 // Reflect port, so they are reflect adapters); re-exported here for compatibility
 pub use dyn_rt_reflect::{EntityMap, box_reflect};
 pub use error::{
-    CallbackError, CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE,
-    KernelDispatcherError, LocatorError, NotebookCellExecutorError, NotebookRuntimeError,
-    UnsupportedSignature,
+    CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE, UnsupportedSignature,
 };
 pub use nbformat::{kernel_id_of, set_dynrt};
-pub use ports::{
-    Context, EmptyContext, KernelDispatcher, Locator, NotebookCellExecutor, NotebookRuntime,
-    PreparedCell, with_args,
-};
+pub use ports::*;

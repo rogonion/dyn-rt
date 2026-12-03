@@ -1,9 +1,6 @@
 //! Domain-layer suite for schema (ADR 0009): the port helpers in
-//! `src/domain/ports.rs` — `entry_args`, `result_value`, the options builders
+//! `src/domain/reference.rs` — `entry_args`, `result_value`, the options builders
 //! and `ValidationOutcome`.
-
-#[path = "common/mod.rs"]
-mod common;
 
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;

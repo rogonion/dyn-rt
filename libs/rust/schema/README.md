@@ -6,9 +6,9 @@ The schema module as **converter and validator registries keyed by JSONPath** (A
 use dyn_rt::notebook_runtime::adapters::block_on::block_on; // tests; or your own executor
 use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-use dyn_rt::schema::adapters::composed::ComposedSchemaRuntime;
+use dyn_rt::schema::adapters::runtime::composed::ComposedSchemaRuntime;
 use dyn_rt::schema::domain::{ConvertOptions, SchemaRuntime};
 
 // a converter entry at $.price: dollars -> cents

@@ -82,3 +82,7 @@ entry_args(path, value))` — args carry `value` + canonical `path`. A
   to **2.0.0** (TS mirror follows on its own versioning).
 - The deser adapters are retained; they parse text into `Value` and conversion
   hooks into the new registry system.
+
+## Amendment 2 (same day) — domain/adapters organized by port
+
+`src/domain/ports.rs` splits into `reference.rs` (the shared entry contract: `entry_args` / `result_value`, options, outcome), `provider.rs` (the `SchemaProvider` port), and `runtime.rs` (the `SchemaRuntime` port); the module error moves to `src/domain/error.rs`. Adapters group by port: `adapters/runtime/composed.rs` (`SchemaProvider`/`SchemaRuntime`), `adapters/deser.rs` stays at the root (input adapter, no port). All names stay flat re-exported (`dyn_rt_schema::{SchemaRuntime, SchemaError, ...}`); consumers unaffected. Tests mirror the folders.

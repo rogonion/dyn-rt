@@ -72,3 +72,7 @@ ports.
   is preserved and only the per-node dispatch goes through the registry.
 - The future signal/reactivity engine subscribes by canonical path patterns via
   the same registry/index (separate layer, not part of this module).
+
+## Amendment 2 (same day) — domain/adapters organized by port
+
+`src/domain/reference.rs` splits into `reference.rs` (the shared reference vocabulary) and `registry.rs` (the single `PathNotebookRegistry` port). Adapters group by the port they implement: `adapters/locators/cell_ref.rs` (`Locator` port), `adapters/registry/composed.rs` (`PathNotebookRegistry` port), and `adapters/polyglot.rs` stays at the root — a cross-port router implementing notebook-runtime's `Locator` AND `KernelDispatcher` in one file (the two routers share the hint-stamping helpers). All names stay flat re-exported. Tests mirror the folders.

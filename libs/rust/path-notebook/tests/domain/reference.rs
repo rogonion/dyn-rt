@@ -1,6 +1,4 @@
-//! Domain-layer suite for path-notebook (ADR 0004/0009): tests mirror
-//! `src/domain/` — `reference.rs` (the reference vocabulary keys + the
-//! `PathNotebookRegistry` port re-exports).
+//! Cases for `src/domain/reference.rs` — the reference vocabulary keys.
 
 use dyn_rt_path_notebook::domain::{
     REFERENCE_KERNELS, REFERENCE_LOCATORS, REFERENCE_SCHEME, SCHEME_CELL, SCHEME_FN,

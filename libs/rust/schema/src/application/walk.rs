@@ -9,8 +9,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::domain::SchemaError;
 use crate::domain::{ConvertOptions, SchemaRuntime, ValidateOptions, ValidationOutcome};
-use crate::error::SchemaError;
 use dyn_rt_path::domain::{
     AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments,
 };

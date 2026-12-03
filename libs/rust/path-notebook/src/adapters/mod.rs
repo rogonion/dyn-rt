@@ -1,10 +1,14 @@
-//! Adapters: the reference-based locator, the polyglot routers, and the
-//! ready-made composed path-notebook runtime.
+//! Adapters, organized BY THE PORT THEY IMPLEMENT: `locators/`
+//! (`CellRefLocator` — notebook-runtime's `Locator` port), `registry/`
+//! (`ComposedPathNotebookRuntime` — the `PathNotebookRegistry` port), and
+//! `polyglot.rs` at the root — a cross-port router implementing notebook-
+//! runtime's `Locator` AND `KernelDispatcher` (kept as one file: the two
+//! routers share the hint-stamping helpers). Re-exported flat.
 
-pub mod cell_ref;
-pub mod composed;
+pub mod locators;
 pub mod polyglot;
+pub mod registry;
 
-pub use cell_ref::*;
-pub use composed::*;
+pub use locators::*;
 pub use polyglot::*;
+pub use registry::*;

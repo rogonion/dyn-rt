@@ -1,145 +1,27 @@
-//! Domain ports (ADR 0014): the schema module collapsed to **converter and
-//! validator registries keyed by JSONPath**. Both registries are
-//! [`PathNotebookRegistry`]s (path-notebook, ADR 0013) — a
-//! `PathRegistry<EntityMap>` of locator references plus the notebook runtime
-//! that executes them.
-//!
-//! - [`SchemaProvider`] supplies the two registries (with setters, so callers
-//!   can override them — e.g. the metadatamodel supplies its own).
-//! - [`SchemaRuntime`] brings provider + execution together. Its use cases are
-//!   default methods on the port: `validate_at` / `convert_at` run the
-//!   registry entries for ONE concrete path; `has_converter_at` /
-//!   `has_validator_at` are the sync lookups the walks and manipulation's `set`
-//!   use to decide whether to fall back to the TypeInfo default.
+//! The [`SchemaRuntime`] PORT (consumer-facing execution): brings the
+//! provider ([`super::provider::SchemaProvider`]) plus the execution use
+//! cases together. Its use cases are default methods on the port: `validate_at`
+//! / `convert_at` run the registry entries for ONE concrete path;
+//! `has_converter_at` / `has_validator_at` are the sync lookups the walks and
+//! manipulation's `set` use to decide whether to fall back to the TypeInfo
+//! default.
 //!
 //! Matching is closest-first by path score (exact > wildcard > descent >
 //! root-level); the EXPLICIT default slot (`default_reference`) is tried last
 //! only when `include_default` is set. `try_all` (conversion) walks down to
 //! lesser matches when an attempt fails; `all_matches` (validation) runs every
 //! match and aggregates errors.
-//!
-//! Entry (handler) conventions: every entry is a locator reference executed
-//! via `run_with_args(reference, entry_args(path, value))` — args carry
-//! `value` (the data at the path) and `path` (canonical JSONPath). A validator
-//! returns `Ok(entity)` (invalid when the entity carries `valid: false`; its
-//! `errors` are collected) or `Err` (recorded as an error). A converter returns
-//! `Ok(entity)` whose `value` prop is the converted value (else the whole
-//! entity).
 
 use async_trait::async_trait;
 use dyn_rt_path::domain::RecursiveDescentSegments;
-use dyn_rt_path_notebook::domain::PathNotebookRegistry;
 use dyn_rt_reflect::{EntityMap, Reflect, entity_map};
 
-use crate::error::SchemaError;
+use super::error::SchemaError;
+use super::provider::SchemaProvider;
+use super::reference::{
+    ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, is_invalid, result_value,
+};
 
-/// The args every registry entry (a notebook handler) receives at a concrete
-/// path: `value` (the data) and `path` (canonical JSONPath string).
-pub fn entry_args(path: &RecursiveDescentSegments, value: &dyn Reflect) -> EntityMap {
-    entity_map! {
-        "value" => value.reflect_clone(),
-        "path" => path.to_string(),
-    }
-}
-
-/// Extract the converted value from a converter's result entity: the `value`
-/// prop when present, else the whole entity.
-pub fn result_value(result: EntityMap) -> Box<dyn Reflect> {
-    match result.get("value") {
-        Some(value) => value.reflect_clone(),
-        None => dyn_rt_reflect::box_reflect(result),
-    }
-}
-
-/// Is the result entity of a validator entry an explicit invalid?
-fn is_invalid(result: &EntityMap) -> bool {
-    result
-        .get("valid")
-        .and_then(|v| v.reflect_as_any().downcast_ref::<bool>())
-        .copied()
-        == Some(false)
-}
-
-/// Options for [`SchemaRuntime::validate_at`].
-#[derive(Debug, Clone, Default)]
-pub struct ValidateOptions {
-    /// Run EVERY matching entry (score order, default last) and aggregate
-    /// errors. Default `false`: only the best match runs.
-    pub all_matches: bool,
-    /// Include the explicit default entry (last) when set.
-    pub include_default: bool,
-}
-
-impl ValidateOptions {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn all_matches(mut self, value: bool) -> Self {
-        self.all_matches = value;
-        self
-    }
-
-    pub fn include_default(mut self, value: bool) -> Self {
-        self.include_default = value;
-        self
-    }
-}
-
-/// Options for [`SchemaRuntime::convert_at`].
-#[derive(Debug, Clone, Default)]
-pub struct ConvertOptions {
-    /// Walk down to lesser matches (and the default) when a conversion attempt
-    /// fails. Default `false`: only the best match is tried.
-    pub try_all: bool,
-    /// Include the explicit default entry (last) when set.
-    pub include_default: bool,
-}
-
-impl ConvertOptions {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn try_all(mut self, value: bool) -> Self {
-        self.try_all = value;
-        self
-    }
-
-    pub fn include_default(mut self, value: bool) -> Self {
-        self.include_default = value;
-        self
-    }
-}
-
-/// The outcome of a validation: the collected error entities (empty = valid).
-#[derive(Debug, Clone, Default)]
-pub struct ValidationOutcome {
-    pub errors: Vec<EntityMap>,
-}
-
-impl ValidationOutcome {
-    pub fn valid(&self) -> bool {
-        self.errors.is_empty()
-    }
-}
-
-/// Port: supplies the validator and converter registries. Both are
-/// path-notebook registries (`PathRegistry<EntityMap>` of locator references +
-/// the executing `NotebookRuntime`); the metadatamodel supplies its own.
-pub trait SchemaProvider {
-    fn validators(&self) -> &dyn PathNotebookRegistry;
-
-    fn converters(&self) -> &dyn PathNotebookRegistry;
-
-    fn set_validators(&mut self, validators: Box<dyn PathNotebookRegistry>);
-
-    fn set_converters(&mut self, converters: Box<dyn PathNotebookRegistry>);
-}
-
-/// Port: the schema runtime — a provider plus the execution use cases.
-///
-/// The use cases are default methods on the port (like ADR 0011/0013); the
 /// tree walks live in `application::walk`.
 #[async_trait(?Send)]
 pub trait SchemaRuntime {
