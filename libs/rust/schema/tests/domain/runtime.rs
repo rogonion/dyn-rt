@@ -80,3 +80,115 @@ fn schema_runtime_port_cases() {
     }
     report.finish();
 }
+
+// ---------------------------------------------------------------------------
+// Streaming (ADR 0011 amd 10): validate_at_events / convert_at_events stream
+// each entry execution's outputs into the sink; the outcome/result is
+// identical to the non-streaming variants.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn schema_runtime_streaming_cases() {
+    use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+    use dyn_rt_notebook_runtime::adapters::runtimes::handler;
+    use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
+    use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+    use dyn_rt_reflect::entity_map;
+
+    type Case = (Option<String>, fn() -> Option<String>);
+    let test_data: Vec<Case> = vec![
+        (
+            Some(
+                "validate_at_events streams the validator's outputs into the sink and still aggregates the outcome"
+                    .to_string(),
+            ),
+            || {
+                let kernel = FnKernel::new().register(
+                    "check",
+                    &["value"],
+                    handler(|_ctx, args| {
+                        Ok(entity_map! {
+                            "outputs" => vec![entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => format!("checking {}\n", args.get_i64("value").unwrap_or(0)) }],
+                            "valid" => args.get_i64("value").unwrap_or(0) > 0,
+                        })
+                    }),
+                );
+                let v = fn_registry_with(kernel, &[("v", "$.a", "check")], None);
+                let c = fn_registry_with(FnKernel::new(), &[], None);
+                let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
+                let p = parse_path(&RegexPathTokenizer, "$.a");
+                let (sink, log) = CollectSink::new();
+                let outcome = block_on(rt.validate_at_events(
+                    &p,
+                    &box_reflect(-1i64),
+                    &ValidateOptions::new(),
+                    &sink,
+                ))
+                .ok()?;
+                if outcome.valid() {
+                    return Some("value=-1 should be invalid".to_string());
+                }
+                if outcome.errors.len() != 1 {
+                    return Some(format!("errors = {}", outcome.errors.len()));
+                }
+                let events = log.borrow();
+                if events.len() != 2 {
+                    return Some(format!("events = {}", events.len()));
+                }
+                match &events[0] {
+                    OutputEvent::Stream { text, .. } if text == "checking -1\n" => {}
+                    other => return Some(format!("event0 = {other:?}")),
+                }
+                match &events[1] {
+                    OutputEvent::Result { data } if data.get("valid").is_some() => None,
+                    other => Some(format!("event1 = {other:?}")),
+                }
+            },
+        ),
+        (
+            Some("convert_at_events streams the converter's outputs and returns the same converted value".to_string()),
+            || {
+                let kernel = FnKernel::new().register(
+                    "to_cents",
+                    &["value"],
+                    handler(|_ctx, args| {
+                        Ok(entity_map! {
+                            "outputs" => vec![entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => "converting\n".to_string() }],
+                            "value" => args.get_i64("value").unwrap_or(0) * 100,
+                        })
+                    }),
+                );
+                let v = fn_registry_with(FnKernel::new(), &[], None);
+                let c = fn_registry_with(kernel, &[("c", "$.price", "to_cents")], None);
+                let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
+                let p = parse_path(&RegexPathTokenizer, "$.price");
+                let (sink, log) = CollectSink::new();
+                let out = block_on(rt.convert_at_events(&p, &box_reflect(5i64), &ConvertOptions::new(), &sink)).ok()?;
+                if out.reflect_scalar_i64() != Some(500) {
+                    return Some(format!("out = {:?}", out.reflect_scalar_i64()));
+                }
+                let events = log.borrow();
+                if events.len() != 2 {
+                    return Some(format!("events = {}", events.len()));
+                }
+                match &events[0] {
+                    OutputEvent::Stream { text, .. } if text == "converting\n" => None,
+                    other => Some(format!("event0 = {other:?}")),
+                }
+            },
+        ),
+    ];
+    let mut report = TestReport::new(
+        "schema_runtime_streaming_cases",
+        "validate_at_events / convert_at_events streaming variants (src/domain/runtime.rs)",
+    );
+    for (title, check) in &test_data {
+        let title = new_test_title!(title.clone());
+        report.begin_case(title.clone());
+        match check() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
+        }
+    }
+    report.finish();
+}

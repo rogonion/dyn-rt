@@ -76,3 +76,7 @@ ports.
 ## Amendment 2 (same day) — domain/adapters organized by port
 
 `src/domain/reference.rs` splits into `reference.rs` (the shared reference vocabulary) and `registry.rs` (the single `PathNotebookRegistry` port). Adapters group by the port they implement: `adapters/locators/cell_ref.rs` (`Locator` port), `adapters/registry/composed.rs` (`PathNotebookRegistry` port), and `adapters/polyglot.rs` stays at the root — a cross-port router implementing notebook-runtime's `Locator` AND `KernelDispatcher` in one file (the two routers share the hint-stamping helpers). All names stay flat re-exported. Tests mirror the folders.
+
+## Amendment 3 (same day) — streaming through the registry
+
+`PathNotebookRegistry` gains a provided `run_at_events(path, args, include_default, sink)` — identical resolution to `run_at` (shared `resolve_reference` helper), but the execution streams `OutputEvent`s into the sink via `NotebookRuntime::run_events` / `run_with_args_events` (ADR 0011 amendment 10). `PolyglotKernelDispatcher` overrides `execute_events` to delegate to the resolved sub-dispatcher, so the fn kernel's streaming override is honored through the polyglot router.

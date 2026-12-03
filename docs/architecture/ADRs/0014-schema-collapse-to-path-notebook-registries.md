@@ -86,3 +86,7 @@ entry_args(path, value))` — args carry `value` + canonical `path`. A
 ## Amendment 2 (same day) — domain/adapters organized by port
 
 `src/domain/ports.rs` splits into `reference.rs` (the shared entry contract: `entry_args` / `result_value`, options, outcome), `provider.rs` (the `SchemaProvider` port), and `runtime.rs` (the `SchemaRuntime` port); the module error moves to `src/domain/error.rs`. Adapters group by port: `adapters/runtime/composed.rs` (`SchemaProvider`/`SchemaRuntime`), `adapters/deser.rs` stays at the root (input adapter, no port). All names stay flat re-exported (`dyn_rt_schema::{SchemaRuntime, SchemaError, ...}`); consumers unaffected. Tests mirror the folders.
+
+## Amendment 3 (same day) — streaming through validate/convert
+
+`SchemaRuntime` gains provided `validate_at_events` / `convert_at_events` — same reference selection (shared `validator_refs` / `converter_refs` helpers) and same outcome/result semantics, but each entry execution streams `OutputEvent`s into the sink via `run_with_args_events` (ADR 0011 amendment 10, ADR 0013 amendment 3).

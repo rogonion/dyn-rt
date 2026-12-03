@@ -40,7 +40,7 @@ pub trait PathNotebookRegistry {
     /// (resolved to entries, with their match hits).
     fn references_at<'a>(
         &'a self,
-        path: &'a RecursiveDescentSegments,
+        path: &RecursiveDescentSegments,
     ) -> Vec<(&'a PathEntry<EntityMap>, MatchHit)> {
         let registry = self.registry();
         registry
@@ -54,12 +54,30 @@ pub trait PathNotebookRegistry {
     /// The best-matching reference entry for `path`, if any pattern matches.
     fn reference_at<'a>(
         &'a self,
-        path: &'a RecursiveDescentSegments,
+        path: &RecursiveDescentSegments,
     ) -> Option<&'a PathEntry<EntityMap>> {
         self.references_at(path)
             .into_iter()
             .next()
             .map(|(entry, _)| entry)
+    }
+
+    /// Resolve the reference to run for `path`: the best match, else the
+    /// explicit default when `include_default`, else `LocatorError::NotFound`.
+    fn resolve_reference<'a>(
+        &'a self,
+        path: &RecursiveDescentSegments,
+        include_default: bool,
+    ) -> Result<&'a EntityMap, NotebookRuntimeError> {
+        match self.reference_at(path) {
+            Some(entry) => Ok(&entry.value),
+            None => match (include_default, self.default_reference()) {
+                (true, Some(default)) => Ok(default),
+                _ => Err(NotebookRuntimeError::Locator(LocatorError::NotFound(
+                    path.to_string(),
+                ))),
+            },
+        }
     }
 
     /// Locate + execute the best-matching reference for `path` (with `args`
@@ -73,20 +91,31 @@ pub trait PathNotebookRegistry {
         args: Option<&EntityMap>,
         include_default: bool,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let reference = match self.reference_at(path) {
-            Some(entry) => &entry.value,
-            None => match (include_default, self.default_reference()) {
-                (true, Some(default)) => default,
-                _ => {
-                    return Err(NotebookRuntimeError::Locator(LocatorError::NotFound(
-                        path.to_string(),
-                    )));
-                }
-            },
-        };
+        let reference = self.resolve_reference(path, include_default)?;
         match args {
             Some(args) => self.runtime().run_with_args(reference, args).await,
             None => self.runtime().run(reference).await,
+        }
+    }
+
+    /// `run_at` with streaming: same resolution, but the execution's outputs
+    /// stream as [`EventSink`] events (see `NotebookRuntime::run_events` /
+    /// `run_with_args_events`).
+    async fn run_at_events(
+        &self,
+        path: &RecursiveDescentSegments,
+        args: Option<&EntityMap>,
+        include_default: bool,
+        sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
+    ) -> Result<EntityMap, NotebookRuntimeError> {
+        let reference = self.resolve_reference(path, include_default)?;
+        match args {
+            Some(args) => {
+                self.runtime()
+                    .run_with_args_events(reference, args, sink)
+                    .await
+            }
+            None => self.runtime().run_events(reference, sink).await,
         }
     }
 }

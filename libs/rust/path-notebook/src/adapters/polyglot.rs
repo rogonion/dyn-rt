@@ -259,16 +259,39 @@ impl KernelDispatcher for PolyglotKernelDispatcher {
         ctx: &dyn Context,
     ) -> Result<EntityMap, KernelDispatcherError> {
         // execute reads the RESOLVED kernel from the cell (stamped by prepare)
+        self.resolved_dispatcher(cell)?.execute(cell, ctx).await
+    }
+
+    async fn execute_events(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+        sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        // delegate streaming to the resolved sub-dispatcher so its
+        // execute_events override (e.g. the fn kernel's) is honored
+        self.resolved_dispatcher(cell)?
+            .execute_events(cell, ctx, sink)
+            .await
+    }
+}
+
+impl PolyglotKernelDispatcher {
+    /// The sub-dispatcher for `cell`, read from the RESOLVED
+    /// `metadata.dynrt.kernel` stamped by `prepare`.
+    fn resolved_dispatcher(
+        &self,
+        cell: &EntityMap,
+    ) -> Result<Rc<dyn KernelDispatcher>, KernelDispatcherError> {
         let resolved = kernel_id_of(cell).ok_or_else(|| {
             KernelDispatcherError::NotFound(
                 "cell has no resolved metadata.dynrt.kernel; prepare first".to_string(),
             )
         })?;
-        let dispatcher = self.find(resolved).ok_or_else(|| {
+        self.find(resolved).ok_or_else(|| {
             KernelDispatcherError::NotFound(format!(
                 "resolved kernel {resolved:?} not in this polyglot dispatcher"
             ))
-        })?;
-        dispatcher.execute(cell, ctx).await
+        })
     }
 }

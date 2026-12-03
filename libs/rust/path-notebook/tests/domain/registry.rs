@@ -99,3 +99,89 @@ fn registry_port_cases() {
     }
     report.finish();
 }
+
+// ---------------------------------------------------------------------------
+// Streaming (ADR 0011 amd 10): run_at_events streams the execution's outputs
+// as events into the sink, same resolution as run_at.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn run_at_events_cases() {
+    use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+    use dyn_rt_notebook_runtime::adapters::runtimes::handler;
+    use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
+    use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+    use dyn_rt_reflect::entity_map;
+
+    type Case = (Option<String>, fn() -> Option<String>);
+    let test_data: Vec<Case> = vec![
+        (
+            Some(
+                "run_at_events streams the fn handler's outputs then the final Result; resolution identical to run_at"
+                    .to_string(),
+            ),
+            || {
+                let kernel = FnKernel::new().register(
+                    "report",
+                    &[],
+                    handler(|_ctx, args| {
+                        Ok(entity_map! {
+                            "outputs" => vec![entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => format!("value={}\n", args.get_i64("value").unwrap_or(0)) }],
+                            "value" => args.get_i64("value").unwrap_or(0) * 10,
+                        })
+                    }),
+                );
+                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+                nb.register_ref("price", "$.price", fn_ref("report", entity_map! {}), SetMode::FailIfExists)
+                    .ok()?;
+                let path = parse_path(&RegexPathTokenizer, "$.price");
+                let (sink, log) = CollectSink::new();
+                let out = block_on(nb.run_at_events(&path, Some(&entity_map! { "value" => 5i64 }), false, &sink)).ok()?;
+                if out.get_i64("value") != Some(50) {
+                    return Some("result wrong".to_string());
+                }
+                let events = log.borrow();
+                if events.len() != 2 {
+                    return Some(format!("events = {}", events.len()));
+                }
+                match &events[0] {
+                    OutputEvent::Stream { text, .. } if text == "value=5\n" => {}
+                    other => return Some(format!("event0 = {other:?}")),
+                }
+                match &events[1] {
+                    OutputEvent::Result { data } if data.get_i64("value") == Some(50) => None,
+                    other => Some(format!("event1 = {other:?}")),
+                }
+            },
+        ),
+        (
+            Some("run_at_events on an unmatched path without the flag → same NotFound as run_at".to_string()),
+            || {
+                let nb = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let path = parse_path(&RegexPathTokenizer, "$.nope");
+                let (sink, log) = CollectSink::new();
+                match block_on(nb.run_at_events(&path, None, false, &sink)) {
+                    Err(NotebookRuntimeError::Locator(LocatorError::NotFound(p))) if p == "$.nope" => {}
+                    other => return Some(format!("got {other:?}")),
+                }
+                if !log.borrow().is_empty() {
+                    return Some("no events should stream on a resolution failure".to_string());
+                }
+                None
+            },
+        ),
+    ];
+    let mut report = TestReport::new(
+        "run_at_events_cases",
+        "run_at_events streaming variant of the registry port (src/domain/registry.rs)",
+    );
+    for (title, check) in &test_data {
+        let title = new_test_title!(title.clone());
+        report.begin_case(title.clone());
+        match check() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
+        }
+    }
+    report.finish();
+}

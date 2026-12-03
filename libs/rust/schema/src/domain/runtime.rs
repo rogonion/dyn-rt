@@ -21,6 +21,7 @@ use super::provider::SchemaProvider;
 use super::reference::{
     ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, is_invalid, result_value,
 };
+use dyn_rt_path_notebook::domain::PathNotebookRegistry;
 
 /// tree walks live in `application::walk`.
 #[async_trait(?Send)]
@@ -55,26 +56,47 @@ pub trait SchemaRuntime {
         options: &ValidateOptions,
     ) -> Result<ValidationOutcome, SchemaError> {
         let registry = self.provider().validators();
-        let matches = registry.references_at(path);
-        let mut to_run: Vec<&EntityMap> = Vec::new();
-        if options.all_matches {
-            to_run.extend(matches.iter().map(|(entry, _)| &entry.value));
-        } else if let Some((entry, _)) = matches.first() {
-            to_run.push(&entry.value);
-        }
-        if options.include_default {
-            if let Some(default) = registry.default_reference() {
-                // the default is a fallback: alone when nothing matched, last
-                // when all_matches walks everything
-                if to_run.is_empty() || options.all_matches {
-                    to_run.push(default);
-                }
-            }
-        }
+        let to_run = validator_refs(registry, path, options);
         let mut outcome = ValidationOutcome::default();
         for reference in to_run {
             let args = entry_args(path, data);
             match registry.runtime().run_with_args(reference, &args).await {
+                Ok(result) => {
+                    if is_invalid(&result) {
+                        outcome.errors.push(result);
+                    }
+                }
+                Err(err) => {
+                    outcome.errors.push(entity_map! {
+                        "error" => err.to_string(),
+                        "path" => path.to_string(),
+                    });
+                }
+            }
+        }
+        Ok(outcome)
+    }
+
+    /// `validate_at` with streaming: identical, but each entry execution
+    /// streams its outputs as [`EventSink`](dyn_rt_notebook_runtime::domain::ports::channel::EventSink)
+    /// events into `sink` (see `PathNotebookRegistry::run_at_events`).
+    async fn validate_at_events(
+        &self,
+        path: &RecursiveDescentSegments,
+        data: &dyn Reflect,
+        options: &ValidateOptions,
+        sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
+    ) -> Result<ValidationOutcome, SchemaError> {
+        let registry = self.provider().validators();
+        let to_run = validator_refs(registry, path, options);
+        let mut outcome = ValidationOutcome::default();
+        for reference in to_run {
+            let args = entry_args(path, data);
+            match registry
+                .runtime()
+                .run_with_args_events(reference, &args, sink)
+                .await
+            {
                 Ok(result) => {
                     if is_invalid(&result) {
                         outcome.errors.push(result);
@@ -103,13 +125,7 @@ pub trait SchemaRuntime {
         options: &ConvertOptions,
     ) -> Result<Box<dyn Reflect>, SchemaError> {
         let registry = self.provider().converters();
-        let matches = registry.references_at(path);
-        let mut refs: Vec<&EntityMap> = matches.iter().map(|(entry, _)| &entry.value).collect();
-        if options.include_default {
-            if let Some(default) = registry.default_reference() {
-                refs.push(default);
-            }
-        }
+        let refs = converter_refs(registry, path, options);
         if refs.is_empty() {
             return Err(SchemaError::NoConverter {
                 path: path.to_string(),
@@ -129,4 +145,84 @@ pub trait SchemaRuntime {
             attempts,
         })
     }
+
+    /// `convert_at` with streaming: identical, but each entry execution
+    /// streams its outputs as [`EventSink`](dyn_rt_notebook_runtime::domain::ports::channel::EventSink)
+    /// events into `sink` (see `PathNotebookRegistry::run_at_events`).
+    async fn convert_at_events(
+        &self,
+        path: &RecursiveDescentSegments,
+        value: &dyn Reflect,
+        options: &ConvertOptions,
+        sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
+    ) -> Result<Box<dyn Reflect>, SchemaError> {
+        let registry = self.provider().converters();
+        let refs = converter_refs(registry, path, options);
+        if refs.is_empty() {
+            return Err(SchemaError::NoConverter {
+                path: path.to_string(),
+            });
+        }
+        let limit = if options.try_all { refs.len() } else { 1 };
+        let mut attempts: Vec<String> = Vec::new();
+        for reference in refs.iter().take(limit) {
+            let args = entry_args(path, value);
+            match registry
+                .runtime()
+                .run_with_args_events(reference, &args, sink)
+                .await
+            {
+                Ok(result) => return Ok(result_value(result)),
+                Err(err) => attempts.push(err.to_string()),
+            }
+        }
+        Err(SchemaError::ConversionFailed {
+            path: path.to_string(),
+            attempts,
+        })
+    }
+}
+
+/// The validator references to run for `path` per `options`: every match when
+/// `all_matches`, else the best; the explicit default last (or alone) when
+/// `include_default`.
+fn validator_refs<'a>(
+    registry: &'a dyn PathNotebookRegistry,
+    path: &RecursiveDescentSegments,
+    options: &ValidateOptions,
+) -> Vec<&'a EntityMap> {
+    let matches = registry.references_at(path);
+    let mut to_run: Vec<&EntityMap> = Vec::new();
+    if options.all_matches {
+        to_run.extend(matches.iter().map(|(entry, _)| &entry.value));
+    } else if let Some((entry, _)) = matches.first() {
+        to_run.push(&entry.value);
+    }
+    if options.include_default {
+        if let Some(default) = registry.default_reference() {
+            // the default is a fallback: alone when nothing matched, last
+            // when all_matches walks everything
+            if to_run.is_empty() || options.all_matches {
+                to_run.push(default);
+            }
+        }
+    }
+    to_run
+}
+
+/// The converter references to run for `path` per `options`, score-ordered
+/// with the explicit default last when `include_default`.
+fn converter_refs<'a>(
+    registry: &'a dyn PathNotebookRegistry,
+    path: &RecursiveDescentSegments,
+    options: &ConvertOptions,
+) -> Vec<&'a EntityMap> {
+    let matches = registry.references_at(path);
+    let mut refs: Vec<&EntityMap> = matches.iter().map(|(entry, _)| &entry.value).collect();
+    if options.include_default {
+        if let Some(default) = registry.default_reference() {
+            refs.push(default);
+        }
+    }
+    refs
 }

@@ -128,4 +128,19 @@ pub trait NotebookRuntime {
             .execute_cell_events(&cell, sink)
             .await?)
     }
+
+    /// `run_with_args` with streaming: `locate` + embed args + `execute_cell_events`.
+    async fn run_with_args_events(
+        &self,
+        reference: &EntityMap,
+        args: &EntityMap,
+        sink: &dyn super::channel::EventSink,
+    ) -> Result<EntityMap, NotebookRuntimeError> {
+        let cell = self.locator().locate(reference).await?;
+        let cell = with_args(&cell, args);
+        Ok(self
+            .cell_executor()
+            .execute_cell_events(&cell, sink)
+            .await?)
+    }
 }
