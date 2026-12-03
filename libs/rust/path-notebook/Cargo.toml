@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-path-notebook"
-description = "dyn-rt path-notebook module: the standard for path-keyed references — a PathRegistry of references ({scheme, fn, args} / {scheme, cell, …}) executed as execute_request frames through the jupyter-notebook-runtime server to a kernel, with channel/composed adapters."
+description = "dyn-rt path-notebook module: the standard for path-keyed locator references — a PathRegistry of references executed through a NotebookRuntime, with ref/polyglot/composed adapters."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,12 +11,10 @@ readme = "README.md"
 [dependencies]
 dyn-rt-path = { path = "../path", version = "2.0.0" }
 dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
-dyn-rt-jupyter-notebook-runtime = { path = "../jupyter-notebook-runtime", version = "2.0.0" }
+dyn-rt-notebook-runtime = { path = "../notebook-runtime", version = "2.0.0" }
 # async_trait(?Send) desugars async fns in traits into boxed futures — a
 # std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
 async-trait = "0.1"
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }
-# tests build a real composed server with the fn kernel backend
-dyn-rt-jupyter-notebook-runtime = { path = "../jupyter-notebook-runtime", features = ["fn"] }

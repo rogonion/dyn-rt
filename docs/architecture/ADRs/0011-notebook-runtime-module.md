@@ -1,6 +1,6 @@
 # ADR 0011 — notebook-runtime module: the execution runtime for nbformat notebooks over the dynamic layer
 
-- Status: proposed (refines the draft spec in `.tmp/runner-module-...md`) — SUPERSEDED by ADR 0018: this module is absorbed into jupyter-notebook-runtime and its folder deleted
+- Status: proposed (refines the draft spec in `.tmp/runner-module-...md`)
 - Date: 2026-11-26
 - Amends: ADR 0002 (layering), ADR 0004 (fixtures), ADR 0007 (module org), ADR 0010 (terminology)
 

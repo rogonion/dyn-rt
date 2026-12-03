@@ -1,32 +1,18 @@
-//! 2-step deserialization demo (ADR 0014/0018): parse JSON/YAML/TOML text into a
+//! 2-step deserialization demo (ADR 0014): parse JSON/YAML/TOML text into a
 //! reflect-able value (deser adapters), then convert it into a typed struct
-//! through the converter registry — a root-level `$` entry executed as an
-//! `execute_request` frame through the composed server to the fn kernel.
+//! through the converter registry (a root-level entry executed by the fn
+//! kernel) via `convert_tree`.
 //!
 //! Run: cargo run -p dyn-rt --example schema_deser --features deser,schema-fn,path-notebook
 
-use std::rc::Rc;
-
-use dyn_rt::jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::jupyter_notebook_runtime::adapters::client::InProgramClient;
-use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_backend::FnKernelBackend;
-use dyn_rt::jupyter_notebook_runtime::adapters::server::{ComposedServer, InMemoryContents};
-use dyn_rt::jupyter_notebook_runtime::async_trait;
-use dyn_rt::jupyter_notebook_runtime::domain::client::ports::{KernelClient, SessionClient};
-use dyn_rt::jupyter_notebook_runtime::domain::extensions::{FnHandler, FnRegistry};
-use dyn_rt::jupyter_notebook_runtime::domain::kernel::{
-    KernelBackend, KernelProvisioner, ProvisionerError,
-};
-use dyn_rt::jupyter_notebook_runtime::domain::models::{
-    CreateSessionRequest, ExecutionContext, KernelSelection, KernelSpec,
-};
-use dyn_rt::jupyter_notebook_runtime::domain::wire::*;
+use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::adapters::{ChannelReferenceExecutor, ComposedPathNotebookRuntime};
-use dyn_rt::path_notebook::domain::{REF_FN, REFERENCE_SCHEME, SCHEME_FN};
-use dyn_rt::reflect::{EntityMap, Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
+use dyn_rt::path_notebook::adapters::composed::ComposedPathNotebookRuntime;
+use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
+use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::deser::{from_json_str, from_toml_str, from_yaml_str};
-use dyn_rt::schema::{ComposedSchemaRuntime, ConvertOptions, SchemaRuntime};
+use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 
 #[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
 #[reflect(new)]
@@ -39,13 +25,16 @@ struct User {
     email: String,
 }
 
-/// The root-level converter entry: parsed object -> User (an fn in the
-/// kernel's registry, invoked by slug over the wire).
-fn to_user() -> FnHandler {
-    Rc::new(|args| {
+/// The root-level converter entry: parsed object -> User.
+fn to_user() -> Box<dyn dyn_rt::notebook_runtime::adapters::runtimes::Handler> {
+    handler(|_ctx, args| {
         let value = args.get("value").expect("value arg");
         let ReflectRef::Map(map) = value.reflect_ref() else {
-            return Err("expected an object".to_string());
+            return Err(
+                dyn_rt::notebook_runtime::domain::KernelDispatcherError::Execute(
+                    "expected an object".to_string(),
+                ),
+            );
         };
         let mut id = 0i64;
         let mut name = String::new();
@@ -65,72 +54,19 @@ fn to_user() -> FnHandler {
     })
 }
 
-/// A provisioner that launches the fn kernel with `to_user` registered.
-struct FnProvisioner;
-
-#[async_trait(?Send)]
-impl KernelProvisioner for FnProvisioner {
-    async fn list_specs(&self) -> Result<Vec<KernelSpec>, ProvisionerError> {
-        Ok(vec![KernelSpec {
-            name: "dynrt-fn".to_string(),
-            display_name: "dyn-rt fn".to_string(),
-            language: "rust".to_string(),
-            metadata: EntityMap::new(),
-        }])
-    }
-
-    async fn launch(
-        &self,
-        name: &str,
-        _metadata: Option<EntityMap>,
-    ) -> Result<Box<dyn KernelBackend>, ProvisionerError> {
-        assert_eq!(name, "dynrt-fn");
-        let backend = FnKernelBackend::new();
-        backend
-            .register_fn("to_user", vec!["value".to_string()], to_user())
-            .map_err(|e| ProvisionerError::Adapter(Box::new(e)))?;
-        Ok(Box::new(backend))
-    }
-}
-
 fn main() {
-    // the composed server: contents + fn provisioner; the client drives it
-    // over the hub (full client↔server↔kernel pipeline)
-    let contents = Rc::new(InMemoryContents::new());
-    contents.put(
-        "demo.ipynb",
-        box_reflect(entity_map! { "nbformat" => 4i64, NB_CELLS => Vec::<EntityMap>::new() }),
-    );
-    let server = Rc::new(ComposedServer::new(Rc::new(FnProvisioner), contents));
-    let client = InProgramClient::over_server(server);
-    let session = block_on(client.create_or_get_session(CreateSessionRequest {
-        path: "demo.ipynb".to_string(),
-        name: None,
-        session_type: None,
-        kernel: KernelSelection {
-            name: "dynrt-fn".to_string(),
-        },
-    }))
-    .expect("session");
-    let channel = block_on(client.connect_channels(&session.kernel.id)).expect("channel");
-    let ctx = ExecutionContext {
-        session_id: session.id,
-        notebook_metadata: EntityMap::new(),
-        cell_metadata: None,
-    };
-    let executor = Rc::new(ChannelReferenceExecutor::new(channel, ctx));
-
     // the converter registry: one root-level `$` entry running the fn handler
-    let mut converters = ComposedPathNotebookRuntime::new(executor.clone());
+    let kernel = FnKernel::new().register("to_user", &["value"], to_user());
+    let mut converters = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
     converters
         .register_ref(
             "root_user",
             "$",
-            entity_map! { REFERENCE_SCHEME => SCHEME_FN.to_string(), REF_FN => "to_user".to_string() },
+            fn_ref("to_user", entity_map! {}),
             SetMode::FailIfExists,
         )
         .expect("register_ref");
-    let validators = ComposedPathNotebookRuntime::new(executor.clone());
+    let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
     let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
     let texts = [
@@ -157,7 +93,7 @@ fn main() {
         .expect("parse");
 
         // step 2: registry-driven conversion into the typed target (the `$`
-        // entry runs at the root concrete path, as a frame to the fn kernel)
+        // entry runs at the root concrete path)
         let root = dyn_rt::path::parse("$");
         let options = ConvertOptions::new();
         let converted =

@@ -1,12 +1,10 @@
-//! Adapters, split by ROLE mirroring jupyter-notebook-runtime (ADR 0018):
-//! `client/` (the executor seam: `ChannelReferenceExecutor` — references
-//! executed REMOTELY as frames over a client channel; `LocalReferenceExecutor`
-//! — executed LOCALLY as direct fn-registry calls) and `server/` (the
-//! `ComposedPathNotebookRuntime` — the ready-made registry + executor wiring).
-//! All re-exported flat.
+//! Adapters: the reference-based locator, the polyglot routers, and the
+//! ready-made composed path-notebook runtime.
 
-pub mod client;
-pub mod server;
+pub mod cell_ref;
+pub mod composed;
+pub mod polyglot;
 
-pub use client::{ChannelReferenceExecutor, LocalReferenceExecutor};
-pub use server::ComposedPathNotebookRuntime;
+pub use cell_ref::*;
+pub use composed::*;
+pub use polyglot::*;

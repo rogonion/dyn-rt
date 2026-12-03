@@ -114,7 +114,7 @@ impl fmt::Debug for EntityMap {
 
 impl Reflect for EntityMap {
     fn reflect_type_name(&self) -> &'static str {
-        "dyn_rt_reflect::EntityMap"
+        "dyn_rt_notebook_runtime::EntityMap"
     }
 
     fn reflect_stable_string(&self) -> String {

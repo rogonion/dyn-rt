@@ -1,10 +1,8 @@
-//! Adapters, split by ROLE (ADR 0018 amendment 5): `server/` — the composed
-//! schema runtime/provider (the hub wiring over path-notebook); `client/` —
-//! consumer-side adapters, currently the `deser` text-format adapters
-//! (feature `deser`, the only place serde may be imported). Re-exported flat.
+//! Adapters: the composed schema runtime (provider + registries wired over
+//! path-notebook) and, behind the `deser` feature, text deserialization.
 
-pub mod client;
-pub mod server;
+pub mod composed;
+#[cfg(feature = "deser")]
+pub mod deser;
 
-pub use client::*;
-pub use server::*;
+pub use composed::*;

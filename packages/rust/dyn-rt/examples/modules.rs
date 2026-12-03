@@ -4,79 +4,12 @@
 //!
 //! Run: cargo run -p dyn-rt --example modules --features metadatamodel,schema-fn,path-notebook
 
-use std::rc::Rc;
-
-use dyn_rt::jupyter_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::jupyter_notebook_runtime::adapters::client::InProgramClient;
-use dyn_rt::jupyter_notebook_runtime::adapters::kernel::fn_backend::FnKernelBackend;
-use dyn_rt::jupyter_notebook_runtime::adapters::server::{ComposedServer, InMemoryContents};
-use dyn_rt::jupyter_notebook_runtime::async_trait;
-use dyn_rt::jupyter_notebook_runtime::domain::client::ports::{KernelClient, SessionClient};
-use dyn_rt::jupyter_notebook_runtime::domain::kernel::{
-    KernelBackend, KernelProvisioner, ProvisionerError,
-};
-use dyn_rt::jupyter_notebook_runtime::domain::models::{
-    CreateSessionRequest, ExecutionContext, KernelSelection, KernelSpec,
-};
-use dyn_rt::jupyter_notebook_runtime::domain::wire::*;
 use dyn_rt::manipulation::DynObject;
 use dyn_rt::metadatamodel::core;
 use dyn_rt::metadatamodel::flattener::Flattener;
-use dyn_rt::path_notebook::adapters::ChannelReferenceExecutor;
-use dyn_rt::path_notebook::domain::ReferenceExecutor;
-use dyn_rt::reflect::{EntityMap, ReflectStruct, box_reflect, entity_map, kind_of};
+use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+use dyn_rt::reflect::{ReflectStruct, box_reflect, entity_map, kind_of};
 use dyn_rt::schema::{ComposedSchemaRuntime, ConvertOptions, SchemaRuntime};
-
-struct FnProvisioner;
-
-#[async_trait(?Send)]
-impl KernelProvisioner for FnProvisioner {
-    async fn list_specs(&self) -> Result<Vec<KernelSpec>, ProvisionerError> {
-        Ok(vec![KernelSpec {
-            name: "dynrt-fn".to_string(),
-            display_name: "dyn-rt fn".to_string(),
-            language: "rust".to_string(),
-            metadata: EntityMap::new(),
-        }])
-    }
-
-    async fn launch(
-        &self,
-        name: &str,
-        _metadata: Option<EntityMap>,
-    ) -> Result<Box<dyn KernelBackend>, ProvisionerError> {
-        assert_eq!(name, "dynrt-fn");
-        Ok(Box::new(FnKernelBackend::new()))
-    }
-}
-
-/// One shared executor over a composed server (full client↔server↔kernel
-/// pipeline) with an empty fn registry — this tour registers no hooks.
-fn empty_fn_executor() -> Rc<dyn ReferenceExecutor> {
-    let contents = Rc::new(InMemoryContents::new());
-    contents.put(
-        "demo.ipynb",
-        box_reflect(entity_map! { "nbformat" => 4i64, NB_CELLS => Vec::<EntityMap>::new() }),
-    );
-    let server = Rc::new(ComposedServer::new(Rc::new(FnProvisioner), contents));
-    let client = InProgramClient::over_server(server);
-    let session = block_on(client.create_or_get_session(CreateSessionRequest {
-        path: "demo.ipynb".to_string(),
-        name: None,
-        session_type: None,
-        kernel: KernelSelection {
-            name: "dynrt-fn".to_string(),
-        },
-    }))
-    .expect("session");
-    let channel = block_on(client.connect_channels(&session.kernel.id)).expect("channel");
-    let ctx = ExecutionContext {
-        session_id: session.id,
-        notebook_metadata: EntityMap::new(),
-        cell_metadata: None,
-    };
-    Rc::new(ChannelReferenceExecutor::new(channel, ctx))
-}
 
 #[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
 #[reflect(new)]
@@ -105,17 +38,18 @@ fn main() {
     };
     println!("reflect kind: {:?}", kind_of(&user));
 
-    // -- schema: converter registry over path-notebook (ADR 0014/0018) ------
-    // entries execute as execute_request frames through the composed server's
-    // fn kernel; here an empty registry (no entries registered)
-    let executor = empty_fn_executor();
+    // -- schema: converter registry over path-notebook (ADR 0014) -----------
     let runtime = ComposedSchemaRuntime::new(
-        Box::new(dyn_rt::path_notebook::ComposedPathNotebookRuntime::new(
-            executor.clone(),
-        )),
-        Box::new(dyn_rt::path_notebook::ComposedPathNotebookRuntime::new(
-            executor.clone(),
-        )),
+        Box::new(
+            dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
+                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+            ),
+        ),
+        Box::new(
+            dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
+                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+            ),
+        ),
     );
     let path = dyn_rt::path::parse("$.ID[0]");
     let has = runtime.has_converter_at(&path, false);
