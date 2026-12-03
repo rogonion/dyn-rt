@@ -33,6 +33,20 @@ impl NotebookCellExecutor for DispatcherCellExecutor {
             .execute(&prepared.cell, prepared.context.as_ref())
             .await?)
     }
+
+    async fn execute_cell_events(
+        &self,
+        cell: &EntityMap,
+        sink: &dyn crate::domain::ports::channel::EventSink,
+    ) -> Result<EntityMap, NotebookCellExecutorError> {
+        // delegate to the dispatcher's execute_events so its streaming
+        // override is honored
+        let prepared = self.0.prepare(cell).await?;
+        Ok(self
+            .0
+            .execute_events(&prepared.cell, prepared.context.as_ref(), sink)
+            .await?)
+    }
 }
 
 /// The reference `NotebookRuntime` provider: a locator + a dispatcher, with

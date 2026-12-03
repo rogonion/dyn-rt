@@ -73,3 +73,7 @@ More examples (custom runtime, capabilities, hooks, errors, `.ipynb` file store)
 Layout: `src/domain/` (entity map, port traits — `Locator`/`KernelDispatcher`/`Context`/`NotebookCellExecutor`/`NotebookRuntime` — wire-contract keys, extensible base errors), `src/adapters/` organized by port — `locators/` (notebook-file-store, fn), `kernels/` (fn), `contexts/` (map, overlay), `runtimes/` (`ComposedNotebookRuntime` reference provider, testkit mock, `FnRuntime` bundle) — plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`). No application layer: the ports' default methods carry the one-cell pipeline.
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE at the repo root).
+
+## Streaming / channels
+
+The one-cell pipeline returns a single result entity, and streaming layers on top as events (ADR 0011 amendment 10): `domain/ports/channel.rs` defines `OutputEvent` (`Stream` / `Result` / `Error`) and the `EventSink` port; every port has a PROVIDED streaming method that emits a single `Result` by default — `KernelDispatcher::execute_events`, `NotebookCellExecutor::execute_cell_events`, `NotebookRuntime::run_events(reference, sink)`. Sinks live in `adapters/sinks/` (`CollectSink`, `BroadcastSink` with subscribe/unsubscribe). The fn kernel overrides `execute_events` to stream a handler result's `outputs` array before the final result. A wrapper server around this runtime can map the events onto jupyter iopub frames one-to-one later.

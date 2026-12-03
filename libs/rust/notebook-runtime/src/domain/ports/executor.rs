@@ -62,6 +62,21 @@ pub trait NotebookCellExecutor {
 
     /// Execute exactly one cell.
     async fn execute_cell(&self, cell: &EntityMap) -> Result<EntityMap, NotebookCellExecutorError>;
+
+    /// Execute exactly one cell, streaming outputs as [`super::channel::OutputEvent`]s
+    /// into `sink`. Default: `execute_cell` + one `Result` event. Custom
+    /// executors that are not dispatchers get the default; the blanket impl
+    /// below delegates to the dispatcher's `execute_events` so dispatcher
+    /// overrides propagate.
+    async fn execute_cell_events(
+        &self,
+        cell: &EntityMap,
+        sink: &dyn super::channel::EventSink,
+    ) -> Result<EntityMap, NotebookCellExecutorError> {
+        let out = self.execute_cell(cell).await?;
+        sink.emit(super::channel::OutputEvent::Result { data: out.clone() });
+        Ok(out)
+    }
 }
 
 /// Every dispatcher is a cell executor: `execute_cell` = `prepare` + `execute`.
@@ -78,6 +93,17 @@ impl<D: KernelDispatcher + ?Sized> NotebookCellExecutor for D {
         let prepared = self.prepare(cell).await?;
         Ok(self
             .execute(&prepared.cell, prepared.context.as_ref())
+            .await?)
+    }
+
+    async fn execute_cell_events(
+        &self,
+        cell: &EntityMap,
+        sink: &dyn super::channel::EventSink,
+    ) -> Result<EntityMap, NotebookCellExecutorError> {
+        let prepared = self.prepare(cell).await?;
+        Ok(self
+            .execute_events(&prepared.cell, prepared.context.as_ref(), sink)
             .await?)
     }
 }

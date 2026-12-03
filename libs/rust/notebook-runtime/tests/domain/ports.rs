@@ -88,3 +88,74 @@ fn port_default_cases() {
     }
     report.finish();
 }
+
+// ---------------------------------------------------------------------------
+// Streaming defaults (ADR 0011 amendment 10): a dispatcher that does NOT
+// override `execute_events` streams exactly one Result event via the provided
+// method; `NotebookRuntime::run_events` = locate + execute_cell_events.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn streaming_default_cases() {
+    use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockKernel, MockLocator};
+    use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, handler};
+    use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
+    use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_CONTRACT, DYNRT_FN};
+    use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+    use dyn_rt_notebook_runtime::domain::{NotebookRuntime, box_reflect};
+    use dyn_rt_reflect::entity_map;
+
+    type Case = (Option<String>, fn() -> Option<String>);
+    let test_data: Vec<Case> = vec![(
+        Some(
+            "provided execute_events (no override) emits exactly one Result event; run_events = locate + execute_cell_events"
+                .to_string(),
+        ),
+        || {
+            let mut locator = MockLocator::new();
+            let mut dynrt = EntityMap::new();
+            dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
+            dynrt.insert(DYNRT_FN, box_reflect("noop".to_string()));
+            let mut metadata = EntityMap::new();
+            metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
+            locator.add(
+                "nb",
+                "c1",
+                entity_map! { "cell_type" => "code".to_string(), "metadata" => metadata },
+            );
+            let kernel = MockKernel::new()
+                .with_handler("noop", handler(|_ctx, _args| Ok(entity_map! { "value" => 7i64 })));
+            let rt = ComposedNotebookRuntime::new(locator, kernel);
+            let (sink, log) = CollectSink::new();
+            let out = block_on(rt.run_events(
+                &entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() },
+                &sink,
+            ))
+            .ok()?;
+            if out.get_i64("value") != Some(7) {
+                return Some("result wrong".to_string());
+            }
+            let events = log.borrow();
+            if events.len() != 1 {
+                return Some(format!("events = {}", events.len()));
+            }
+            match &events[0] {
+                OutputEvent::Result { data } if data.get_i64("value") == Some(7) => None,
+                other => Some(format!("event0 = {other:?}")),
+            }
+        },
+    )];
+    let mut report = TestReport::new(
+        "streaming_default_cases",
+        "provided streaming methods on the ports (src/domain/ports/{dispatcher,executor,runtime}.rs)",
+    );
+    for (title, check) in &test_data {
+        let title = new_test_title!(title.clone());
+        report.begin_case(title.clone());
+        match check() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
+        }
+    }
+    report.finish();
+}

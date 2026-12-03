@@ -153,4 +153,21 @@ pub trait KernelDispatcher {
         cell: &EntityMap,
         ctx: &dyn Context,
     ) -> Result<EntityMap, KernelDispatcherError>;
+
+    /// Execute one prepared cell, STREAMING its outputs as [`OutputEvent`]s
+    /// into `sink`. Default: run `execute` and emit a single
+    /// [`OutputEvent::Result`] with the returned entity — every dispatcher is
+    /// streamable; adapters with real intermediate outputs (e.g. an
+    /// `outputs` array on the result) override this and emit those first,
+    /// then the final `Result` (the iopub-then-reply order).
+    async fn execute_events(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+        sink: &dyn super::channel::EventSink,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        let out = self.execute(cell, ctx).await?;
+        sink.emit(super::channel::OutputEvent::Result { data: out.clone() });
+        Ok(out)
+    }
 }

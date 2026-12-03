@@ -246,4 +246,69 @@ impl KernelDispatcher for FnKernel {
         }
         Ok(result)
     }
+
+    async fn execute_events(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+        sink: &dyn crate::domain::ports::channel::EventSink,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        // run the plain execution, then stream the result's `outputs` array
+        // (nbformat cell outputs) as events BEFORE the final Result — the
+        // iopub-then-reply order
+        let out = self.execute(cell, ctx).await?;
+        emit_output_events(&out, sink);
+        sink.emit(crate::domain::ports::channel::OutputEvent::Result { data: out.clone() });
+        Ok(out)
+    }
+}
+
+/// Emit one event per entry of the result entity's `outputs` array
+/// (`stream` → [`OutputEvent::Stream`], `error` → [`OutputEvent::Error`],
+/// `execute_result`/other → [`OutputEvent::Result`] with the `data` entity).
+fn emit_output_events(result: &EntityMap, sink: &dyn crate::domain::ports::channel::EventSink) {
+    use crate::domain::ports::channel::OutputEvent;
+    let Some(outputs) = result.get(crate::domain::nbformat::CELL_OUTPUTS) else {
+        return;
+    };
+    if let dyn_rt_reflect::ReflectRef::Sequence(seq) = outputs.reflect_ref() {
+        for item in seq.reflect_iter() {
+            let Some(output) = item.reflect_as_any().downcast_ref::<EntityMap>() else {
+                continue;
+            };
+            match output
+                .get("output_type")
+                .and_then(|v| v.reflect_scalar_string())
+                .as_deref()
+            {
+                Some("stream") => sink.emit(OutputEvent::Stream {
+                    name: output
+                        .get("name")
+                        .and_then(|v| v.reflect_scalar_string())
+                        .unwrap_or_else(|| "stdout".to_string()),
+                    text: output
+                        .get("text")
+                        .and_then(|v| v.reflect_scalar_string())
+                        .unwrap_or_default(),
+                }),
+                Some("error") => sink.emit(OutputEvent::Error {
+                    ename: output
+                        .get("ename")
+                        .and_then(|v| v.reflect_scalar_string())
+                        .unwrap_or_else(|| "Error".to_string()),
+                    evalue: output
+                        .get("evalue")
+                        .and_then(|v| v.reflect_scalar_string())
+                        .unwrap_or_default(),
+                }),
+                _ => {
+                    if let Some(data) = output.get("data") {
+                        if let Some(data) = data.reflect_as_any().downcast_ref::<EntityMap>() {
+                            sink.emit(OutputEvent::Result { data: data.clone() });
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

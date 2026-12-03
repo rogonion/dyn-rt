@@ -380,3 +380,11 @@ kernels):
 ## Amendment 9 (same day) — domain organized by port
 
 `src/domain/ports.rs` + the per-port error enums in `src/domain/error.rs` split into `src/domain/ports/{locator,context,dispatcher,executor,runtime}.rs` — one file per port role, each owning its base error enum (ADR 0002); `domain/error.rs` keeps only the shared adapter-level errors (`UnsupportedSignature`, `CapabilityNotFound`). Adapters were already grouped by the port they implement (`locators/`, `contexts/`, `kernels/`, `runtimes/`). All names stay flat re-exported (`dyn_rt_notebook_runtime::Locator`, `LocatorError`, …), so consumers are unaffected. Tests mirror: `tests/domain/{error.rs, ports.rs}`.
+
+## Amendment 10 (same day) — channel/streaming semantics on the simple seam
+
+Streaming layers onto the one-cell pipeline (`locate → execute → report`) as EVENTS, without changing any existing signature and without a new port hierarchy:
+
+- `domain/ports/channel.rs`: the vocabulary — `OutputEvent` (`Stream{name,text}` / `Result{data}` / `Error{ename,evalue}`) and the `EventSink` port (`emit`, blanket-implemented for closures). One logical channel per execution; a wrapper server can later map these events onto iopub frames one-to-one.
+- PROVIDED methods (every impl streams for free, emitting a single `Result`): `KernelDispatcher::execute_events(cell, ctx, sink)`, `NotebookCellExecutor::execute_cell_events(cell, sink)` (the blanket dispatcher impl delegates to `execute_events`), `NotebookRuntime::run_events(reference, sink)` (= locate + `execute_cell_events`).
+- Adapters: `adapters/sinks/` (`CollectSink` records events; `BroadcastSink` = subscribe/unsubscribe fan-out). `FnKernel` overrides `execute_events` to emit the result's `outputs` array (stream/error/execute_result) before the final `Result` — the iopub-then-reply order. `ComposedNotebookRuntime`'s default `DispatcherCellExecutor` delegates `execute_cell_events` to the dispatcher so overrides propagate.

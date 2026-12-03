@@ -643,3 +643,98 @@ fn empty_probe() -> Probe {
         prepared_kernel: None,
     }
 }
+
+// ---------------------------------------------------------------------------
+// Streaming (ADR 0011 amendment 10): the fn kernel's `execute_events` override
+// emits the result's `outputs` array as events, then the final Result.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fn_kernel_streaming_events_cases() {
+    type Case = (Option<String>, fn() -> Option<String>);
+    let test_data: Vec<Case> = vec![
+        (
+            Some(
+                "run_events streams the handler's outputs array (stream + execute_result) then the final Result — iopub-then-reply order"
+                    .to_string(),
+            ),
+            || {
+                use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
+                use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+                use dyn_rt_notebook_runtime::NotebookRuntime;
+                let rt = FnRuntime::new()
+                    .register(
+                        "streamy",
+                        &[],
+                        handler(|_ctx, _args| {
+                            Ok(entity_map! {
+                                "outputs" => vec![
+                                    entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => "hello\n".to_string() },
+                                    entity_map! { "output_type" => "execute_result".to_string(), "data" => entity_map! { "text/plain" => "42".to_string() } },
+                                ],
+                                "value" => 42i64,
+                            })
+                        }),
+                    )
+                    .into_runtime();
+                let (sink, log) = CollectSink::new();
+                let out = block_on(rt.run_events(&reference_fn("streamy", entity_map! {}), &sink))
+                    .ok()?;
+                if out.get_i64("value") != Some(42) {
+                    return Some("final result wrong".to_string());
+                }
+                let events = log.borrow();
+                if events.len() != 3 {
+                    return Some(format!("events = {}", events.len()));
+                }
+                match &events[0] {
+                    OutputEvent::Stream { name, text } if name == "stdout" && text == "hello\n" => {}
+                    other => return Some(format!("event0 = {other:?}")),
+                }
+                match &events[1] {
+                    OutputEvent::Result { data } if data.get_str("text/plain") == Some("42") => {}
+                    other => return Some(format!("event1 = {other:?}")),
+                }
+                match &events[2] {
+                    OutputEvent::Result { data } if data.get_i64("value") == Some(42) => {}
+                    other => return Some(format!("event2 = {other:?}")),
+                }
+                None
+            },
+        ),
+        (
+            Some("a handler result without outputs streams exactly one Result event (the default shape)".to_string()),
+            || {
+                use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
+                use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+                use dyn_rt_notebook_runtime::NotebookRuntime;
+                let rt = FnRuntime::new()
+                    .register("plain", &[], handler(|_ctx, _args| Ok(entity_map! { "value" => 1i64 })))
+                    .into_runtime();
+                let (sink, log) = CollectSink::new();
+                block_on(rt.run_events(&reference_fn("plain", entity_map! {}), &sink)).ok()?;
+                let events = log.borrow();
+                if events.len() != 1 {
+                    return Some(format!("events = {}", events.len()));
+                }
+                match &events[0] {
+                    OutputEvent::Result { data } if data.get_i64("value") == Some(1) => None,
+                    other => Some(format!("event0 = {other:?}")),
+                }
+            },
+        ),
+    ];
+    let mut report = TestReport::new(
+        "fn_kernel_streaming_events_cases",
+        "FnKernel::execute_events override + NotebookRuntime::run_events (src/adapters/kernels/fn_kernel.rs, src/domain/ports/{dispatcher,runtime}.rs)",
+    );
+    for (title, check) in &test_data {
+        let title = new_test_title!(title.clone());
+        report.begin_case(title.clone());
+        match check() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
+        }
+    }
+    report.finish();
+}

@@ -26,12 +26,14 @@
 //! std-only-underneath helper crate (a desugaring proc-macro), allowed in
 //! domain per ADR 0002 (amended).
 
+pub mod channel;
 pub mod context;
 pub mod dispatcher;
 pub mod executor;
 pub mod locator;
 pub mod runtime;
 
+pub use channel::*;
 pub use context::*;
 pub use dispatcher::*;
 pub use executor::*;
