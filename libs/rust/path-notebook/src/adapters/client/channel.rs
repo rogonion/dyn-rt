@@ -11,16 +11,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use dyn_rt_jupyter_notebook_runtime::application::client::ReplyWaiter;
-use dyn_rt_jupyter_notebook_runtime::application::message::request;
 use dyn_rt_jupyter_notebook_runtime::domain::client::ports::ClientChannel;
 use dyn_rt_jupyter_notebook_runtime::domain::models::ExecutionContext;
 use dyn_rt_jupyter_notebook_runtime::domain::wire::*;
-use dyn_rt_reflect::{EntityMap, box_reflect};
+use dyn_rt_reflect::EntityMap;
 
-use crate::domain::{
-    PathNotebookError, REF_ARGS, REF_CELL, REF_FN, REFERENCE_SCHEME, ReferenceExecutor,
-    SCHEME_CELL, SCHEME_FN,
-};
+use crate::domain::{PathNotebookError, ReferenceExecutor, reference_request};
 
 type MessageLog = Rc<RefCell<Vec<JupyterMessage>>>;
 
@@ -68,48 +64,8 @@ impl ReferenceExecutor for ChannelReferenceExecutor {
         reference: &EntityMap,
         args: Option<&EntityMap>,
     ) -> Result<EntityMap, PathNotebookError> {
-        let scheme = reference.get_str(REFERENCE_SCHEME).unwrap_or("");
-        let mut content = EntityMap::new();
-        let mut dynrt = EntityMap::new();
-        match scheme {
-            SCHEME_FN => {
-                let slug = reference.get_str(REF_FN).ok_or_else(|| {
-                    PathNotebookError::UnsupportedScheme("fn ref without fn slug".to_string())
-                })?;
-                content.insert(CONTENT_CODE, box_reflect(slug.to_string()));
-                dynrt.insert(DYNRT_FN, box_reflect(slug.to_string()));
-                // args: the reference's own args first, call-time args override
-                let mut merged = reference
-                    .get(REF_ARGS)
-                    .and_then(|v| v.reflect_as_any().downcast_ref::<EntityMap>().cloned())
-                    .unwrap_or_default();
-                if let Some(args) = args {
-                    for (key, value) in args.iter() {
-                        merged.insert(key, value.reflect_clone());
-                    }
-                }
-                dynrt.insert(DYNRT_ARGS, box_reflect(merged));
-            }
-            SCHEME_CELL => {
-                let cell = reference.get_str(REF_CELL).ok_or_else(|| {
-                    PathNotebookError::UnsupportedScheme("cell ref without cell id".to_string())
-                })?;
-                content.insert(CONTENT_CELL_ID, box_reflect(cell.to_string()));
-                content.insert(CONTENT_CODE, box_reflect(cell.to_string()));
-            }
-            other => return Err(PathNotebookError::UnsupportedScheme(other.to_string())),
-        }
-        let mut metadata = EntityMap::new();
-        if !dynrt.is_empty() {
-            metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
-        }
-        let mut req = request(
-            &self.ctx.session_id,
-            MSG_EXECUTE_REQUEST,
-            content,
-            JupyterChannel::Shell,
-        );
-        req.metadata = metadata;
+        // the reference → frame mapping lives in the kernel seam of the domain
+        let req = reference_request(reference, args, &self.ctx.session_id)?;
         let req_id = req.header.msg_id.clone();
         let waiter = ReplyWaiter::new(self.log.clone());
         waiter.register(&req_id);

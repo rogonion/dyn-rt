@@ -12,7 +12,7 @@ use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
 use dyn_rt_reflect::EntityMap;
 
-use crate::adapters::channel::ChannelReferenceExecutor;
+use crate::adapters::client::channel::ChannelReferenceExecutor;
 use crate::domain::{PathNotebookRegistry, ReferenceExecutor};
 
 /// A path-notebook registry + executor, ready to serve references.

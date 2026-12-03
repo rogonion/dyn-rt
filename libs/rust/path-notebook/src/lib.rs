@@ -6,13 +6,18 @@
 //! Locator/KernelDispatcher/NotebookRuntime core is gone). One crate, hexagon
 //! inside (ADR 0007):
 //!
-//! - `domain/`: `reference` — the reference vocabulary keys, the
-//!   [`domain::ReferenceExecutor`] port (one reference → one frame round trip),
-//!   and the [`domain::PathNotebookRegistry`] port (registry of references +
-//!   executor, with default `reference_at`/`references_at`/`run_at` use cases;
-//!   no application layer — the defaults live on the port)
-//! - `adapters/`: `channel` (`ChannelReferenceExecutor` over a client channel),
-//!   `composed` (`ComposedPathNotebookRuntime` — the ready-made wiring)
+//! - `domain/`, split by ROLE mirroring jupyter-notebook-runtime (ADR 0018):
+//!   `reference` — the shared vocabulary (reference keys, schemes, the
+//!   [`domain::PathNotebookError`] enum); `client` — the
+//!   [`domain::ReferenceExecutor`] port (one reference → one frame round trip);
+//!   `server` — the [`domain::PathNotebookRegistry`] port (registry of
+//!   references + executor, with default `reference_at`/`references_at`/
+//!   `run_at` use cases; no application layer — the defaults live on the
+//!   port); `kernel` — the reference → `execute_request` frame mapping the
+//!   kernel answers
+//! - `adapters/`, split by role as well: `client/` (`ChannelReferenceExecutor`
+//!   over a client channel) and `server/` (`ComposedPathNotebookRuntime` —
+//!   the ready-made registry + executor wiring)
 //!
 //! Registry values are references, not notebooks: a reference is portable
 //! (wire-safe when it carries only strings). This is how dyn-rt modules embed
@@ -23,5 +28,8 @@
 pub mod adapters;
 pub mod domain;
 
-pub use adapters::*;
-pub use domain::*;
+pub use adapters::{ChannelReferenceExecutor, ComposedPathNotebookRuntime};
+pub use domain::{
+    PathNotebookError, PathNotebookRegistry, REF_ARGS, REF_CELL, REF_FN, REF_NOTEBOOK,
+    REFERENCE_SCHEME, ReferenceExecutor, SCHEME_CELL, SCHEME_FN, reference_request,
+};

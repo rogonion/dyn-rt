@@ -1,8 +1,11 @@
-//! Data-driven integration suite for `ComposedPathNotebookRuntime` +
-//! `ChannelReferenceExecutor` (ADR 0004/0009): a path-notebook registry whose
-//! references execute as `execute_request` frames through a real
-//! `ComposedServer` (contents + fn provisioner + kernel-registry extension)
-//! to an `FnKernelBackend` — the full client↔server↔kernel pipeline.
+//! Data-driven integration suite for `ComposedPathNotebookRuntime` (server
+//! adapter, `src/adapters/server/composed.rs`) + `ChannelReferenceExecutor`
+//! (client adapter, `src/adapters/client/channel.rs`) (ADR 0004/0009): a
+//! path-notebook registry whose references execute as `execute_request`
+//! frames through a real `ComposedServer` (contents + fn provisioner +
+//! kernel-registry extension) to an `FnKernelBackend` — the full
+//! client (InProgramClient::over_server) ↔ server (ComposedServer) ↔ kernel
+//! (FnKernelBackend) pipeline, so the role seams are exercised end to end.
 
 use std::rc::Rc;
 
@@ -258,7 +261,7 @@ fn composed_path_notebook_cases() {
     ];
     let mut report = TestReport::new(
         "composed_path_notebook_cases",
-        "ComposedPathNotebookRuntime + ChannelReferenceExecutor over a real ComposedServer + FnKernelBackend (src/adapters/composed.rs, channel.rs)",
+        "ComposedPathNotebookRuntime + ChannelReferenceExecutor over a real ComposedServer + FnKernelBackend — full client↔server↔kernel pipeline (src/adapters/server/composed.rs + src/adapters/client/channel.rs)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

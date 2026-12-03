@@ -1,160 +1,20 @@
-//! Domain-layer suite for path-notebook (ADR 0004/0009): tests mirror
-//! `src/domain/` — `reference.rs`: the reference vocabulary keys, the
-//! `PathNotebookError` vocabulary, and the `PathNotebookRegistry` port's
-//! default use cases (`references_at`/`reference_at`/`run_at`) driven by a
-//! mock `ReferenceExecutor`.
+//! Cases for `src/domain/server.rs`: the `PathNotebookRegistry` PORT's default
+//! use cases (`references_at`/`reference_at`/`run_at`), driven by the mock
+//! executor from `super::client`.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
-use async_trait::async_trait;
 use dyn_rt_jupyter_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_path::{
     ComposedPathRegistry, PathRegistry, RegexPathTokenizer, SetMode, parse_path, register_path,
 };
-use dyn_rt_path_notebook::domain::{
-    PathNotebookError, PathNotebookRegistry, REF_ARGS, REF_CELL, REF_FN, REF_NOTEBOOK,
-    REFERENCE_SCHEME, ReferenceExecutor, SCHEME_CELL, SCHEME_FN,
-};
+use dyn_rt_path_notebook::domain::client::ReferenceExecutor;
+use dyn_rt_path_notebook::domain::reference::{REF_FN, REFERENCE_SCHEME, SCHEME_FN};
+use dyn_rt_path_notebook::domain::server::PathNotebookRegistry;
 use dyn_rt_reflect::{EntityMap, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-// -- vocabulary keys -----------------------------------------------------------
-
-struct KeyCase {
-    test_title: Option<String>,
-    actual: &'static str,
-    expected: &'static str,
-}
-
-#[test]
-fn key_registry_cases() {
-    let test_data = vec![
-        KeyCase {
-            test_title: Some("reference scheme key is \"scheme\"".to_string()),
-            actual: REFERENCE_SCHEME,
-            expected: "scheme",
-        },
-        KeyCase {
-            test_title: Some("fn scheme is \"fn\" and fn slug prop is \"fn\"".to_string()),
-            actual: SCHEME_FN,
-            expected: "fn",
-        },
-        KeyCase {
-            test_title: Some("fn slug prop".to_string()),
-            actual: REF_FN,
-            expected: "fn",
-        },
-        KeyCase {
-            test_title: Some("args prop is \"args\"".to_string()),
-            actual: REF_ARGS,
-            expected: "args",
-        },
-        KeyCase {
-            test_title: Some(
-                "cell scheme is \"cell\" (not a reserved keyword in any language)".to_string(),
-            ),
-            actual: SCHEME_CELL,
-            expected: "cell",
-        },
-        KeyCase {
-            test_title: Some("cell/notebook props".to_string()),
-            actual: REF_CELL,
-            expected: "cell",
-        },
-        KeyCase {
-            test_title: None,
-            actual: REF_NOTEBOOK,
-            expected: "notebook",
-        },
-    ];
-    let mut report = TestReport::new(
-        "key_registry_cases",
-        "reference vocabulary keys (src/domain/reference.rs)",
-    );
-    for case in &test_data {
-        let title = new_test_title!(case.test_title);
-        report.begin_case(title.clone());
-        if case.actual != case.expected {
-            report.fail_case(format!(
-                "expected {:?}, got {:?}",
-                case.expected, case.actual
-            ));
-        } else {
-            report.pass(title.clone());
-        }
-    }
-    report.finish();
-}
-
-// -- error vocabulary ------------------------------------------------------------
-
-#[test]
-fn error_display_covers_all_variants() {
-    let cases: Vec<(PathNotebookError, &str)> = vec![
-        (
-            PathNotebookError::NotFound("$.a".into()),
-            "reference not found: $.a",
-        ),
-        (
-            PathNotebookError::UnsupportedScheme("uri".into()),
-            "unsupported reference scheme: \"uri\"",
-        ),
-        (
-            PathNotebookError::ExecutionFailed("boom".into()),
-            "execution failed: boom",
-        ),
-        (
-            PathNotebookError::Timeout("msg-1".into()),
-            "reply deadline exceeded: msg-1",
-        ),
-        (
-            PathNotebookError::Adapter(Box::new(PathNotebookError::NotFound("x".into()))),
-            "adapter error: reference not found: x",
-        ),
-    ];
-    for (err, expected) in cases {
-        assert_eq!(err.to_string(), expected);
-    }
-    let err = PathNotebookError::Adapter(Box::new(PathNotebookError::Timeout("t".into())));
-    assert_eq!(
-        std::error::Error::source(&err).map(|s| s.to_string()),
-        Some("reply deadline exceeded: t".to_string())
-    );
-}
-
-// -- port defaults with a mock executor ------------------------------------------
-
-type CallLog = Rc<RefCell<Vec<(EntityMap, Option<EntityMap>)>>>;
-
-/// A mock executor: records each (reference, args) and returns a fixed entity.
-struct MockExecutor {
-    calls: CallLog,
-    result: EntityMap,
-}
-
-impl MockExecutor {
-    fn new(result: EntityMap) -> Self {
-        MockExecutor {
-            calls: Rc::new(RefCell::new(Vec::new())) as CallLog,
-            result,
-        }
-    }
-}
-
-#[async_trait(?Send)]
-impl ReferenceExecutor for MockExecutor {
-    async fn execute(
-        &self,
-        reference: &EntityMap,
-        args: Option<&EntityMap>,
-    ) -> Result<EntityMap, PathNotebookError> {
-        self.calls
-            .borrow_mut()
-            .push((reference.clone(), args.cloned()));
-        Ok(self.result.clone())
-    }
-}
+use super::client::MockExecutor;
 
 struct StubRegistry {
     registry: ComposedPathRegistry<EntityMap>,
@@ -304,7 +164,7 @@ fn registry_port_cases() {
     ];
     let mut report = TestReport::new(
         "registry_port_cases",
-        "PathNotebookRegistry default use cases with a mock ReferenceExecutor (src/domain/reference.rs)",
+        "PathNotebookRegistry default use cases with a mock ReferenceExecutor (src/domain/server.rs)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);
