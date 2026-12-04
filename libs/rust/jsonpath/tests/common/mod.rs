@@ -5,7 +5,7 @@
 //! `#[path]` from the adapters crate root).
 #![allow(dead_code, unused_macros, unused_imports)]
 
-use dyn_rt_path::domain::{PathSegment, RecursiveDescentSegments};
+use dyn_rt_jsonpath::domain::{PathSegment, RecursiveDescentSegments};
 
 /// Case for the three split steps: source path -> expected parts.
 pub struct SplitCase {
@@ -87,8 +87,8 @@ pub(crate) use render_case;
 // Shared path-pattern fixtures for the registry/lineage suites (ADR 0009)
 // ---------------------------------------------------------------------------
 
-use dyn_rt_path::domain::PathPattern;
-use dyn_rt_path::{
+use dyn_rt_jsonpath::domain::PathPattern;
+use dyn_rt_jsonpath::{
     json_path_index_selector_segment, json_path_key_selector_segment, json_path_root_segment,
     json_path_wildcard_segment, new_recursive_descent_segment, new_recursive_descent_segments,
 };

@@ -3,10 +3,12 @@
 //! `ComposedNotebookRuntime` (the one default runtime, which does the hint
 //! routing itself).
 
+use dyn_rt_jsonpath::adapters::regex_tokenizer::RegexPathTokenizer;
+use dyn_rt_jsonpath::{
+    ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path,
+};
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{EntityMap, NotebookRuntime};
-use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
-use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
 use dyn_rt_rust_fn::{FnKernel, FnLocator};
 
 use crate::adapters::locators::cell_ref::CellRefLocator;

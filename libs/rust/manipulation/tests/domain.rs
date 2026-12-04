@@ -1,12 +1,12 @@
 //! Data-driven suite for the manipulation DOMAIN layer (ADR 0004/0009):
 //! the path cursor (src/domain.rs) and the error vocabulary (src/error.rs).
 
-use dyn_rt_manipulation::domain::PathCursor;
-use dyn_rt_manipulation::error::ManipulationError;
-use dyn_rt_path::{
+use dyn_rt_jsonpath::{
     RecursiveDescentSegment, RecursiveDescentSegments, json_path_key_selector_segment,
     json_path_root_segment,
 };
+use dyn_rt_manipulation::domain::PathCursor;
+use dyn_rt_manipulation::error::ManipulationError;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// Builds a synthetic parsed path with `groups` groups, the first group

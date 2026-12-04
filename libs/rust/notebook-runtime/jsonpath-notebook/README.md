@@ -1,6 +1,6 @@
 # dyn-rt-jsonpath-notebook
 
-The dyn-rt **jsonpath-notebook module**: the standard for **JSONPath-keyed locator references** — a `PathRegistry<EntityMap>` (from `dyn-rt-path`) whose values are _locator references_ (`{scheme, …props, locators?, kernels?}`), executed through a `NotebookRuntime` (ADR 0011). This is how the dyn-rt modules embed "notebook-backed hooks" at JSONPaths: schema validators/converters, metadatamodel field/group hooks, UI event handlers, custom chart/map drawers — anything that wants a path-keyed registry of executable references.
+The dyn-rt **jsonpath-notebook module**: the standard for **JSONPath-keyed locator references** — a `PathRegistry<EntityMap>` (from `dyn-rt-jsonpath`) whose values are _locator references_ (`{scheme, …props, locators?, kernels?}`), executed through a `NotebookRuntime` (ADR 0011). This is how the dyn-rt modules embed "notebook-backed hooks" at JSONPaths: schema validators/converters, metadatamodel field/group hooks, UI event handlers, custom chart/map drawers — anything that wants a path-keyed registry of executable references.
 
 ## The pieces
 
@@ -9,7 +9,7 @@ The dyn-rt **jsonpath-notebook module**: the standard for **JSONPath-keyed locat
 - **Port** (domain): `PathNotebookRegistry` — `registry()` + `runtime()` plus default use cases: `references_at(path)` (ALL pattern matches, best score first — the try-all walk order), `reference_at(path)` (best match), `run_at(path, args, include_default)` (locate + execute the best match; `include_default` triggers the explicit `default_reference()` slot when no pattern matches, else `LocatorError::NotFound`). No application layer: the defaults live on the port. Note: a root-level `$`/`$[*]` pattern is just the least specific pattern — it is never treated as "the default"; a default is always an explicit slot (`set_default` on the composed adapter) triggered by a flag.
 - **Adapters**: `CellRefLocator` (`cell-ref`; serves `cell` inline-cell references and delegates `fn` to the `dyn-rt-rust-fn` crate's `FnLocator`), `ComposedPathNotebookRuntime` (the ready-made wiring: registry + the one default `ComposedNotebookRuntime`). path-notebook registers NO router of its own — hint routing (the `locators`/`kernels` arrays, then scheme, tags, capabilities, then the default) lives in notebook-runtime's `ComposedNotebookRuntime`, which the registry adapter holds and exposes via `runtime()` / `runtime_mut()`.
 
-Matching is the path module's lineage scoring: exact paths first, then wildcards, then recursive descent, then root-level (least specific) — so a registry entry at `$.store.book[*].price` beats one at `$..price`. The "default" is NOT a `$` pattern: set it explicitly with `set_default(...)` and trigger it with `run_at(path, args, /* include_default = */ true)` only when no pattern matches.
+Matching is the jsonpath module's lineage scoring: exact paths first, then wildcards, then recursive descent, then root-level (least specific) — so a registry entry at `$.store.book[*].price` beats one at `$..price`. The "default" is NOT a `$` pattern: set it explicitly with `set_default(...)` and trigger it with `run_at(path, args, /* include_default = */ true)` only when no pattern matches.
 
 ## Example
 
@@ -18,7 +18,7 @@ use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
-use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
+use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
 
 let kernel = FnLocator::new().register(

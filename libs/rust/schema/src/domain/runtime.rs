@@ -13,7 +13,7 @@
 //! match and aggregates errors.
 
 use async_trait::async_trait;
-use dyn_rt_path::domain::RecursiveDescentSegments;
+use dyn_rt_jsonpath::domain::RecursiveDescentSegments;
 use dyn_rt_reflect::{EntityMap, Reflect, entity_map};
 
 use super::error::SchemaError;

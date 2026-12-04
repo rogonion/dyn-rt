@@ -6,7 +6,7 @@ use crate::common::{
     c_a_0, c_a_b, c_b_c, c_store_book_0_price, p_a_index0, p_a_wild, p_b_c, p_b_wild, p_desc_b,
     p_desc_book, p_desc_book_price, p_root, p_root_wild,
 };
-use dyn_rt_path::domain::{ScoreFields, score_pattern};
+use dyn_rt_jsonpath::domain::{ScoreFields, score_pattern};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct ScoreProbe {

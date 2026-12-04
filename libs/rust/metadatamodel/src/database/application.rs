@@ -10,8 +10,8 @@
 //! - each field's `group:path_key` template is post-processed (core's
 //!   `data_path`) into the actual JSONPath to the field's data.
 
+use dyn_rt_jsonpath::{AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegments};
 use dyn_rt_manipulation::application::DynObject;
-use dyn_rt_path::{AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectKind};
 use dyn_rt_schema::SchemaRuntime;
 

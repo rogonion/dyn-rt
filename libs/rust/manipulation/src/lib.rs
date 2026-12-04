@@ -5,7 +5,7 @@
 //! - `domain`: the path cursor used while walking a parsed JSONPath
 //! - `application`: the `get` / `set` / `delete` use cases over
 //!   `&dyn Reflect` / `&mut dyn Reflect`, taking a parsed
-//!   [`dyn_rt_path::RecursiveDescentSegments`], plus [`DynObject`] — the
+//!   [`dyn_rt_jsonpath::RecursiveDescentSegments`], plus [`DynObject`] — the
 //!   stateful entrypoint wrapper (borrowed or owned source, optional schema
 //!   runtime, JSONPath accepted as text or parsed segments)
 //! - `adapters`: string-path entry points (parse via path's regex

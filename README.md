@@ -23,7 +23,7 @@ See `docs/architecture/ADRs/` for the decisions and
 
 | Module             | Rust crate                                  | npm (via `@dyn-rt/dyn-rt`)        | What it does                                                                                                                                                                                                     |
 | ------------------ | ------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path`             | `dyn-rt-path`                               | `path`                            | JSONPath parsing/resolution over any reflected tree                                                                                                                                                              |
+| `jsonpath`         | `dyn-rt-jsonpath`                           | `jsonpath`                        | JSONPath parsing/resolution over any reflected tree                                                                                                                                                              |
 | `reflect`          | `dyn-rt-reflect` (+ `reflect-derive`)       | `reflect`                         | General-purpose runtime reflection over native types (Rust rolls its own; TS uses runtime introspection)                                                                                                         |
 | `schema`           | `dyn-rt-schema`                             | `schema`                          | Schemas over reflected data: validate + convert                                                                                                                                                                  |
 | `manipulation`     | `dyn-rt-manipulation`                       | `manipulation`                    | `DynObject` entrypoint: get / set / delete / forEach at a JSONPath, deep-equal                                                                                                                                   |
@@ -35,7 +35,7 @@ See `docs/architecture/ADRs/` for the decisions and
 
 ```
 libs/       one crate/package per module (ADR 0007): shared, test-support (dev-only),
-            path, reflect, schema, manipulation, metadatamodel, notebook-runtime —
+            jsonpath, reflect, schema, manipulation, metadatamodel, notebook-runtime —
             each with src/{domain, application, adapters} inside
             (metadatamodel: one subdir per subdomain, each domain/application/adapters)
 libs/schemas/  language-neutral JSON Schema assets shared by both ports:

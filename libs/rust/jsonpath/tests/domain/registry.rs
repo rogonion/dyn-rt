@@ -4,8 +4,8 @@
 //! tests/adapters/composed_registry.rs. ADR 0004/0009.)
 
 use crate::common::{p_a_b, pattern};
-use dyn_rt_path::domain::{PathPattern, PathRegistryError};
-use dyn_rt_path::{
+use dyn_rt_jsonpath::domain::{PathPattern, PathRegistryError};
+use dyn_rt_jsonpath::{
     json_path_key_selector_segment, json_path_root_segment, new_recursive_descent_segment,
     new_recursive_descent_segments,
 };
@@ -66,8 +66,8 @@ fn registry_vocabulary_cases() {
         VocabCase {
             test_title: Some("filter selectors are rejected as invalid".to_string()),
             run: || {
-                let outcome = PathPattern::new(dyn_rt_path::parse_path(
-                    &dyn_rt_path::RegexPathTokenizer,
+                let outcome = PathPattern::new(dyn_rt_jsonpath::parse_path(
+                    &dyn_rt_jsonpath::RegexPathTokenizer,
                     "$.a[?(@.x > 1)]",
                 ));
                 VocabProbe {

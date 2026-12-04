@@ -1,7 +1,7 @@
 //! Cases for `src/domain/provider.rs`: the `SchemaProvider` PORT — registry
 //! getters and the `set_*` swaps — via `ComposedSchemaProvider`.
 
-use dyn_rt_path::{RegexPathTokenizer, parse_path};
+use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaProvider;
 use dyn_rt_schema::domain::provider::SchemaProvider;

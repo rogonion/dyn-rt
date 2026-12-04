@@ -12,7 +12,7 @@ use (ADR 0003):
 
 | Feature (module)         | What it provides                                                                                                                                   |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path` (default)         | JSONPath parsing/resolution over any reflected tree                                                                                                |
+| `jsonpath` (default)     | JSONPath parsing/resolution over any reflected tree                                                                                                |
 | `reflect` (default)      | Runtime reflection over native types (`Reflect*` traits, `dyn-rt-reflect` + `reflect-derive`)                                                      |
 | `schema` (default)       | Converter/validator registries keyed by JSONPath (ADR 0014)                                                                                        |
 | `manipulation` (default) | `DynObject`: get / set / delete / for_each at a JSONPath; `are_equal`                                                                              |
@@ -47,7 +47,7 @@ cargo run -p dyn-rt --example schema_deser --features deser
 **Full per-module examples (verified, incl. complex nested shapes):**
 <https://github.com/rogonion/dyn-rt/tree/main/docs/examples/rust> —
 [shared](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/shared.md) ·
-[path](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/path.md) ·
+[path](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/jsonpath.md) ·
 [reflect](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/reflect.md) ·
 [schema](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/schema.md) ·
 [manipulation](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/manipulation.md) ·

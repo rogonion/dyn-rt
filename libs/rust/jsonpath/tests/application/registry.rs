@@ -1,9 +1,9 @@
 //! Application suite for `src/application/registry.rs`: register_path —
 //! parse-time registration into a PathRegistry (ADR 0004/0009).
 
-use dyn_rt_path::adapters::ComposedPathRegistry;
-use dyn_rt_path::domain::{PathRegistry, SetMode};
-use dyn_rt_path::{RegexPathTokenizer, register_path};
+use dyn_rt_jsonpath::adapters::ComposedPathRegistry;
+use dyn_rt_jsonpath::domain::{PathRegistry, SetMode};
+use dyn_rt_jsonpath::{RegexPathTokenizer, register_path};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct RegisterOutcome {

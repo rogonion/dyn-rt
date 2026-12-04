@@ -10,9 +10,9 @@ keywords = ["dynamic-runtime", "jsonpath", "reflection", "schema", "metadata-mod
 categories = ["data-structures", "parsing", "encoding"]
 
 [features]
-default = ["path", "schema", "manipulation", "reflect"]
-path = ["dep:dyn-rt-path"]
-schema = ["dep:dyn-rt-schema", "path", "reflect"]
+default = ["jsonpath", "schema", "manipulation", "reflect"]
+jsonpath = ["dep:dyn-rt-jsonpath"]
+schema = ["dep:dyn-rt-schema", "jsonpath", "reflect"]
 manipulation = ["dep:dyn-rt-manipulation", "schema", "reflect"]
 # text deserialization (serde json/yaml/toml) into reflect-able values
 deser = ["dep:dyn-rt-schema", "dyn-rt-schema/deser"]
@@ -35,7 +35,7 @@ notebook-runtime-file-store = ["notebook-runtime", "dyn-rt-notebook-runtime/file
 rust-fn = ["dep:dyn-rt-rust-fn", "notebook-runtime"]
 # the jsonpath-notebook module (ADR 0013): the standard for JSONPath-keyed locator
 # references — a PathRegistry of references executed through a NotebookRuntime
-jsonpath-notebook = ["dep:dyn-rt-jsonpath-notebook", "notebook-runtime", "path"]
+jsonpath-notebook = ["dep:dyn-rt-jsonpath-notebook", "notebook-runtime", "jsonpath"]
 
 [[example]]
 name = "schema_deser"
@@ -47,7 +47,7 @@ required-features = ["metadatamodel", "schema-rust-fn", "jsonpath-notebook"]
 
 [dependencies]
 dyn-rt-manipulation = { path = "../../../libs/rust/manipulation", version = "2.0.0", optional = true }
-dyn-rt-path = { path = "../../../libs/rust/path", version = "2.0.0", optional = true }
+dyn-rt-jsonpath = { path = "../../../libs/rust/jsonpath", version = "2.0.0", optional = true }
 dyn-rt-schema = { path = "../../../libs/rust/schema", version = "2.0.0", optional = true }
 dyn-rt-metadatamodel = { path = "../../../libs/rust/metadatamodel", version = "2.0.0", optional = true }
 dyn-rt-notebook-runtime = { path = "../../../libs/rust/notebook-runtime/core", version = "2.0.0", optional = true }

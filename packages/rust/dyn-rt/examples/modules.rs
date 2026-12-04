@@ -28,7 +28,7 @@ fn main() {
     };
 
     // -- path: parse a JSONPath into segments (Display renders it back) ----
-    let segments = dyn_rt::path::parse("$.ID[0]");
+    let segments = dyn_rt::jsonpath::parse("$.ID[0]");
     println!("path: {segments}");
 
     // -- reflect: runtime reflection over a native struct -------------------
@@ -51,11 +51,11 @@ fn main() {
             ),
         ),
     );
-    let path = dyn_rt::path::parse("$.ID[0]");
+    let path = dyn_rt::jsonpath::parse("$.ID[0]");
     let has = runtime.has_converter_at(&path, false);
     println!("schema has_converter_at $.ID[0]: {has}");
     let converted = block_on(runtime.convert_at(
-        &dyn_rt::path::parse("$.nope"),
+        &dyn_rt::jsonpath::parse("$.nope"),
         &dyn_rt::reflect::box_reflect(1i64),
         &ConvertOptions::new(),
     ));

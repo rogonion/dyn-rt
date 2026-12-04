@@ -11,7 +11,7 @@
 
 use std::rc::Rc;
 
-use dyn_rt_path::{RegexPathTokenizer, parse_path};
+use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_schema::SchemaRuntime;
 

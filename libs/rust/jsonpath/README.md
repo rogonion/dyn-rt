@@ -1,9 +1,9 @@
-# dyn-rt-path
+# dyn-rt-jsonpath
 
-JSONPath parsing into a deconstructed AST (`RecursiveDescentSegments`) via named regexes (`RegexPathTokenizer` adapter), with `Display` rendering back to path text. Keys, indexes (incl. negative), slices, unions, wildcards, recursive descent. Filter selectors intentionally unsupported. Also home to the `PathRegistry` port — a named, insertion-ordered store of canonical path patterns with a `LineageIndex` attached (family tree + score matching; default adapters `ComposedPathRegistry` + `TrieLineageIndex`). Usable independently; facade: `dyn_rt::path`.
+JSONPath parsing into a deconstructed AST (`RecursiveDescentSegments`) via named regexes (`RegexPathTokenizer` adapter), with `Display` rendering back to path text. Keys, indexes (incl. negative), slices, unions, wildcards, recursive descent. Filter selectors intentionally unsupported. Also home to the `PathRegistry` port — a named, insertion-ordered store of canonical path patterns with a `LineageIndex` attached (family tree + score matching; default adapters `ComposedPathRegistry` + `TrieLineageIndex`). Usable independently; facade: `dyn_rt::jsonpath`.
 
 ```rust
-use dyn_rt::path;
+use dyn_rt::jsonpath;
 
 let segments = path::parse("$.store.book[0].title");
 assert_eq!(segments.to_string(), "$.store.book[0].title");
@@ -22,7 +22,7 @@ index hooks); a merged single-structure adapter can implement the port
 directly.
 
 ```rust
-use dyn_rt::path::{self, ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, register_path};
+use dyn_rt::jsonpath::{self, ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, register_path};
 
 let mut registry = ComposedPathRegistry::new();
 
@@ -47,6 +47,6 @@ let up = registry.lineage().find(&price, &FindConfig::new(Direction::Up).include
 assert_eq!(up[0], "book");
 ```
 
-Full examples: <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/path.md>
+Full examples: <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/jsonpath.md>
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

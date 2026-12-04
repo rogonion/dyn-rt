@@ -2,8 +2,8 @@
 //! `src/domain/reference.rs` — `entry_args`, `result_value`, the options builders
 //! and `ValidationOutcome`.
 
-use dyn_rt_path::RegexPathTokenizer;
-use dyn_rt_path::application::parse_path;
+use dyn_rt_jsonpath::RegexPathTokenizer;
+use dyn_rt_jsonpath::application::parse_path;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 use dyn_rt_schema::domain::{
     ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, result_value,
@@ -24,7 +24,7 @@ macro_rules! domain_case {
     };
 }
 
-fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {
+fn path(source: &str) -> dyn_rt_jsonpath::domain::RecursiveDescentSegments {
     parse_path(&RegexPathTokenizer, source)
 }
 

@@ -1,7 +1,7 @@
 //! Domain layer: the JSONPath AST and the [`PathTokenizer`] port in
 //! [`parse`], the ordered path-entry [`PathRegistry`] in [`registry`], and
 //! the [`LineageIndex`] port (family tree + score matching) in [`lineage`].
-//! All are re-exported flat, so `dyn_rt_path::domain::X` keeps working
+//! All are re-exported flat, so `dyn_rt_jsonpath::domain::X` keeps working
 //! regardless of the file split.
 
 pub mod lineage;

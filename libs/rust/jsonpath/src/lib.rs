@@ -1,4 +1,4 @@
-//! dyn-rt path module — one crate, hexagon inside (ADR 0007):
+//! dyn-rt jsonpath module — one crate, hexagon inside (ADR 0007):
 //!
 //! - `domain/`: `parse` (the JSONPath AST + the [`domain::PathTokenizer`]
 //!   port), `registry` (the [`domain::PathRegistry`] port + pattern/entry

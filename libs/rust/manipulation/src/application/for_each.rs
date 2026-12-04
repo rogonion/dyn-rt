@@ -6,7 +6,7 @@
 //! members, slices) applies here too. The callback returns `false` to stop
 //! the iteration early (go's `IfValueFoundInObject` bool).
 
-use dyn_rt_path::RecursiveDescentSegments;
+use dyn_rt_jsonpath::RecursiveDescentSegments;
 use dyn_rt_reflect::Reflect;
 
 use super::get;

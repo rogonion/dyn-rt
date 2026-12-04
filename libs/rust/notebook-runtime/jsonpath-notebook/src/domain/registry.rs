@@ -6,10 +6,10 @@
 //! `adapters/registry/`.
 
 use async_trait::async_trait;
+use dyn_rt_jsonpath::domain::{MatchHit, PathEntry, PathRegistry, RecursiveDescentSegments};
 use dyn_rt_notebook_runtime::domain::{
     EntityMap, LocatorError, NotebookRuntime, NotebookRuntimeError,
 };
-use dyn_rt_path::domain::{MatchHit, PathEntry, PathRegistry, RecursiveDescentSegments};
 
 /// Port: a registry of locator references (JSONPath pattern → reference
 /// entity) plus the notebook runtime that executes them, plus an OPTIONAL

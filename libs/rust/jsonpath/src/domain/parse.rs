@@ -232,7 +232,7 @@ impl fmt::Display for RecursiveDescentSegments {
 /// Tokenizer/splitter port used by the path parse use cases.
 ///
 /// Each method is one explicit step of the parse pipeline; implementations
-/// (e.g. the regex tokenizer in `dyn-rt-path (adapters)`) provide the actual
+/// (e.g. the regex tokenizer in `dyn-rt-jsonpath (adapters)`) provide the actual
 /// matching mechanics, named per step.
 pub trait PathTokenizer {
     /// Step 1: split a path on the recursive descent operator `..`,

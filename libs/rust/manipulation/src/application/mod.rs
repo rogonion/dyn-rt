@@ -20,7 +20,7 @@ pub use set::set;
 
 use std::any::TypeId;
 
-use dyn_rt_path::{PathSegment, PathSelector, RecursiveDescentSegments, SliceSelector};
+use dyn_rt_jsonpath::{PathSegment, PathSelector, RecursiveDescentSegments, SliceSelector};
 use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, ReflectStruct, TypeInfo, box_reflect};
 use dyn_rt_schema::convert_by_type_info;
 

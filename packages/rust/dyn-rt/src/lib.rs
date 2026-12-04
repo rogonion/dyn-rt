@@ -10,7 +10,7 @@
 //! One crate, one module per context/feature so dependents only build what
 //! they use (ADR 0003). Module layout per ADR 0007:
 //!
-//! - `path` (feature `path`, in default): JSONPath parsing/resolution over
+//! - `path` (feature `jsonpath`, in default): JSONPath parsing/resolution over
 //!   any reflected tree.
 //! - `schema` (feature `schema`, in default): schemas over reflected data.
 //! - `manipulation` (feature `manipulation`, in default): `DynObject` +
@@ -31,15 +31,17 @@ pub mod reflect {
     pub use dyn_rt_reflect::*;
 }
 
-#[cfg(feature = "path")]
-pub mod path {
+#[cfg(feature = "jsonpath")]
+pub mod jsonpath {
     //! JSONPath over any reflected tree: AST (domain), parse use cases
     //! (application), regex tokenizer (adapters).
-    pub use dyn_rt_path::adapters::{ComposedPathRegistry, RegexPathTokenizer, TrieLineageIndex};
-    pub use dyn_rt_path::application::{parse::*, registry::*};
-    pub use dyn_rt_path::domain::*;
+    pub use dyn_rt_jsonpath::adapters::{
+        ComposedPathRegistry, RegexPathTokenizer, TrieLineageIndex,
+    };
+    pub use dyn_rt_jsonpath::application::{parse::*, registry::*};
+    pub use dyn_rt_jsonpath::domain::*;
     // AST constructor macros (for writing path tables, e.g. in tests)
-    pub use dyn_rt_path::{
+    pub use dyn_rt_jsonpath::{
         json_path_index_selector_segment, json_path_key_selector_segment, json_path_root_segment,
         json_path_slice_selector_segment, json_path_union_selector_segment,
         json_path_wildcard_segment, new_recursive_descent_segment, new_recursive_descent_segments,

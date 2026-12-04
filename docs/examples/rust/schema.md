@@ -23,7 +23,7 @@ real app you would use your own executor.
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
-use dyn_rt::path::SetMode;
+use dyn_rt::jsonpath::SetMode;
 use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
@@ -43,7 +43,7 @@ converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), 
 let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
-let path = dyn_rt::path::parse("$.price");
+let path = dyn_rt::jsonpath::parse("$.price");
 let converted = block_on(runtime.convert_at(&path, &box_reflect(1.5f64), &ConvertOptions::new()))?;
 assert_eq!(converted.reflect_scalar_i64(), Some(150));
 ```
@@ -58,7 +58,7 @@ returns `{value: converted}` (or the whole entity), a validator returns
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 # use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
-# use dyn_rt::path::SetMode;
+# use dyn_rt::jsonpath::SetMode;
 # use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 # use dyn_rt::schema::ComposedSchemaRuntime;
@@ -80,12 +80,12 @@ converters.register_ref("wild", "$.a.*", fn_ref("triple", entity_map! {}), SetMo
 let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
-let path = dyn_rt::path::parse("$.a.b");
+let path = dyn_rt::jsonpath::parse("$.a.b");
 let got = block_on(runtime.convert_at(&path, &box_reflect(5i64), &ConvertOptions::new()))?;
 assert_eq!(got.reflect_scalar_i64(), Some(10));
 
 // no entry at $.x and no default slot set -> NoConverter
-let err = block_on(runtime.convert_at(&dyn_rt::path::parse("$.x"), &box_reflect(1i64), &ConvertOptions::new().include_default(true))).err().unwrap();
+let err = block_on(runtime.convert_at(&dyn_rt::jsonpath::parse("$.x"), &box_reflect(1i64), &ConvertOptions::new().include_default(true))).err().unwrap();
 assert!(matches!(err, SchemaError::NoConverter { .. }));
 ```
 
@@ -95,7 +95,7 @@ assert!(matches!(err, SchemaError::NoConverter { .. }));
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 # use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
-# use dyn_rt::path::SetMode;
+# use dyn_rt::jsonpath::SetMode;
 # use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 # use dyn_rt::schema::ComposedSchemaRuntime;
@@ -118,7 +118,7 @@ let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converte
 // the static walk over collection kinds dispatches the registry at each
 // concrete path: {a: {b: -1}} -> one error at $.a.b
 let data = entity_map! { "a" => entity_map! { "b" => box_reflect(-1i64) } };
-let root = dyn_rt::path::parse("$");
+let root = dyn_rt::jsonpath::parse("$");
 let outcome = block_on(validate_tree(&runtime, &data, &root, &ValidateOptions::new()))?;
 assert!(!outcome.valid());
 assert_eq!(outcome.errors.len(), 1);

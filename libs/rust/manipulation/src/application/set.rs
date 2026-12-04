@@ -10,7 +10,9 @@
 //!
 //! Returns the number of values set.
 
-use dyn_rt_path::{PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments};
+use dyn_rt_jsonpath::{
+    PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments,
+};
 use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, TypeInfo, as_sequence_mut};
 use dyn_rt_schema::{ConvertOptions, SchemaRuntime, convert_by_type_info};
 
@@ -58,7 +60,7 @@ pub async fn set(
 /// The concrete JSONPath of the current walk position: root + `path`.
 fn concrete_path(path: &[PathSegment]) -> RecursiveDescentSegments {
     let mut group = vec![PathSegment {
-        access_strategy: dyn_rt_path::domain::AccessStrategy::Mixed,
+        access_strategy: dyn_rt_jsonpath::domain::AccessStrategy::Mixed,
         selector: PathSelector::Root,
     }];
     group.extend_from_slice(path);

@@ -2,7 +2,7 @@
 //! recursive-descent group and which segment within the group is current
 //! (port of go-json's `internal.PathSegmentsIndexes`).
 
-/// Position while walking a [`dyn_rt_path::RecursiveDescentSegments`].
+/// Position while walking a [`dyn_rt_jsonpath::RecursiveDescentSegments`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PathCursor {
     /// Index of the current recursive-descent group (`..`-separated part).
@@ -24,14 +24,14 @@ impl PathCursor {
     }
 
     /// Whether the cursor sits on the very last segment of the whole path.
-    pub fn is_terminal(&self, groups: &dyn_rt_path::RecursiveDescentSegments) -> bool {
+    pub fn is_terminal(&self, groups: &dyn_rt_jsonpath::RecursiveDescentSegments) -> bool {
         self.collection == groups.0[self.recursive].0.len().saturating_sub(1)
             && self.recursive == self.last_recursive
     }
 
     /// Whether the cursor sits on the last segment of its group (so the next
     /// group begins at a `..` boundary).
-    pub fn is_group_end(&self, groups: &dyn_rt_path::RecursiveDescentSegments) -> bool {
+    pub fn is_group_end(&self, groups: &dyn_rt_jsonpath::RecursiveDescentSegments) -> bool {
         self.collection == groups.0[self.recursive].0.len().saturating_sub(1)
     }
 

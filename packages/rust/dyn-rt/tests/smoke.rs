@@ -1,9 +1,9 @@
 //! Inline smoke test for the facade re-exports (ADR 0004 tier 3: this is not
 //! data — it just proves the `dyn-rt` crate wiring exposes the module APIs;
 //! the data-driven suites live in each module crate, e.g.
-//! `libs/rust/path/tests/`).
+//! `libs/rust/jsonpath/tests/`).
 
-use dyn_rt::path::{
+use dyn_rt::jsonpath::{
     self, json_path_index_selector_segment, json_path_key_selector_segment, json_path_root_segment,
     new_recursive_descent_segment, new_recursive_descent_segments,
 };
@@ -11,7 +11,7 @@ use dyn_rt::reflect::{self, Reflect};
 
 #[test]
 fn facade_exposes_json_path_and_reflect() {
-    let segments = path::parse("$.store.book[0].title");
+    let segments = jsonpath::parse("$.store.book[0].title");
     assert_eq!(segments.to_string(), "$.store.book[0].title",);
     assert_eq!(
         segments,

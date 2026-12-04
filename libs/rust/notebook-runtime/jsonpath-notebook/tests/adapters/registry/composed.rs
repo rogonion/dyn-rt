@@ -3,12 +3,12 @@
 //! patterns, query them score-ordered via the `PathNotebookRegistry` default
 //! methods, and `run_at` the best match through the runtime (fn kernel).
 
+use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_jsonpath_notebook::adapters::composed::ComposedPathNotebookRuntime;
 use dyn_rt_jsonpath_notebook::domain::PathNotebookRegistry;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
-use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -38,7 +38,7 @@ fn fixture_registry() -> ComposedPathNotebookRuntime {
     nb
 }
 
-fn path(src: &str) -> dyn_rt_path::RecursiveDescentSegments {
+fn path(src: &str) -> dyn_rt_jsonpath::RecursiveDescentSegments {
     parse_path(&RegexPathTokenizer, src)
 }
 

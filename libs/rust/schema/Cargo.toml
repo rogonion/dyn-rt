@@ -23,7 +23,7 @@ deser = [
 rust-fn = ["dep:dyn-rt-rust-fn"]
 
 [dependencies]
-dyn-rt-path = { path = "../path", version = "2.0.0" }
+dyn-rt-jsonpath = { path = "../jsonpath", version = "2.0.0" }
 dyn-rt-jsonpath-notebook = { path = "../notebook-runtime/jsonpath-notebook", version = "2.0.0" }
 dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
 # async_trait(?Send) desugars async fns in traits into boxed futures — a

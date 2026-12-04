@@ -1,6 +1,6 @@
 [package]
-name = "dyn-rt-path"
-description = "dyn-rt path module: JSONPath AST (domain), parse use cases (application), regex tokenizer (adapters). Usable independently."
+name = "dyn-rt-jsonpath"
+description = "dyn-rt jsonpath module: JSONPath AST (domain), parse use cases (application), regex tokenizer (adapters). Usable independently."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

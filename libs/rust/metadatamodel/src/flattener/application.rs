@@ -7,8 +7,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use dyn_rt_jsonpath::RecursiveDescentSegments;
 use dyn_rt_manipulation::application::DynObject;
-use dyn_rt_path::RecursiveDescentSegments;
 use dyn_rt_reflect::{Reflect, ReflectRef};
 
 /// Boxed future: `recursive_convert` recurses over the conversion tree

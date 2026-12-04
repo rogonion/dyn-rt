@@ -6,7 +6,7 @@
 //! (descending, so indices stay valid), a struct field is reset to its zero
 //! value. Returns the number of values deleted.
 
-use dyn_rt_path::{PathSelector, RecursiveDescentSegments};
+use dyn_rt_jsonpath::{PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectRefMut};
 
 use super::{

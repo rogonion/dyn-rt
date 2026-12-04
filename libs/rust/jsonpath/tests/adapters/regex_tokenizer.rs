@@ -2,8 +2,8 @@
 //! steps of the tokenizer port.
 
 use crate::common::{SplitCase, split_case};
-use dyn_rt_path::RegexPathTokenizer;
-use dyn_rt_path::domain::PathTokenizer;
+use dyn_rt_jsonpath::RegexPathTokenizer;
+use dyn_rt_jsonpath::domain::PathTokenizer;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 #[test]

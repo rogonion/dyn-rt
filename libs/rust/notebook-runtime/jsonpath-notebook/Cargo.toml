@@ -9,7 +9,7 @@ homepage.workspace = true
 readme = "README.md"
 
 [dependencies]
-dyn-rt-path = { path = "../../path", version = "2.0.0" }
+dyn-rt-jsonpath = { path = "../../jsonpath", version = "2.0.0" }
 dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
 dyn-rt-notebook-runtime = { path = "../core", version = "2.0.0" }
 dyn-rt-rust-fn = { path = "../rust-fn", version = "2.0.0" }

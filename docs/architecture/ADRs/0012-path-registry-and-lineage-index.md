@@ -61,3 +61,7 @@ byte-for-byte).
   registry.
 - Cross-language parity is by mirroring the same case tables (ADR 0004), with
   insertion order as the defined iteration order.
+
+## Amendment (2.0 line) — the module is renamed `jsonpath` (`dyn-rt-jsonpath`)
+
+The crate/folder move from `libs/rust/path` to `libs/rust/jsonpath` and the crate is renamed `dyn-rt-jsonpath`; the facade feature `path` is now `jsonpath` (`dyn_rt::jsonpath`). "path" alone was not descriptive next to "jsonpath" (ADR 0011 amendment 14 made the same call for path-notebook → jsonpath-notebook). Type names (`PathRegistry`, `PathEntry`, `RecursiveDescentSegments`, `parse_path`, …) are unchanged — only the module identity. The TS port keeps `path` until its 2.0 mirror lands.

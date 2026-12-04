@@ -11,7 +11,7 @@ use std::pin::Pin;
 
 use crate::domain::SchemaError;
 use crate::domain::{ConvertOptions, SchemaRuntime, ValidateOptions, ValidationOutcome};
-use dyn_rt_path::domain::{
+use dyn_rt_jsonpath::domain::{
     AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments,
 };
 use dyn_rt_reflect::{

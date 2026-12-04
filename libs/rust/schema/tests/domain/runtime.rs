@@ -2,8 +2,8 @@
 //! cases (`has_*_at`, vacuous-valid `validate_at`, `NoConverter` `convert_at`)
 //! via `ComposedSchemaRuntime`.
 
+use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::box_reflect;
 use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;

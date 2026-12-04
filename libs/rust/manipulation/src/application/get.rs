@@ -5,7 +5,7 @@
 //! multi-match selectors and a single value otherwise — here unified as a
 //! `Vec` of references into the source).
 
-use dyn_rt_path::{PathSelector, RecursiveDescentSegments};
+use dyn_rt_jsonpath::{PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectRef};
 
 use super::{
@@ -172,7 +172,7 @@ fn selector_get<'a>(
 /// Selects union members: keys against maps/structs, indices against sequences.
 fn union_select<'a>(
     value: &'a dyn Reflect,
-    members: &[dyn_rt_path::PathSegment],
+    members: &[dyn_rt_jsonpath::PathSegment],
 ) -> Result<Vec<&'a dyn Reflect>, ManipulationError> {
     let mut selected = Vec::new();
     match value.reflect_ref() {

@@ -2,8 +2,8 @@
 //! `DynObject` entrypoint wrapper — text vs parsed-segment path inputs,
 //! borrowed vs owned source, schema attachment, get/set/delete/for_each.
 
+use dyn_rt_jsonpath::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
 use dyn_rt_manipulation::application::{DynObject, are_equal};
-use dyn_rt_path::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_test_support::{TestReport, new_test_title};
 use serde_json::json;

@@ -9,7 +9,7 @@
 //! future access-index module can be held here as an optional field for
 //! direct-access execution.
 
-use dyn_rt_path::{
+use dyn_rt_jsonpath::{
     RecursiveDescentSegment, RecursiveDescentSegments, RegexPathTokenizer, parse_path,
 };
 use dyn_rt_reflect::Reflect;

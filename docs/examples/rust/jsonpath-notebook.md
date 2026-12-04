@@ -22,7 +22,7 @@ use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::entity_map;
-use dyn_rt::path::{SetMode, parse};
+use dyn_rt::jsonpath::{SetMode, parse};
 use dyn_rt::jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
 
 let kernel = FnLocator::new().register(
@@ -50,7 +50,7 @@ use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::entity_map;
-use dyn_rt::path::{SetMode, parse};
+use dyn_rt::jsonpath::{SetMode, parse};
 use dyn_rt::jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
 
 let kernel = FnLocator::new().register(
@@ -84,7 +84,7 @@ use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_inline, handler};
 use dyn_rt::notebook_runtime::entity_map;
-use dyn_rt::path::{SetMode, parse};
+use dyn_rt::jsonpath::{SetMode, parse};
 use dyn_rt::jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
 
 let mut nb = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
@@ -109,7 +109,7 @@ use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::{NotebookRuntime, box_reflect, entity_map, kernel_id_of};
-use dyn_rt::path::{SetMode, parse};
+use dyn_rt::jsonpath::{SetMode, parse};
 use dyn_rt::jsonpath_notebook::{CELL_REF_ID, ComposedPathNotebookRuntime, PathNotebookRegistry};
 
 let fn_locator = FnLocator::new().register(

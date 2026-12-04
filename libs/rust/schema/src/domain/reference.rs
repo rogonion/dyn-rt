@@ -10,7 +10,7 @@
 //! error). A converter returns `Ok(entity)` whose `value` prop is the
 //! converted value (else the whole entity — [`result_value`]).
 
-use dyn_rt_path::domain::RecursiveDescentSegments;
+use dyn_rt_jsonpath::domain::RecursiveDescentSegments;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
 /// The args every registry entry (a notebook handler) receives at a concrete

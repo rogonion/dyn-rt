@@ -1,7 +1,7 @@
-# Examples — `path` (Rust)
+# Examples — `jsonpath` (Rust)
 
-Module crate: `dyn-rt-path` (`libs/rust/path`), facade `dyn_rt::path`.
-Feature `path` (in `default`).
+Module crate: `dyn-rt-jsonpath` (`libs/rust/jsonpath`), facade `dyn_rt::jsonpath`.
+Feature `jsonpath` (in `default`).
 
 Parses JSONPath strings into a deconstructed AST (`RecursiveDescentSegments`)
 via named regexes (`RegexPathTokenizer` adapter), and every AST node has a
@@ -10,7 +10,7 @@ via named regexes (`RegexPathTokenizer` adapter), and every AST node has a
 ## Parsing
 
 ```rust
-use dyn_rt::path::{self, RegexPathTokenizer, parse_path};
+use dyn_rt::jsonpath::{self, RegexPathTokenizer, parse_path};
 
 let segments = path::parse("$.store.book[0].title");
 println!("{segments}"); // $.store.book[0].title
@@ -22,7 +22,7 @@ let same = parse_path(&RegexPathTokenizer, "$.store.book[0].title");
 ## Selector kinds
 
 ```rust
-use dyn_rt::path;
+use dyn_rt::jsonpath;
 
 println!("{}", path::parse("$[0,-1]"));    // union incl. negative index: $[0,-1]
 println!("{}", path::parse("$.a[1:8:2]"));  // slice: $.a[1:8:2]
@@ -41,7 +41,7 @@ Filter selectors (`[?(@.price < 10)]`) are intentionally not supported; the
 token parses as an unrecognized bracket key instead of failing:
 
 ```rust
-use dyn_rt::path;
+use dyn_rt::jsonpath;
 
 let segs = path::parse("$[?(@.price < 10)]");
 println!("{segs}"); // $['?(@.price < 10)']
@@ -50,7 +50,7 @@ println!("{segs}"); // $['?(@.price < 10)']
 ## Single-segment extraction
 
 ```rust
-use dyn_rt::path::{RegexPathTokenizer, extract_segment};
+use dyn_rt::jsonpath::{RegexPathTokenizer, extract_segment};
 
 let seg = extract_segment(&RegexPathTokenizer, "[0]");
 println!("{seg}"); // [0]
@@ -73,7 +73,7 @@ registration. Registration goes through `register_path` (application), which
 parses + validates + sets in one step:
 
 ```rust
-use dyn_rt::path::{ComposedPathRegistry, PathRegistry, RegexPathTokenizer, SetMode, register_path};
+use dyn_rt::jsonpath::{ComposedPathRegistry, PathRegistry, RegexPathTokenizer, SetMode, register_path};
 
 let mut registry = ComposedPathRegistry::new();
 register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", 0, SetMode::FailIfExists).unwrap();
@@ -85,7 +85,7 @@ assert!(register_path(&RegexPathTokenizer, &mut registry, "alias", "$['store']['
 // ...and so does re-registering a name under FailIfExists
 assert!(register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", 9, SetMode::FailIfExists).is_err());
 // Override replaces the same-named entry in place (insertion order kept)
-registry.set("book", dyn_rt::path::PathPattern::new(dyn_rt::path::parse("$.store.book")).unwrap(), 42, SetMode::Override).unwrap();
+registry.set("book", dyn_rt::jsonpath::PathPattern::new(dyn_rt::jsonpath::parse("$.store.book")).unwrap(), 42, SetMode::Override).unwrap();
 assert_eq!(registry.get("book").unwrap().value, 42);
 assert_eq!(registry.names(), vec!["book", "price", "rootwild"]);
 ```
@@ -112,7 +112,7 @@ and `$..book..price` join the lineage result at their effective depths.
 ### Lineage queries — nearest first
 
 ```rust
-use dyn_rt::path::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
+use dyn_rt::jsonpath::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
 
 let mut registry = ComposedPathRegistry::new();
 for (name, p) in [("root", "$"), ("a", "$.a"), ("ab", "$.a.b"), ("abc", "$.a.b.c"), ("ax", "$.a.x")] {
@@ -140,7 +140,7 @@ assert_eq!(near, vec!["ab", "a", "abc"]);
 Descent patterns join the lineage via the descent index:
 
 ```rust
-use dyn_rt::path::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
+use dyn_rt::jsonpath::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
 
 let mut registry = ComposedPathRegistry::new();
 for (name, p) in [("root", "$"), ("book", "$.store.book"), ("descbook", "$..book"), ("descprice", "$..book..price")] {
@@ -171,7 +171,7 @@ explicitly designates (e.g. the default slot in [jsonpath-notebook.md](jsonpath-
 never inferred from `$` or `*`.
 
 ```rust
-use dyn_rt::path::{ComposedPathRegistry, PathPattern, PathRegistry, SetMode, parse};
+use dyn_rt::jsonpath::{ComposedPathRegistry, PathPattern, PathRegistry, SetMode, parse};
 
 let mut registry = ComposedPathRegistry::new();
 for (name, p) in [("bexact", "$.b.c"), ("bwild", "$.b.*"), ("desc", "$..b"), ("rootwild", "$[*]")] {

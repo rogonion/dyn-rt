@@ -7,8 +7,8 @@ use crate::common::{
     c_b_c, c_store_book_0_price, p_a, p_a_b, p_a_b_c, p_a_x, p_b_c, p_b_wild, p_desc_b,
     p_desc_book, p_desc_book_price, p_root, p_root_wild, p_store_book,
 };
-use dyn_rt_path::adapters::ComposedPathRegistry;
-use dyn_rt_path::domain::{Direction, FindConfig, PathPattern, PathRegistry, SetMode};
+use dyn_rt_jsonpath::adapters::ComposedPathRegistry;
+use dyn_rt_jsonpath::domain::{Direction, FindConfig, PathPattern, PathRegistry, SetMode};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// Fixture: registry + index kept in sync by the adapter itself.
@@ -69,7 +69,7 @@ struct LineageCase {
 }
 
 /// DFS pre-order collect of the snapshot's edge labels (virtual root skipped).
-fn tree_edge_list(node: &dyn_rt_path::domain::LineageNode, out: &mut Vec<String>) {
+fn tree_edge_list(node: &dyn_rt_jsonpath::domain::LineageNode, out: &mut Vec<String>) {
     if !node.edge.is_empty() {
         out.push(node.edge.clone());
     }

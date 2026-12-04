@@ -208,11 +208,11 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 name = "dyn-rt"
 version = "2.0.0"
 dependencies = [
+ "dyn-rt-jsonpath",
  "dyn-rt-jsonpath-notebook",
  "dyn-rt-manipulation",
  "dyn-rt-metadatamodel",
  "dyn-rt-notebook-runtime",
- "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-rust-fn",
  "dyn-rt-schema",
@@ -220,12 +220,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-jsonpath"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "regex",
+]
+
+[[package]]
 name = "dyn-rt-jsonpath-notebook"
 version = "2.0.0"
 dependencies = [
  "async-trait",
+ "dyn-rt-jsonpath",
  "dyn-rt-notebook-runtime",
- "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-rust-fn",
  "dyn-rt-test-support",
@@ -235,7 +244,7 @@ dependencies = [
 name = "dyn-rt-manipulation"
 version = "2.0.0"
 dependencies = [
- "dyn-rt-path",
+ "dyn-rt-jsonpath",
  "dyn-rt-reflect",
  "dyn-rt-schema",
  "dyn-rt-test-support",
@@ -246,8 +255,8 @@ dependencies = [
 name = "dyn-rt-metadatamodel"
 version = "2.0.0"
 dependencies = [
+ "dyn-rt-jsonpath",
  "dyn-rt-manipulation",
- "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-schema",
  "dyn-rt-test-support",
@@ -265,15 +274,6 @@ dependencies = [
  "dyn-rt-test-support",
  "jsonschema",
  "serde_json",
-]
-
-[[package]]
-name = "dyn-rt-path"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "regex",
 ]
 
 [[package]]
@@ -310,9 +310,9 @@ name = "dyn-rt-schema"
 version = "2.0.0"
 dependencies = [
  "async-trait",
+ "dyn-rt-jsonpath",
  "dyn-rt-jsonpath-notebook",
  "dyn-rt-notebook-runtime",
- "dyn-rt-path",
  "dyn-rt-reflect",
  "dyn-rt-rust-fn",
  "dyn-rt-schema",

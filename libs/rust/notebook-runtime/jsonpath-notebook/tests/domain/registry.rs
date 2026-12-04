@@ -4,12 +4,12 @@
 //! with an fn kernel (no fns registered — only lookup behavior is exercised
 //! here; execution is covered by the adapter suites).
 
+use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt_jsonpath_notebook::domain::registry::PathNotebookRegistry;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
 use dyn_rt_notebook_runtime::domain::{LocatorError, NotebookRuntimeError};
-use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_reflect::entity_map;
 use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_test_support::{TestReport, new_test_title};

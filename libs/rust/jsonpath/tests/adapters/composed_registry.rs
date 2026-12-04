@@ -4,8 +4,8 @@
 //! (ADR 0004/0009).
 
 use crate::common::{p_a, p_a_b, p_a_b_c, p_a_x, p_a_z, p_root};
-use dyn_rt_path::adapters::ComposedPathRegistry;
-use dyn_rt_path::domain::{Direction, FindConfig, PathRegistry, SetMode};
+use dyn_rt_jsonpath::adapters::ComposedPathRegistry;
+use dyn_rt_jsonpath::domain::{Direction, FindConfig, PathRegistry, SetMode};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// The standard fixture registry: $, $.a, $.a.b, $.a.b.c, $.a.x (insertion order).

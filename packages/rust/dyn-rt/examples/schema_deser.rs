@@ -5,10 +5,10 @@
 //!
 //! Run: cargo run -p dyn-rt --example schema_deser --features deser,schema-rust-fn,jsonpath-notebook
 
+use dyn_rt::jsonpath::SetMode;
 use dyn_rt::jsonpath_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
-use dyn_rt::path::SetMode;
 use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
 use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::schema::ComposedSchemaRuntime;
@@ -95,7 +95,7 @@ fn main() {
 
         // step 2: registry-driven conversion into the typed target (the `$`
         // entry runs at the root concrete path)
-        let root = dyn_rt::path::parse("$");
+        let root = dyn_rt::jsonpath::parse("$");
         let options = ConvertOptions::new();
         let converted =
             block_on(runtime.convert_at(&root, parsed.as_ref(), &options)).expect("convert");

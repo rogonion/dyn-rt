@@ -6,7 +6,7 @@ The schema module as **converter and validator registries keyed by JSONPath** (A
 use dyn_rt::notebook_runtime::adapters::block_on::block_on; // tests; or your own executor
 use dyn_rt::rust_fn::FnKernel;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
-use dyn_rt::path::SetMode;
+use dyn_rt::jsonpath::SetMode;
 use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
@@ -26,7 +26,7 @@ converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), 
 let validators = ComposedPathNotebookRuntime::with_fn(FnKernel::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
-let path = dyn_rt::path::parse("$.price");
+let path = dyn_rt::jsonpath::parse("$.price");
 let converted = block_on(runtime.convert_at(&path, &box_reflect(1.5f64), &ConvertOptions::new()))?;
 assert_eq!(converted.reflect_scalar_i64(), Some(150));
 ```

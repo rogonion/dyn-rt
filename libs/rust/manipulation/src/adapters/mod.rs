@@ -2,7 +2,7 @@
 //! tokenizer (the only place that crate's adapter is driven from here), then
 //! delegates to the application use cases.
 
-use dyn_rt_path::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
+use dyn_rt_jsonpath::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_schema::SchemaRuntime;
 

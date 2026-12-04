@@ -2,8 +2,8 @@
 //! ported from go-json's object/delete_test.go.
 
 use crate::common::*;
+use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_manipulation::application::{are_equal, delete};
-use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_test_support::{TestReport, new_test_title};
 use serde_json::{Value, json};
