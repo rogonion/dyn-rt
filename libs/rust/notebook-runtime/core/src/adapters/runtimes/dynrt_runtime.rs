@@ -62,7 +62,7 @@ impl DynRtNotebookRuntime {
     /// Register one source + one kernel and make them the defaults.
     pub fn with<S: SourceService + 'static, K: Kernel + 'static>(source: S, kernel: K) -> Self {
         let runtime = Self::new();
-        runtime.sources.register_default(Box::new(source));
+        runtime.sources.register_default(Rc::new(source));
         runtime.kernels.register_default(Rc::new(kernel));
         runtime
     }
@@ -140,7 +140,7 @@ impl NotebookRuntime for DynRtNotebookRuntime {
 
     fn set_source(&mut self, source: Box<dyn SourceService>) {
         // register (override same id) + make default
-        self.sources.register_default(source);
+        self.sources.register_default(Rc::from(source));
     }
 
     fn set_contents(&mut self, contents: Box<dyn ContentsService>) {
@@ -156,7 +156,7 @@ impl NotebookRuntime for DynRtNotebookRuntime {
     }
 
     fn register_source(&self, source: Box<dyn SourceService>) -> Result<(), NotebookRuntimeError> {
-        self.sources.register(source);
+        self.sources.register_boxed(source);
         Ok(())
     }
 

@@ -1,6 +1,6 @@
 //! `SourceRegistry` (ADR 0011 amendment 19): the DEFAULT searchable source
-//! registry — an insertion-ordered `Vec<(id, Box<dyn SourceService>)>` (a
-//! `HashMap<String, Box<dyn SourceService>>` would lose registration order)
+//! registry — an insertion-ordered `Vec<(id, Rc<dyn SourceService>)>` (a
+//! `HashMap<String, Rc<dyn SourceService>>` would lose registration order)
 //! plus a default, with the routing `pick` logic: ordered `sources` id hints,
 //! then `scheme` (descriptor `schemes`), then `language`, then ordered `tags`,
 //! then ordered `capabilities`, then the default. It implements
@@ -36,32 +36,36 @@ impl SourceRegistry {
         }
     }
 
-    /// A registry with one source, registered and set as the default.
-    pub fn with(source: Box<dyn SourceService>) -> Self {
+    /// A registry with one shared (`Rc`) source, registered and set as the default.
+    pub fn with(source: Rc<dyn SourceService>) -> Self {
         let registry = Self::new();
         registry.register_default(source);
         registry
     }
 
-    /// Register `source` under its `id()` (re-registering replaces in place,
-    /// keeping the position) and make it the default.
-    pub fn register_default(&self, source: Box<dyn SourceService>) {
+    /// Register a shared (`Rc`) source under its `id()` (re-registering
+    /// replaces in place, keeping the position) and make it the default.
+    /// Clone the `Rc` to keep a handle to the source after registering.
+    pub fn register_default(&self, source: Rc<dyn SourceService>) {
         let id = source.id().to_string();
         self.register(source);
         *self.default.borrow_mut() = Some(id);
     }
 
-    /// Register `source` under its `id()` (re-registering replaces in place).
-    pub fn register(&self, source: Box<dyn SourceService>) {
-        self.register_rc(Rc::from(source));
-    }
-
-    /// Register a shared (`Rc`) source under its `id()`.
-    pub fn register_rc(&self, source: Rc<dyn SourceService>) {
+    /// Register a shared (`Rc`) source under its `id()` (re-registering
+    /// replaces in place). Like the kernel/contents registries, registration
+    /// takes `Rc` so one instance can be shared across registries and kept as
+    /// a handle by the caller.
+    pub fn register(&self, source: Rc<dyn SourceService>) {
         let id = source.id().to_string();
         let mut sources = self.sources.borrow_mut();
         sources.retain(|(existing, _)| existing != &id);
         sources.push((id, source));
+    }
+
+    /// Register an owned (`Box`) source under its `id()`.
+    pub fn register_boxed(&self, source: Box<dyn SourceService>) {
+        self.register(Rc::from(source));
     }
 
     /// Remove the source registered under `id`. Returns whether it was there.

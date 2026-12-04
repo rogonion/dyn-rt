@@ -15,23 +15,30 @@ Register the leaf ports into the shared default runtime's registries (`DynRtNote
 rust-fn ships only the leaf adapters; the ONE default `DynRtNotebookRuntime` does the `retrieve → dispatch → execute` coordination. (`FnBackend::into_runtime()` is the shortcut for exactly this wiring.)
 
 ```rust
+use std::rc::Rc;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{DynRtNotebookRuntime, fn_ref, handler};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 use dyn_rt_rust_fn::{FnKernel, FnSource};
 
-let source = FnSource::new().register("add", &["a", "b"], handler(|_ctx, args| {
+// wrap each leaf port in an Rc ONCE: all three registries register Rc handles,
+// so registration clones are O(1) handle bumps — never deep clones — and you
+// keep a usable handle to the port afterwards
+let source = Rc::new(FnSource::new().register("add", &["a", "b"], handler(|_ctx, args| {
     Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
-}));
-// fn source as BOTH default contents and default source, fn kernel as default kernel
-let runtime = DynRtNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
+})));
+let runtime = DynRtNotebookRuntime::new();
+runtime.sources().register_default(source.clone()); // Rc<FnSource> -> Rc<dyn SourceService>
+runtime.contents_registry().register_default(source.clone()); // same instance also as contents
+runtime.kernels().register_default(Rc::new(FnKernel::new()));
+// (DynRtNotebookRuntime::with_contents(…) / FnBackend::into_runtime() are the
+//  consuming shortcuts for the same wiring)
 
 let result = block_on(runtime.run(&fn_ref("add", entity_map! { "a" => 1i64, "b" => 2i64 }))).unwrap();
 assert_eq!(result.get_i64("value"), Some(3));
 
-// manage more ports later through the runtime's registry-like methods (&self):
-// runtime.register_source(...); runtime.register_contents(...); runtime.register_kernel(...);
-// runtime.set_default_source("fn"); runtime.set_default_kernel("fn");
+// the handle is still yours — register more functions later:
+// source.register("sub", &["a", "b"], handler(...));
 ```
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

@@ -152,8 +152,8 @@ fn default_registries_cases() {
                 let mut mock = MockSource::new();
                 mock.add("nb", "c1", cell("c1"));
                 let registry = SourceRegistry::new();
-                registry.register(Box::new(CellRefSource::new()));
-                registry.register_default(Box::new(mock));
+                registry.register(Rc::new(CellRefSource::new()));
+                registry.register_default(Rc::new(mock));
                 // hint wins over scheme/default
                 let (id, _) = registry
                     .pick(&entity_map! { REF_SOURCES => vec!["cell-ref".to_string()], REF_SCHEME => "cell".to_string() })
@@ -248,7 +248,7 @@ fn default_registries_cases() {
             run: Box::new(|| {
                 let mut mock = MockSource::new();
                 mock.add("nb", "c1", cell("c1"));
-                let sources = Rc::new(SourceRegistry::with(Box::new(mock)));
+                let sources = Rc::new(SourceRegistry::with(Rc::new(mock)));
                 let proxy = ProxyContents::new(sources);
                 let retrieved = block_on(ContentsService::retrieve(
                     &proxy,
@@ -288,7 +288,7 @@ fn default_registries_cases() {
             run: Box::new(|| {
                 let mut mock = MockSource::new();
                 mock.add("nb", "c2", cell("c2"));
-                let sources = Rc::new(SourceRegistry::with(Box::new(mock)));
+                let sources = Rc::new(SourceRegistry::with(Rc::new(mock)));
                 let registry = ContentsRegistry::new(sources);
                 let retrieved = block_on(ContentsService::retrieve(
                     &registry,

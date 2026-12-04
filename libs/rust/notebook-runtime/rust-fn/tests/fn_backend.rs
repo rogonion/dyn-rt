@@ -24,7 +24,7 @@ use dyn_rt_notebook_runtime::domain::{
 use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of, set_dynrt};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_rust_fn::FN_ID;
-use dyn_rt_rust_fn::FnBackend;
+use dyn_rt_rust_fn::{FnBackend, FnSource};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 fn reference_fn(slug: &str, args: EntityMap) -> EntityMap {
@@ -633,6 +633,57 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 value: Some(1),
+                ..ProbeExpect::default()
+            },
+        },
+        FnCase {
+            test_title: Some(
+                "Rc handle pattern: one Rc<FnSource> registered as default source AND contents via handle clones; the kept handle registers more fns later"
+                    .to_string(),
+            ),
+            run: || {
+                let source = Rc::new(
+                    FnSource::new().register(
+                        "add",
+                        &["a", "b"],
+                        handler(|_ctx, args| {
+                            Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
+                        }),
+                    ),
+                );
+                let runtime = DynRtNotebookRuntime::new();
+                runtime.sources().register_default(source.clone());
+                runtime.contents_registry().register_default(source.clone());
+                runtime
+                    .kernels()
+                    .register_default(Rc::new(FnBackend::new().kernel));
+                // first run through the shared default runtime
+                let first = block_on(
+                    runtime.run(&reference_fn("add", entity_map! { "a" => 1i64, "b" => 2i64 })),
+                );
+                // the kept handle still registers into the SAME shared registry
+                source.registry().register(
+                    "mul",
+                    &["a", "b"],
+                    handler(|_ctx, args| {
+                        Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) * args.get_i64("b").unwrap_or(0) })
+                    }),
+                );
+                let second = block_on(
+                    runtime.run(&reference_fn("mul", entity_map! { "a" => 3i64, "b" => 4i64 })),
+                );
+                Probe {
+                    hook_log: vec![format!(
+                        "first={}",
+                        first.as_ref().ok().and_then(|r| r.get_i64("value")).unwrap_or(-1)
+                    )],
+                    value: second.as_ref().ok().and_then(|r| r.get_i64("value")),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                hook_log: Some(vec!["first=3".to_string()]),
+                value: Some(12),
                 ..ProbeExpect::default()
             },
         },
