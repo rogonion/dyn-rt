@@ -1,6 +1,6 @@
 //! Notebook-runtime domain (ADR 0011): the nbformat key contract, the shared
 //! adapter-level errors, and the PORTS — one file per port role under
-//! `ports/` (`locator`, `context`, `dispatcher`, `executor`, `runtime`), each
+//! `ports/` (`source`, `context`, `dispatcher`, `executor`, `runtime`), each
 //! owning its error enum. Std-only plus `dyn-rt-reflect` and `async-trait`
 //! (both std-only underneath — ADR 0002 amended); entity values are
 //! `Box<dyn Reflect>`.

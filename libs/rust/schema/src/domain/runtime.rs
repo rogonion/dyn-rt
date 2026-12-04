@@ -21,7 +21,7 @@ use super::provider::SchemaProvider;
 use super::reference::{
     ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, is_invalid, result_value,
 };
-use dyn_rt_jsonpath_notebook::domain::PathNotebookRegistry;
+use dyn_rt_jsonpath_notebook::domain::ContentsService;
 
 /// tree walks live in `application::walk`.
 #[async_trait(?Send)]
@@ -79,7 +79,7 @@ pub trait SchemaRuntime {
 
     /// `validate_at` with streaming: identical, but each entry execution
     /// streams its outputs as [`EventSink`](dyn_rt_notebook_runtime::domain::ports::channel::EventSink)
-    /// events into `sink` (see `PathNotebookRegistry::run_at_events`).
+    /// events into `sink` (see `ContentsService::run_at_events`).
     async fn validate_at_events(
         &self,
         path: &RecursiveDescentSegments,
@@ -148,7 +148,7 @@ pub trait SchemaRuntime {
 
     /// `convert_at` with streaming: identical, but each entry execution
     /// streams its outputs as [`EventSink`](dyn_rt_notebook_runtime::domain::ports::channel::EventSink)
-    /// events into `sink` (see `PathNotebookRegistry::run_at_events`).
+    /// events into `sink` (see `ContentsService::run_at_events`).
     async fn convert_at_events(
         &self,
         path: &RecursiveDescentSegments,
@@ -187,7 +187,7 @@ pub trait SchemaRuntime {
 /// `all_matches`, else the best; the explicit default last (or alone) when
 /// `include_default`.
 fn validator_refs<'a>(
-    registry: &'a dyn PathNotebookRegistry,
+    registry: &'a dyn ContentsService,
     path: &RecursiveDescentSegments,
     options: &ValidateOptions,
 ) -> Vec<&'a EntityMap> {
@@ -213,7 +213,7 @@ fn validator_refs<'a>(
 /// The converter references to run for `path` per `options`, score-ordered
 /// with the explicit default last when `include_default`.
 fn converter_refs<'a>(
-    registry: &'a dyn PathNotebookRegistry,
+    registry: &'a dyn ContentsService,
     path: &RecursiveDescentSegments,
     options: &ConvertOptions,
 ) -> Vec<&'a EntityMap> {

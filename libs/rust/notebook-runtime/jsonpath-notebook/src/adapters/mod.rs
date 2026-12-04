@@ -1,13 +1,13 @@
-//! Adapters, organized BY THE PORT THEY IMPLEMENT: `locators/`
-//! (`CellRefLocator` — notebook-runtime's `Locator` port) and `registry/`
-//! (`ComposedPathNotebookRuntime` — the `PathNotebookRegistry` port). There is
+//! Adapters, organized BY THE PORT THEY IMPLEMENT: `sources/`
+//! (`CellRefSource` — notebook-runtime's `SourceService` port) and `registry/`
+//! (`ComposedContentsService` — the `ContentsService` port). There is
 //! NO router adapter here: routing on the reference/cell hint arrays lives in
 //! notebook-runtime's one default runtime, `ComposedNotebookRuntime` (ADR
-//! 0011 amendment 11), which each `ComposedPathNotebookRuntime` holds and
-//! exposes via `PathNotebookRegistry::runtime()`. Re-exported flat.
+//! 0011 amendment 11), which each `ComposedContentsService` holds and
+//! exposes via `ContentsService::runtime()`. Re-exported flat.
 
-pub mod locators;
 pub mod registry;
+pub mod sources;
 
-pub use locators::*;
 pub use registry::*;
+pub use sources::*;

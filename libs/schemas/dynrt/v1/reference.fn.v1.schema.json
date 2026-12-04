@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "id": "https://schemas.dyn-rt.dev/dynrt/v1/reference.fn.v1.schema.json",
-  "title": "FnLocator reference (id \"fn\")",
-  "description": "Reference entity resolved by FnLocator (ADR 0011): {fn, args}. fn is the callable slug in the FnKernel registry; args is the call arguments entity (the locator moves it to metadata.dynrt.args of the produced callable cell). Rust consts: adapters::runtimes::{REF_FN, REF_ARGS} (= adapters::locators::fn_locator).",
+  "title": "FnSource reference (id \"fn\")",
+  "description": "Reference entity resolved by FnSource (ADR 0011): {fn, args}. fn is the callable slug in the FnKernel registry; args is the call arguments entity (the source moves it to metadata.dynrt.args of the produced callable cell). Rust consts: adapters::runtimes::{REF_FN, REF_ARGS} (= rust-fn crate (source.rs)).",
   "type": "object",
   "properties": {
     "fn": {
@@ -11,7 +11,7 @@
     "args": {
       "type": "object"
     },
-    "locator": {
+    "source": {
       "type": "string"
     },
     "dispatcher": {

@@ -4,7 +4,7 @@
 //! The metadata model is NOT a concrete struct: it is an [`EntityMap`] tree
 //! (entity maps / sequences / scalars / any reflected value), so it is
 //! extensible (unknown properties are carried along untouched) and its props
-//! can hold ANY reflected value — not just JSON — e.g. a hook locator
+//! can hold ANY reflected value — not just JSON — e.g. a hook source
 //! reference carrying a real in-program function. A *group* is an entity map;
 //! its fields live under the structural key [`FIELDS_KEY`], which is ALWAYS
 //! an array whose first element is the map mapping field-name →

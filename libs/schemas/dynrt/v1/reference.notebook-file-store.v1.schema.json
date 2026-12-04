@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "id": "https://schemas.dyn-rt.dev/dynrt/v1/reference.notebook-file-store.v1.schema.json",
-  "title": "NotebookFileStoreLocator reference (id \"notebook-file-store\")",
-  "description": "Reference entity resolved by NotebookFileStoreLocator (ADR 0011): {notebook, cell}. The notebook path must be relative inside the store root — no scheme, no absolute path, no \"..\" segments (also enforced in code). cell is a cell id (string) or a 0-based index (integer). Optional locator/dispatcher keys route the reference in polyglot compositions. Rust consts: domain::nbformat::{REF_NOTEBOOK, REF_CELL}, adapters::keys::{REF_LOCATOR, REF_DISPATCHER}.",
+  "title": "NotebookFileStoreSource reference (id \"notebook-file-store\")",
+  "description": "Reference entity resolved by NotebookFileStoreSource (ADR 0011): {notebook, cell}. The notebook path must be relative inside the store root — no scheme, no absolute path, no \"..\" segments (also enforced in code). cell is a cell id (string) or a 0-based index (integer). Optional source/dispatcher keys route the reference in polyglot compositions. Rust consts: domain::nbformat::{REF_NOTEBOOK, REF_CELL}, adapters::keys::{REF_SOURCE, REF_DISPATCHER}.",
   "type": "object",
   "properties": {
     "notebook": {
@@ -12,7 +12,7 @@
     "cell": {
       "type": ["string", "integer"]
     },
-    "locator": {
+    "source": {
       "type": "string"
     },
     "dispatcher": {

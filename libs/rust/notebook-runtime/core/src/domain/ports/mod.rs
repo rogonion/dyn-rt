@@ -1,10 +1,10 @@
 //! The ports (ADR 0011), ONE FILE PER PORT ROLE — each port file also owns
 //! that port's base error enum (ADR 0002: one error enum per port); the
 //! shared adapter-level errors stay in `super::error`. Implementations live
-//! in `adapters/`, grouped by the port they implement (`locators/`,
+//! in `adapters/`, grouped by the port they implement (`sources/`,
 //! `contexts/`, `kernels/`, `runtimes/`).
 //!
-//! The roles: [`Locator`] finds and resolves the cell to execute;
+//! The roles: [`SourceService`] finds and resolves the cell to execute;
 //! [`KernelDispatcher`] is the registry that resolves each cell to a concrete
 //! kernel, then executes it (dispatcher-provided [`Context`]); the
 //! [`NotebookCellExecutor`] executes exactly ONE located cell; the
@@ -30,12 +30,12 @@ pub mod channel;
 pub mod context;
 pub mod dispatcher;
 pub mod executor;
-pub mod locator;
 pub mod runtime;
+pub mod source;
 
 pub use channel::*;
 pub use context::*;
 pub use dispatcher::*;
 pub use executor::*;
-pub use locator::*;
 pub use runtime::*;
+pub use source::*;

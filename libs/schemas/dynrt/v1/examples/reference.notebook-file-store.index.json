@@ -1,5 +1,5 @@
 {
   "notebook": "hello.ipynb",
   "cell": 0,
-  "locator": "notebook-file-store"
+  "source": "notebook-file-store"
 }

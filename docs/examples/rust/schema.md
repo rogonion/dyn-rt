@@ -7,7 +7,7 @@ adapters need feature `deser`.
 
 Per ADR 0014 the schema module has no entity tree: it is **converter and
 validator registries keyed by JSONPath** — jsonpath-notebook registries (a
-`PathRegistry` of locator references + the executing notebook runtime), driven
+`PathRegistry` of source references + the executing notebook runtime), driven
 through a `SchemaRuntime` port whose `validate_at` / `convert_at` use cases are
 default methods on the port. Matching is closest-first by path score (exact >
 wildcard > descent > root-level); the explicit default slot runs only with
@@ -21,16 +21,16 @@ real app you would use your own executor.
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::rust_fn::FnLocator;
+use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::jsonpath::SetMode;
-use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
+use dyn_rt::jsonpath_notebook::ComposedContentsService;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 
 // a converter entry at $.price: dollars -> cents
-let kernel = FnLocator::new().register(
+let kernel = FnSource::new().register(
     "to_cents",
     &["value"],
     handler(|_ctx, args| {
@@ -38,9 +38,9 @@ let kernel = FnLocator::new().register(
         Ok(entity_map! { "value" => box_reflect((dollars * 100.0) as i64) })
     }),
 );
-let mut converters = ComposedPathNotebookRuntime::with_fn(kernel);
+let mut converters = ComposedContentsService::with_fn(kernel);
 converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+let validators = ComposedContentsService::with_fn(FnSource::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.price");
@@ -56,10 +56,10 @@ returns `{value: converted}` (or the whole entity), a validator returns
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::rust_fn::FnLocator;
+# use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::jsonpath::SetMode;
-# use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
+# use dyn_rt::jsonpath_notebook::ComposedContentsService;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 # use dyn_rt::schema::ComposedSchemaRuntime;
 # use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
@@ -72,12 +72,12 @@ use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 #     let v = args.get("value").unwrap().reflect_scalar_i64().unwrap();
 #     Ok(entity_map! { "value" => box_reflect(v * 3) })
 # });
-# let kernel = FnLocator::new().register("double", &["value"], double).register("triple", &["value"], triple);
+# let kernel = FnSource::new().register("double", &["value"], double).register("triple", &["value"], triple);
 // exact beats wildcard: $.a.b runs "double" (10), not "triple" (15)
-let mut converters = ComposedPathNotebookRuntime::with_fn(kernel);
+let mut converters = ComposedContentsService::with_fn(kernel);
 converters.register_ref("exact", "$.a.b", fn_ref("double", entity_map! {}), SetMode::FailIfExists)?;
 converters.register_ref("wild", "$.a.*", fn_ref("triple", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+let validators = ComposedContentsService::with_fn(FnSource::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.a.b");
@@ -93,16 +93,16 @@ assert!(matches!(err, SchemaError::NoConverter { .. }));
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::rust_fn::FnLocator;
+# use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::jsonpath::SetMode;
-# use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
+# use dyn_rt::jsonpath_notebook::ComposedContentsService;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 # use dyn_rt::schema::ComposedSchemaRuntime;
 # use dyn_rt::schema::{validate_tree, ValidateOptions};
 # use dyn_rt::schema::SchemaRuntime;
 // a validator at $..b (descent): value must be >= 0
-let kernel = FnLocator::new().register(
+let kernel = FnSource::new().register(
     "non_negative",
     &["value"],
     handler(|_ctx, args| {
@@ -110,9 +110,9 @@ let kernel = FnLocator::new().register(
         Ok(entity_map! { "valid" => box_reflect(v >= 0) })
     }),
 );
-let mut validators = ComposedPathNotebookRuntime::with_fn(kernel);
+let mut validators = ComposedContentsService::with_fn(kernel);
 validators.register_ref("b", "$..b", fn_ref("non_negative", entity_map! {}), SetMode::FailIfExists)?;
-let converters = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+let converters = ComposedContentsService::with_fn(FnSource::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 // the static walk over collection kinds dispatches the registry at each

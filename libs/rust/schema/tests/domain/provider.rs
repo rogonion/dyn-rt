@@ -2,7 +2,7 @@
 //! getters and the `set_*` swaps — via `ComposedSchemaProvider`.
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
-use dyn_rt_rust_fn::FnLocator;
+use dyn_rt_rust_fn::FnSource;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaProvider;
 use dyn_rt_schema::domain::provider::SchemaProvider;
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -22,8 +22,8 @@ fn schema_provider_port_cases() {
                 .to_string(),
         ),
         check: || {
-            let v = fn_registry_with(FnLocator::new(), &[("v", "$.a", "v")], None);
-            let c = fn_registry_with(FnLocator::new(), &[("c", "$.b", "c")], None);
+            let v = fn_registry_with(FnSource::new(), &[("v", "$.a", "v")], None);
+            let c = fn_registry_with(FnSource::new(), &[("c", "$.b", "c")], None);
             let mut provider = ComposedSchemaProvider::new(Box::new(v), Box::new(c));
             let p = parse_path(&RegexPathTokenizer, "$.a");
             if provider.validators().reference_at(&p).is_none() {
@@ -32,7 +32,7 @@ fn schema_provider_port_cases() {
             if provider.converters().reference_at(&p).is_some() {
                 return Some("converters() should not resolve $.a".to_string());
             }
-            let v2 = fn_registry_with(FnLocator::new(), &[("v2", "$.z", "v2")], None);
+            let v2 = fn_registry_with(FnSource::new(), &[("v2", "$.z", "v2")], None);
             provider.set_validators(Box::new(v2));
             if provider.validators().reference_at(&p).is_some() {
                 return Some("after set_validators the old entry should be gone".to_string());

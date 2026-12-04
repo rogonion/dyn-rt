@@ -1,4 +1,4 @@
-//! `PathNotebookRegistry`-port adapters.
+//! `ContentsService`-port adapters.
 
 pub mod composed;
 

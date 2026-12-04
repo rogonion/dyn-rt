@@ -45,13 +45,13 @@ pub const HOOK_BEGIN: &str = "begin";
 pub const HOOK_OUTPUT: &str = "output";
 pub const HOOK_END: &str = "end";
 
-/// Reference routing keys: which locator / dispatcher a reference or cell
+/// Reference routing keys: which source / dispatcher a reference or cell
 /// targets (a polyglot runtime routes on these plus each port's `id()`).
-pub const REF_LOCATOR: &str = "locator";
+pub const REF_SOURCE: &str = "source";
 pub const REF_DISPATCHER: &str = "dispatcher";
 
 /// Reference key: the scheme that says how the reference is resolved
-/// (`"fn"`, `"cell"`, `"nb"`, …) — polyglot locators route on it.
+/// (`"fn"`, `"cell"`, `"nb"`, …) — polyglot sources route on it.
 pub const REF_SCHEME: &str = "scheme";
 
 /// Scheme value: the reference carries the cell inline (`{"cell": {…}}`).
@@ -59,22 +59,22 @@ pub const SCHEME_CELL: &str = "cell";
 /// Scheme value: an in-program fn reference (`{"fn": slug | <InlineHandler>}`).
 pub const SCHEME_FN: &str = "fn";
 
-/// Reference key: ordered locator-id HINTS (`["cell-ref", "fn"]`). Optional;
+/// Reference key: ordered source-id HINTS (`["cell-ref", "fn"]`). Optional;
 /// absent means default routing. Copied into the cell as
-/// `metadata.dynrt.locators`.
-pub const REF_LOCATORS: &str = "locators";
+/// `metadata.dynrt.sources`.
+pub const REF_SOURCES: &str = "sources";
 
 /// Reference key: ordered kernel-id HINTS (`["fn"]`). Optional; absent means
 /// the cell's contract decides. Copied into the cell as `metadata.dynrt.kernels`.
 pub const REF_KERNELS: &str = "kernels";
 
-/// Standard descriptor entity keys — every locator/dispatcher identifies
+/// Standard descriptor entity keys — every source/dispatcher identifies
 /// itself with an entity using these (dispatchers expose theirs via
 /// `dynrt:dispatcher.descriptor` / `dynrt:dispatcher.kernels`).
 pub const DESC_ID: &str = "id";
-/// `"locator"` | `"dispatcher"`.
+/// `"source"` | `"dispatcher"`.
 pub const DESC_KIND: &str = "kind";
-/// Locators: the reference schemes they serve (e.g. `["file"]`).
+/// Sources: the reference schemes they serve (e.g. `["file"]`).
 pub const DESC_SCHEMES: &str = "schemes";
 /// Kernels: the execution kinds they serve (e.g. `["callable"]`).
 pub const DESC_CONTRACTS: &str = "contracts";
@@ -97,10 +97,10 @@ pub const REF_CAPABILITIES: &str = "capabilities";
 /// `metadata.dynrt.language`.
 pub const REF_LANGUAGE: &str = "language";
 
-/// Descriptor key: the tags a locator/dispatcher declares (e.g. `["fn"]`).
+/// Descriptor key: the tags a source/dispatcher declares (e.g. `["fn"]`).
 pub const DESC_TAGS: &str = "tags";
-/// Descriptor key: the capabilities a locator/dispatcher declares (e.g.
-/// `["registry"]` for a locator that owns a fn registry).
+/// Descriptor key: the capabilities a source/dispatcher declares (e.g.
+/// `["registry"]` for a source that owns a fn registry).
 pub const DESC_CAPABILITIES: &str = "capabilities";
 
 /// Reference key: the fn slug to call (`{scheme:"fn", fn:"slug", args}`).

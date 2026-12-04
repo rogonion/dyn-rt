@@ -1,17 +1,17 @@
 # Examples — `jsonpath-notebook` (Rust)
 
-Module crate: `dyn-rt-jsonpath-notebook` (`libs/rust/notebook-runtime/jsonpath-notebook`, ADR 0013), in the `dyn-rt` facade as feature `jsonpath-notebook` (`dyn_rt::jsonpath_notebook`). The module is the standard for **path-keyed locator references**: a `PathRegistry<EntityMap>` whose values are references (`{scheme, …props, locators?, kernels?}`), executed through a `NotebookRuntime` (ADR 0011). Every snippet below was executed against the current code; the ports' futures are non-`Send` by design, so examples drive them with the std-only `adapters::block_on::block_on`.
+Module crate: `dyn-rt-jsonpath-notebook` (`libs/rust/notebook-runtime/jsonpath-notebook`, ADR 0013), in the `dyn-rt` facade as feature `jsonpath-notebook` (`dyn_rt::jsonpath_notebook`). The module is the **path-keyed contents service**: a `PathRegistry<EntityMap>` whose values are references (`{scheme, …props, sources?, kernels?}`), executed through a `NotebookRuntime` (ADR 0011). Every snippet below was executed against the current code; the ports' futures are non-`Send` by design, so examples drive them with the std-only `adapters::block_on::block_on`.
 
 ## The moving parts
 
-| Piece                         | Role                                                                                                                                                                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| reference                     | an open `EntityMap`: `scheme` + scheme props (`fn`, `args`, `cell`, …) + OPTIONAL ordered hint arrays `locators` / `kernels` (port `id()`s)                                                                                       |
-| `PathNotebookRegistry`        | the PORT (domain): `registry()` + `runtime()` + default use cases `references_at` / `reference_at` / `run_at` — no application layer                                                                                              |
-| `CellRefLocator` (`cell-ref`) | serves `cell` (inline cell at the `cell` prop) and delegates `fn` (slug or inline handler); stamps the hints into the cell                                                                                                        |
-| `ComposedPathNotebookRuntime` | the ready-made wiring: registry + the one default `ComposedNotebookRuntime`; `with_fn(fn_locator)` = `cell-ref` locator (whose `fn_locator` owns the fn registry) + a plain `FnKernel`, both registered as the runtime's defaults |
+| Piece                        | Role                                                                                                                                                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| reference                    | an open `EntityMap`: `scheme` + scheme props (`fn`, `args`, `cell`, …) + OPTIONAL ordered hint arrays `sources` / `kernels` (port `id()`s)                                                                                     |
+| `ContentsService`            | the PORT (domain): `registry()` + `runtime()` + default use cases `references_at` / `reference_at` / `cell_at` / `run_at` — no application layer                                                                               |
+| `CellRefSource` (`cell-ref`) | serves `cell` (inline cell at the `cell` prop) and delegates `fn` (slug or inline handler); stamps the hints into the cell                                                                                                     |
+| `ComposedContentsService`    | the ready-made wiring: registry + the one default `ComposedNotebookRuntime`; `with_fn(fn_source)` = `cell-ref` source (whose `fn_source` owns the fn registry) + a plain `FnKernel`, both registered as the runtime's defaults |
 
-jsonpath-notebook ships **no router of its own**: hint routing (the `locators` / `kernels` arrays, then `scheme`, `language`, `tags`, `capabilities`, then the default port) is done by notebook-runtime's `ComposedNotebookRuntime` itself (ADR 0011 amendment 11), which the registry adapter holds — reachable via `runtime()` / `runtime_mut()` (`register_locator` / `register_kernel` / `set_default_*`). The resolved ids are stamped at `metadata.dynrt.locator` / `.kernel`.
+jsonpath-notebook ships **no router of its own**: hint routing (the `sources` / `kernels` arrays, then `scheme`, `language`, `tags`, `capabilities`, then the default port) is done by notebook-runtime's `ComposedNotebookRuntime` itself (ADR 0011 amendment 11), which the registry adapter holds — reachable via `runtime()` / `runtime_mut()` (`register_source` / `register_kernel` / `set_default_*`). The resolved ids are stamped at `metadata.dynrt.source` / `.kernel`.
 
 A **default is explicit, never a `$` pattern**: `set_default(reference)` sets the default slot; `run_at(path, args, include_default)` triggers it only when no pattern matches. A root-level `$` / `$[*]` entry is just the least specific pattern (ADR 0012).
 
@@ -19,18 +19,18 @@ A **default is explicit, never a `$` pattern**: `set_default(reference)` sets th
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::rust_fn::FnLocator;
+use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::entity_map;
 use dyn_rt::jsonpath::{SetMode, parse};
-use dyn_rt::jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
+use dyn_rt::jsonpath_notebook::{ComposedContentsService, ContentsService};
 
-let kernel = FnLocator::new().register(
+let kernel = FnSource::new().register(
     "normalize",
     &["value"],
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("value").unwrap_or(0) * 100 })),
 );
-let mut nb = ComposedPathNotebookRuntime::with_fn(kernel);
+let mut nb = ComposedContentsService::with_fn(kernel);
 nb.register_ref("book-price", "$.store.book[*].price", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists).unwrap();
 nb.register_ref("price-anywhere", "$..price", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists).unwrap();
 nb.set_default(fn_ref("normalize", entity_map! {})); // the EXPLICIT default slot
@@ -47,18 +47,18 @@ assert_eq!(nb.reference_at(&concrete).unwrap().name, "book-price");
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::rust_fn::FnLocator;
+use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::entity_map;
 use dyn_rt::jsonpath::{SetMode, parse};
-use dyn_rt::jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
+use dyn_rt::jsonpath_notebook::{ComposedContentsService, ContentsService};
 
-let kernel = FnLocator::new().register(
+let kernel = FnSource::new().register(
     "normalize",
     &["value"],
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("value").unwrap_or(0) * 100 })),
 );
-let mut nb = ComposedPathNotebookRuntime::with_fn(kernel);
+let mut nb = ComposedContentsService::with_fn(kernel);
 nb.register_ref("book-price", "$.store.book[*].price", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists).unwrap();
 nb.set_default(fn_ref("normalize", entity_map! {}));
 
@@ -72,7 +72,7 @@ let out = block_on(nb.run_at(&other, Some(&entity_map! { "value" => 2i64 }), tru
 assert_eq!(out.get_i64("value"), Some(200));
 // ...otherwise it is an explicit NotFound (no implicit default from `$`)
 let err = block_on(nb.run_at(&other, None, false)).unwrap_err();
-assert!(err.to_string().contains("locator: reference not found: $.cart.total"));
+assert!(err.to_string().contains("source: reference not found: $.cart.total"));
 ```
 
 ## Inline handler references (in-program only)
@@ -81,13 +81,13 @@ assert!(err.to_string().contains("locator: reference not found: $.cart.total"));
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::rust_fn::FnLocator;
+use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_inline, handler};
 use dyn_rt::notebook_runtime::entity_map;
 use dyn_rt::jsonpath::{SetMode, parse};
-use dyn_rt::jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
+use dyn_rt::jsonpath_notebook::{ComposedContentsService, ContentsService};
 
-let mut nb = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+let mut nb = ComposedContentsService::with_fn(FnSource::new());
 nb.register_ref(
     "inline",
     "$.inline.x",
@@ -101,32 +101,32 @@ assert_eq!(out.get_i64("value"), Some(42));
 
 ## Hint routing: the shared default runtime picks the sub-ports
 
-Register extra ports on the registry's runtime (`runtime_mut()`); a reference's `locators` hint picks the locator, the `kernels` hint (stamped into the cell) picks the dispatcher at `prepare`, and the resolved ids are stamped on the cell:
+Register extra ports on the registry's runtime (`runtime_mut()`); a reference's `sources` hint picks the source, the `kernels` hint (stamped into the cell) picks the dispatcher at `prepare`, and the resolved ids are stamped on the cell:
 
 ```rust
-use dyn_rt::rust_fn::{FN_ID, FnLocator};
+use dyn_rt::rust_fn::{FN_ID, FnSource};
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};
+use dyn_rt::notebook_runtime::adapters::keys::{REF_KERNELS, REF_SOURCES};
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::{NotebookRuntime, box_reflect, entity_map, kernel_id_of};
 use dyn_rt::jsonpath::{SetMode, parse};
-use dyn_rt::jsonpath_notebook::{CELL_REF_ID, ComposedPathNotebookRuntime, PathNotebookRegistry};
+use dyn_rt::jsonpath_notebook::{CELL_REF_ID, ComposedContentsService, ContentsService};
 
-let fn_locator = FnLocator::new().register(
+let fn_source = FnSource::new().register(
     "mul",
     &["a", "b"],
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) * args.get_i64("b").unwrap_or(0) })),
 );
-// defaults: cell-ref locator (wrapping fn_locator, which OWNS the registry) + fn kernel
-let mut nb = ComposedPathNotebookRuntime::with_fn(fn_locator.clone());
-// register the bare fn locator (id "fn") on the same shared runtime — its clone
+// defaults: cell-ref source (wrapping fn_source, which OWNS the registry) + fn kernel
+let mut nb = ComposedContentsService::with_fn(fn_source.clone());
+// register the bare fn source (id "fn") on the same shared runtime — its clone
 // SHARES the registry
-nb.runtime_mut().register_locator(Box::new(fn_locator)).unwrap();
-nb.runtime_mut().set_default_locator(CELL_REF_ID).unwrap();
+nb.runtime_mut().register_source(Box::new(fn_source)).unwrap();
+nb.runtime_mut().set_default_source(CELL_REF_ID).unwrap();
 
-// a reference whose locators hint names "fn" routes through the fn locator
+// a reference whose sources hint names "fn" routes through the fn source
 let mut reference = fn_ref("mul", entity_map! { "a" => 3i64, "b" => 4i64 });
-reference.insert(REF_LOCATORS, box_reflect(vec![FN_ID.to_string()]));
+reference.insert(REF_SOURCES, box_reflect(vec![FN_ID.to_string()]));
 reference.insert(REF_KERNELS, box_reflect(vec![FN_ID.to_string()]));
 nb.register_ref("math.mul", "$.math.mul", reference.clone(), SetMode::FailIfExists).unwrap();
 
@@ -142,4 +142,4 @@ An unknown `metadata.dynrt.kernel` hint is an explicit `NotFound` (never a silen
 
 ## Custom ports in a jsonpath-notebook
 
-`ComposedPathNotebookRuntime::new(locator, dispatcher)` accepts ANY `Locator` + `KernelDispatcher` — implement the ports as in [notebook-runtime.md](notebook-runtime.md) (custom store, custom executor, host capabilities via `Context`), register their references at paths, and the same `references_at` / `run_at` use cases work unchanged. Each consumer (schema validator/converter registries, metadatamodel hooks, UI event handlers) defines its own rules for its jsonpath-notebook — e.g. mixing callable fns and remotely-fetched script cells — by choosing its own locators/dispatchers.
+`ComposedContentsService::new(source, dispatcher)` accepts ANY `SourceService` + `KernelDispatcher` — implement the ports as in [notebook-runtime.md](notebook-runtime.md) (custom store, custom executor, host capabilities via `Context`), register their references at paths, and the same `references_at` / `run_at` use cases work unchanged. Each consumer (schema validator/converter registries, metadatamodel hooks, UI event handlers) defines its own rules for its jsonpath-notebook — e.g. mixing callable fns and remotely-fetched script cells — by choosing its own sources/dispatchers.

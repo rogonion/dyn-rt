@@ -225,7 +225,7 @@ fn dynrt_schema_asset_cases() {
             expect_valid: true,
         },
         AssetCase {
-            test_title: Some("notebook-file-store locator descriptor validates".to_string()),
+            test_title: Some("notebook-file-store source descriptor validates".to_string()),
             schema: "descriptor.v1.schema.json",
             example: "examples/descriptor.notebook-file-store.json",
             expect_valid: true,

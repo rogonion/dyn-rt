@@ -1,7 +1,7 @@
 //! Testkit fakes for the notebook-runtime ports — together a complete mock notebook runtime to
 //! wire into `NotebookRuntime::new` in tests and examples.
 //!
-//! - `MockLocator`: map-backed `Locator` (reference `{notebook, cell}` → key).
+//! - `MockSource`: map-backed `SourceService` (reference `{notebook, cell}` → key).
 //! - `MockKernel`: a small registry — `script` cells get canned
 //!   nbformat-keyed output entities, `callable` cells (`metadata.dynrt.fn`
 //!   slug) dispatch to a [`Handler`]. It drives the `dynrt:hooks` hooks
@@ -36,9 +36,9 @@ use crate::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
 };
 use crate::domain::{
-    CapabilityNotFound, Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator,
-    LocatorError, NotebookCellExecutor, NotebookCellExecutorError, PreparedCell, box_reflect,
-    kernel_id_of, set_dynrt,
+    CapabilityNotFound, Context, EntityMap, KernelDispatcher, KernelDispatcherError,
+    NotebookCellExecutor, NotebookCellExecutorError, PreparedCell, SourceError, SourceService,
+    box_reflect, kernel_id_of, set_dynrt,
 };
 use crate::entity_map;
 
@@ -76,16 +76,16 @@ fn cnf(key: &str) -> KernelDispatcherError {
 }
 
 // ---------------------------------------------------------------------------
-// MockLocator: reference entity {notebook, cell} → key "notebook/cell"
+// MockSource: reference entity {notebook, cell} → key "notebook/cell"
 // ---------------------------------------------------------------------------
 
-pub struct MockLocator {
+pub struct MockSource {
     pub cells: HashMap<String, EntityMap>,
 }
 
-impl MockLocator {
+impl MockSource {
     pub fn new() -> Self {
-        MockLocator {
+        MockSource {
             cells: HashMap::new(),
         }
     }
@@ -96,26 +96,26 @@ impl MockLocator {
     }
 }
 
-impl Default for MockLocator {
+impl Default for MockSource {
     fn default() -> Self {
         Self::new()
     }
 }
 
 #[async_trait(?Send)]
-impl Locator for MockLocator {
+impl SourceService for MockSource {
     fn id(&self) -> &str {
         "mock"
     }
 
-    async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
+    async fn retrieve(&self, reference: &EntityMap) -> Result<EntityMap, SourceError> {
         let notebook = reference.get_str("notebook").unwrap_or("");
         let cell = reference.get_str("cell").unwrap_or("");
         let key = format!("{notebook}/{cell}");
         self.cells
             .get(&key)
             .cloned()
-            .ok_or(LocatorError::NotFound(key))
+            .ok_or(SourceError::NotFound(key))
     }
 }
 

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "id": "https://schemas.dyn-rt.dev/dynrt/v1/descriptor.v1.schema.json",
   "title": "dyn-rt v1 port descriptor entity",
-  "description": "The standard self-description entity every Locator and KernelDispatcher exposes (ADR 0011). Dispatchers answer dynrt:dispatcher.descriptor / dynrt:dispatcher.kernels with it. Rust consts: adapters::keys::{DESC_ID, DESC_KIND, DESC_SCHEMES, DESC_CONTRACTS, DESC_LANGUAGES}.",
+  "description": "The standard self-description entity every SourceService and KernelDispatcher exposes (ADR 0011). Dispatchers answer dynrt:dispatcher.descriptor / dynrt:dispatcher.kernels with it. Rust consts: adapters::keys::{DESC_ID, DESC_KIND, DESC_SCHEMES, DESC_CONTRACTS, DESC_LANGUAGES}.",
   "type": "object",
   "properties": {
     "id": {
@@ -10,14 +10,14 @@
       "description": "The port's id() slug (e.g. \"fn\", \"notebook-file-store\", \"composed\")."
     },
     "kind": {
-      "enum": ["locator", "dispatcher"]
+      "enum": ["source", "dispatcher"]
     },
     "schemes": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Locators: the reference schemes they serve (e.g. [\"file\"] for the notebook file store, [\"fn\"] for the fn locator)."
+      "description": "SourceServices: the reference schemes they serve (e.g. [\"file\"] for the notebook file store, [\"fn\"] for the fn source)."
     },
     "contracts": {
       "type": "array",

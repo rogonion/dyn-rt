@@ -45,22 +45,22 @@ pub const DYNRT_KERNEL: &str = "kernel";
 /// `metadata.dynrt.handler`: an INLINE callable handler payload (an
 /// `InlineHandler` — the reference carried the function itself, not a slug).
 /// In-program only; never JSON-representable, so it cannot cross the wire.
-/// The fn locator also resolves slug references into this pointer (ADR 0011
+/// The fn source also resolves slug references into this pointer (ADR 0011
 /// amendment 15), so kernels only execute what the cell carries.
 pub const DYNRT_HANDLER: &str = "handler";
 
 /// `metadata.dynrt.required_args`: string array of arg keys the callable cell
-/// requires (stamped by the locator from the fn registry entry); checked by
+/// requires (stamped by the source from the fn registry entry); checked by
 /// the kernel at `execute` time, AFTER `run_with_args` merged the args.
 pub const DYNRT_REQUIRED_ARGS: &str = "required_args";
 
-/// `metadata.dynrt.locator`: the resolved locator `id()` that produced this cell.
-pub const DYNRT_LOCATOR: &str = "locator";
+/// `metadata.dynrt.source`: the resolved source `id()` that produced this cell.
+pub const DYNRT_SOURCE: &str = "source";
 
-/// `metadata.dynrt.locators` / `metadata.dynrt.kernels`: the routing HINT
-/// arrays copied from the reference (`locators`/`kernels` props), so the
+/// `metadata.dynrt.sources` / `metadata.dynrt.kernels`: the routing HINT
+/// arrays copied from the reference (`sources`/`kernels` props), so the
 /// hints track into the cell all the way to `execute`.
-pub const DYNRT_LOCATORS: &str = "locators";
+pub const DYNRT_SOURCES: &str = "sources";
 pub const DYNRT_KERNELS: &str = "kernels";
 
 /// The resolved (or hinted) kernel id of a cell: `metadata.dynrt.kernel` as a

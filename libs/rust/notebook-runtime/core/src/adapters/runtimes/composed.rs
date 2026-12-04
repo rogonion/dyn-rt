@@ -1,22 +1,22 @@
 //! `ComposedNotebookRuntime` (ADR 0011, amendment 11): the DEFAULT runtime —
 //! pure coordination (`locate → dispatch → execute/report`) over REGISTRIES
-//! of locators and kernels that it owns. It implements `Locator` and
+//! of sources and kernels that it owns. It implements `SourceService` and
 //! `KernelDispatcher` itself, routing by the extended-nbformat hints, and
-//! exposes all three port references; `NotebookRuntime::locator()` /
+//! exposes all three port references; `NotebookRuntime::source()` /
 //! `dispatcher()` return the runtime itself, so `run` = locate (routed) +
 //! execute (routed).
 //!
 //! Routing hints (reference → cell via `metadata.dynrt.*`, array order =
-//! importance): ordered id hints `locators` / `kernels`, then `scheme`
-//! (locators' `descriptor().schemes`), then `language` (descriptor
+//! importance): ordered id hints `sources` / `kernels`, then `scheme`
+//! (sources' `descriptor().schemes`), then `language` (descriptor
 //! `languages`), then ordered `tags` (descriptor `tags`), then ordered
 //! `capabilities` (descriptor `capabilities`), then the default port. The
-//! resolved ids are stamped back into the cell (`metadata.dynrt.locator` /
+//! resolved ids are stamped back into the cell (`metadata.dynrt.source` /
 //! `.kernel`) so `execute` re-reads the resolution from `prepare`.
 //!
 //! The registry-like `NotebookRuntime::register_*` / `unregister_*` /
 //! `list_*` / `set_default_*` methods are implemented here (the port's
-//! default bodies are `NotImplemented`). `new()` starts empty; `with(locator,
+//! default bodies are `NotImplemented`). `new()` starts empty; `with(source,
 //! dispatcher)` registers one of each and makes them the defaults.
 //! `set_cell_executor` swaps in a custom executor (caching, metering,
 //! DAG-driving, …) without touching the registries.
@@ -28,16 +28,16 @@ use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 
 use crate::adapters::keys::{
     DESC_CAPABILITIES, DESC_LANGUAGES, DESC_SCHEMES, DESC_TAGS, REF_CAPABILITIES, REF_KERNELS,
-    REF_LANGUAGE, REF_LOCATORS, REF_SCHEME, REF_TAGS,
+    REF_LANGUAGE, REF_SCHEME, REF_SOURCES, REF_TAGS,
 };
 use crate::domain::nbformat::{
-    CELL_METADATA, DYNRT_CAPABILITIES, DYNRT_KERNEL, DYNRT_KERNELS, DYNRT_LANGUAGE, DYNRT_LOCATOR,
-    DYNRT_LOCATORS, DYNRT_METADATA, DYNRT_TAGS, kernel_id_of, set_dynrt,
+    CELL_METADATA, DYNRT_CAPABILITIES, DYNRT_KERNEL, DYNRT_KERNELS, DYNRT_LANGUAGE, DYNRT_METADATA,
+    DYNRT_SOURCE, DYNRT_SOURCES, DYNRT_TAGS, kernel_id_of, set_dynrt,
 };
 use crate::domain::ports::channel::EventSink;
 use crate::domain::{
-    Context, EmptyContext, KernelDispatcher, KernelDispatcherError, Locator, LocatorError,
-    NotebookCellExecutor, NotebookRuntime, NotebookRuntimeError, PreparedCell,
+    Context, EmptyContext, KernelDispatcher, KernelDispatcherError, NotebookCellExecutor,
+    NotebookRuntime, NotebookRuntimeError, PreparedCell, SourceError, SourceService,
 };
 
 /// Extract a `Vec<String>` prop from an entity (hints, schemes, tags, …).
@@ -77,7 +77,7 @@ fn remove_dynrt(cell: &mut EntityMap, key: &str) {
 /// they track all the way to `execute`.
 fn stamp_hints(cell: &mut EntityMap, reference: &EntityMap) {
     for (ref_key, cell_key) in [
-        (REF_LOCATORS, DYNRT_LOCATORS),
+        (REF_SOURCES, DYNRT_SOURCES),
         (REF_KERNELS, DYNRT_KERNELS),
         (REF_TAGS, DYNRT_TAGS),
         (REF_CAPABILITIES, DYNRT_CAPABILITIES),
@@ -89,47 +89,47 @@ fn stamp_hints(cell: &mut EntityMap, reference: &EntityMap) {
     }
 }
 
-/// The default runtime: registries of locators and kernels + coordination.
+/// The default runtime: registries of sources and kernels + coordination.
 pub struct ComposedNotebookRuntime {
-    locators: Vec<(String, Box<dyn Locator>)>,
-    default_locator: Option<String>,
+    sources: Vec<(String, Box<dyn SourceService>)>,
+    default_source: Option<String>,
     kernels: Vec<(String, Rc<dyn KernelDispatcher>)>,
     default_kernel: Option<String>,
     custom_executor: Option<Box<dyn NotebookCellExecutor>>,
 }
 
 impl ComposedNotebookRuntime {
-    /// An empty runtime — register locators/kernels via the port methods.
+    /// An empty runtime — register sources/kernels via the port methods.
     pub fn new() -> Self {
         ComposedNotebookRuntime {
-            locators: Vec::new(),
-            default_locator: None,
+            sources: Vec::new(),
+            default_source: None,
             kernels: Vec::new(),
             default_kernel: None,
             custom_executor: None,
         }
     }
 
-    /// Register one locator + one kernel and make them the defaults.
-    pub fn with<L: Locator + 'static, D: KernelDispatcher + 'static>(
-        locator: L,
+    /// Register one source + one kernel and make them the defaults.
+    pub fn with<L: SourceService + 'static, D: KernelDispatcher + 'static>(
+        source: L,
         dispatcher: D,
     ) -> Self {
         let mut runtime = Self::new();
-        let locator_id = locator.id().to_string();
+        let source_id = source.id().to_string();
         let kernel_id = dispatcher.id().to_string();
-        runtime.default_locator = Some(locator_id.clone());
-        runtime.locators.push((locator_id, Box::new(locator)));
+        runtime.default_source = Some(source_id.clone());
+        runtime.sources.push((source_id, Box::new(source)));
         runtime.default_kernel = Some(kernel_id.clone());
         runtime.kernels.push((kernel_id, Rc::new(dispatcher)));
         runtime
     }
 
-    fn find_locator(&self, id: &str) -> Option<&dyn Locator> {
-        self.locators
+    fn find_source(&self, id: &str) -> Option<&dyn SourceService> {
+        self.sources
             .iter()
             .find(|(registered, _)| registered == id)
-            .map(|(_, locator)| &**locator as &dyn Locator)
+            .map(|(_, source)| &**source as &dyn SourceService)
     }
 
     fn find_kernel(&self, id: &str) -> Option<Rc<dyn KernelDispatcher>> {
@@ -139,69 +139,72 @@ impl ComposedNotebookRuntime {
             .map(|(_, kernel)| kernel.clone())
     }
 
-    /// Pick the locator for `reference`: ordered id hints, then scheme, then
+    /// Pick the source for `reference`: ordered id hints, then scheme, then
     /// language, then ordered tags, then ordered capabilities, then default.
-    fn pick_locator(&self, reference: &EntityMap) -> Result<(&dyn Locator, String), LocatorError> {
-        // 1. ordered locator-id hints
-        for hint in str_vec(reference.get(REF_LOCATORS)) {
-            if let Some(locator) = self.find_locator(&hint) {
-                return Ok((locator, hint));
+    fn pick_locator(
+        &self,
+        reference: &EntityMap,
+    ) -> Result<(&dyn SourceService, String), SourceError> {
+        // 1. ordered source-id hints
+        for hint in str_vec(reference.get(REF_SOURCES)) {
+            if let Some(source) = self.find_source(&hint) {
+                return Ok((source, hint));
             }
         }
-        // 2. scheme match against each locator's descriptor schemes
+        // 2. scheme match against each source's descriptor schemes
         let scheme = reference.get_str(REF_SCHEME).unwrap_or("");
         if !scheme.is_empty() {
-            for (id, locator) in &self.locators {
-                if str_vec(locator.descriptor().get(DESC_SCHEMES))
+            for (id, source) in &self.sources {
+                if str_vec(source.descriptor().get(DESC_SCHEMES))
                     .iter()
                     .any(|s| s.as_str() == scheme)
                 {
-                    return Ok((&**locator, id.clone()));
+                    return Ok((&**source, id.clone()));
                 }
             }
         }
         // 3. language match against descriptor languages
         if let Some(language) = reference.get_str(REF_LANGUAGE) {
-            for (id, locator) in &self.locators {
-                if str_vec(locator.descriptor().get(DESC_LANGUAGES))
+            for (id, source) in &self.sources {
+                if str_vec(source.descriptor().get(DESC_LANGUAGES))
                     .iter()
                     .any(|l| l.as_str() == language)
                 {
-                    return Ok((&**locator, id.clone()));
+                    return Ok((&**source, id.clone()));
                 }
             }
         }
         // 4. ordered tag hints against descriptor tags (order = importance)
         for tag in str_vec(reference.get(REF_TAGS)) {
-            for (id, locator) in &self.locators {
-                if str_vec(locator.descriptor().get(DESC_TAGS))
+            for (id, source) in &self.sources {
+                if str_vec(source.descriptor().get(DESC_TAGS))
                     .iter()
                     .any(|t| t.as_str() == tag)
                 {
-                    return Ok((&**locator, id.clone()));
+                    return Ok((&**source, id.clone()));
                 }
             }
         }
         // 5. ordered capability hints against descriptor capabilities
         for cap in str_vec(reference.get(REF_CAPABILITIES)) {
-            for (id, locator) in &self.locators {
-                if str_vec(locator.descriptor().get(DESC_CAPABILITIES))
+            for (id, source) in &self.sources {
+                if str_vec(source.descriptor().get(DESC_CAPABILITIES))
                     .iter()
                     .any(|c| c.as_str() == cap)
                 {
-                    return Ok((&**locator, id.clone()));
+                    return Ok((&**source, id.clone()));
                 }
             }
         }
         // 6. default
-        if let Some(default) = &self.default_locator {
-            if let Some(locator) = self.find_locator(default) {
-                return Ok((locator, default.clone()));
+        if let Some(default) = &self.default_source {
+            if let Some(source) = self.find_source(default) {
+                return Ok((source, default.clone()));
             }
         }
-        Err(LocatorError::UnsupportedReference(format!(
-            "no locator for reference (scheme {scheme:?}, hints {:?})",
-            str_vec(reference.get(REF_LOCATORS))
+        Err(SourceError::UnsupportedReference(format!(
+            "no source for reference (scheme {scheme:?}, hints {:?})",
+            str_vec(reference.get(REF_SOURCES))
         )))
     }
 
@@ -273,16 +276,16 @@ impl Default for ComposedNotebookRuntime {
 }
 
 #[async_trait(?Send)]
-impl Locator for ComposedNotebookRuntime {
+impl SourceService for ComposedNotebookRuntime {
     fn id(&self) -> &str {
         "composed"
     }
 
-    async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
-        let (locator, id) = self.pick_locator(reference)?;
-        let mut cell = locator.locate(reference).await?;
+    async fn retrieve(&self, reference: &EntityMap) -> Result<EntityMap, SourceError> {
+        let (source, id) = self.pick_locator(reference)?;
+        let mut cell = source.retrieve(reference).await?;
         stamp_hints(&mut cell, reference);
-        set_dynrt(&mut cell, DYNRT_LOCATOR, box_reflect(id));
+        set_dynrt(&mut cell, DYNRT_SOURCE, box_reflect(id));
         Ok(cell)
     }
 }
@@ -358,7 +361,7 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         "composed"
     }
 
-    fn locator(&self) -> &dyn Locator {
+    fn source(&self) -> &dyn SourceService {
         self
     }
 
@@ -373,12 +376,12 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         }
     }
 
-    fn set_locator(&mut self, locator: Box<dyn Locator>) {
+    fn set_source(&mut self, source: Box<dyn SourceService>) {
         // register (override same id) + make default
-        let id = locator.id().to_string();
-        self.locators.retain(|(existing, _)| existing != &id);
-        self.locators.push((id.clone(), locator));
-        self.default_locator = Some(id);
+        let id = source.id().to_string();
+        self.sources.retain(|(existing, _)| existing != &id);
+        self.sources.push((id.clone(), source));
+        self.default_source = Some(id);
     }
 
     fn set_dispatcher(&mut self, dispatcher: Box<dyn KernelDispatcher>) {
@@ -393,42 +396,45 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         self.custom_executor = Some(executor);
     }
 
-    fn register_locator(&mut self, locator: Box<dyn Locator>) -> Result<(), NotebookRuntimeError> {
-        let id = locator.id().to_string();
-        self.locators.retain(|(existing, _)| existing != &id);
-        self.locators.push((id, locator));
+    fn register_source(
+        &mut self,
+        source: Box<dyn SourceService>,
+    ) -> Result<(), NotebookRuntimeError> {
+        let id = source.id().to_string();
+        self.sources.retain(|(existing, _)| existing != &id);
+        self.sources.push((id, source));
         Ok(())
     }
 
-    fn unregister_locator(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
-        let before = self.locators.len();
-        self.locators.retain(|(existing, _)| existing != id);
-        if self.locators.len() == before {
-            return Err(NotebookRuntimeError::Locator(LocatorError::NotFound(
+    fn unregister_source(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+        let before = self.sources.len();
+        self.sources.retain(|(existing, _)| existing != id);
+        if self.sources.len() == before {
+            return Err(NotebookRuntimeError::Source(SourceError::NotFound(
                 id.to_string(),
             )));
         }
-        if self.default_locator.as_deref() == Some(id) {
-            self.default_locator = None;
+        if self.default_source.as_deref() == Some(id) {
+            self.default_source = None;
         }
         Ok(())
     }
 
-    fn list_locators(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
+    fn list_sources(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
         Ok(self
-            .locators
+            .sources
             .iter()
-            .map(|(_, locator)| locator.descriptor())
+            .map(|(_, source)| source.descriptor())
             .collect())
     }
 
-    fn set_default_locator(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
-        if self.find_locator(id).is_none() {
-            return Err(NotebookRuntimeError::Locator(LocatorError::NotFound(
+    fn set_default_source(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+        if self.find_source(id).is_none() {
+            return Err(NotebookRuntimeError::Source(SourceError::NotFound(
                 id.to_string(),
             )));
         }
-        self.default_locator = Some(id.to_string());
+        self.default_source = Some(id.to_string());
         Ok(())
     }
 

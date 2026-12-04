@@ -1,19 +1,19 @@
 //! Adapter suite for `src/adapters/cell_ref.rs` (ADR 0004/0009): the
-//! `CellRefLocator` — `cell`-scheme inline cells and `fn`-scheme delegation
-//! to the notebook-runtime `FnLocator` (slug or inline handler), with the
+//! `CellRefSource` — `cell`-scheme inline cells and `fn`-scheme delegation
+//! to the notebook-runtime `FnSource` (slug or inline handler), with the
 //! routing hints stamped into the resolved cell.
 
-use dyn_rt_jsonpath_notebook::adapters::cell_ref::{CELL_REF_ID, CellRefLocator, REF_CELL_INLINE};
+use dyn_rt_jsonpath_notebook::adapters::cell_ref::{CELL_REF_ID, CellRefSource, REF_CELL_INLINE};
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS, REF_SCHEME, SCHEME_CELL};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_SCHEME, REF_SOURCES, SCHEME_CELL};
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
     DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_METADATA,
 };
-use dyn_rt_notebook_runtime::domain::{EntityMap, Locator};
+use dyn_rt_notebook_runtime::domain::{EntityMap, SourceService};
 use dyn_rt_notebook_runtime::entity_map;
-use dyn_rt_rust_fn::FnLocator;
+use dyn_rt_rust_fn::FnSource;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// Read a string out of `cell.metadata.dynrt.<key>`.
@@ -152,7 +152,7 @@ fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
     if let Some(w) = &want.locator_hint {
         if &probe.locator_hint != w {
             report.fail_case(format!(
-                "locators hint: expected {w:?}, got {:?}",
+                "sources hint: expected {w:?}, got {:?}",
                 probe.locator_hint
             ));
         }
@@ -190,19 +190,19 @@ fn cell_ref_locator_cases() {
                     .to_string(),
             ),
             run: || {
-                let locator = CellRefLocator::new();
+                let source = CellRefSource::new();
                 let reference = entity_map! {
                     REF_SCHEME => SCHEME_CELL.to_string(),
                     REF_CELL_INLINE => inline_cell(),
-                    REF_LOCATORS => vec!["cell-ref".to_string()],
+                    REF_SOURCES => vec!["cell-ref".to_string()],
                     REF_KERNELS => vec!["fn".to_string()],
                 };
-                let outcome = block_on(locator.locate(&reference));
+                let outcome = block_on(source.retrieve(&reference));
                 match outcome {
                     Ok(cell) => Probe {
                         cell_source: cell.get_str(CELL_SOURCE).map(|s| s.to_string()),
                         kernels_hint: str_vec_of(&cell, DYNRT_KERNELS),
-                        locator_hint: str_vec_of(&cell, "locators"),
+                        locator_hint: str_vec_of(&cell, "sources"),
                         ..empty_probe()
                     },
                     Err(err) => Probe {
@@ -220,21 +220,21 @@ fn cell_ref_locator_cases() {
         },
         CellRefCase {
             test_title: Some(
-                "scheme \"fn\" delegates to the FnLocator: slug reference resolves to a callable cell"
+                "scheme \"fn\" delegates to the FnSource: slug reference resolves to a callable cell"
                     .to_string(),
             ),
             run: || {
-                // the locator OWNS the registry: a registered slug resolves to a
+                // the source OWNS the registry: a registered slug resolves to a
                 // cell carrying the function pointer (metadata.dynrt.handler)
-                let locator = CellRefLocator::with_fn_locator(
-                    FnLocator::new().register(
+                let source = CellRefSource::with_fn_source(
+                    FnSource::new().register(
                         "add",
                         &["a"],
                         handler(|_ctx, _args| Ok(entity_map! { "value" => 0i64 })),
                     ),
                 );
                 let reference = fn_ref("add", entity_map! { "a" => 1i64 });
-                let outcome = block_on(locator.locate(&reference));
+                let outcome = block_on(source.retrieve(&reference));
                 match outcome {
                     Ok(cell) => {
                         let args = cell
@@ -274,9 +274,9 @@ fn cell_ref_locator_cases() {
                     .to_string(),
             ),
             run: || {
-                let locator = CellRefLocator::new();
+                let source = CellRefSource::new();
                 let reference = fn_ref("nope", entity_map! {});
-                let outcome = block_on(locator.locate(&reference));
+                let outcome = block_on(source.retrieve(&reference));
                 Probe {
                     error: outcome.err().map(|e| e.to_string()),
                     ..empty_probe()
@@ -292,12 +292,12 @@ fn cell_ref_locator_cases() {
                 "an inline handler rides in the fn prop and lands at metadata.dynrt.handler".to_string(),
             ),
             run: || {
-                let locator = CellRefLocator::new();
+                let source = CellRefSource::new();
                 let reference = fn_inline(
                     handler(|_ctx, _args| Ok(entity_map! { "value" => 1i64 })),
                     entity_map! {},
                 );
-                let outcome = block_on(locator.locate(&reference));
+                let outcome = block_on(source.retrieve(&reference));
                 match outcome {
                     Ok(cell) => Probe {
                         contract: dynrt_str(&cell, DYNRT_CONTRACT),
@@ -322,9 +322,9 @@ fn cell_ref_locator_cases() {
                     .to_string(),
             ),
             run: || {
-                let locator = CellRefLocator::new();
+                let source = CellRefSource::new();
                 let reference = entity_map! { REF_SCHEME => SCHEME_CELL.to_string() };
-                let outcome = block_on(locator.locate(&reference));
+                let outcome = block_on(source.retrieve(&reference));
                 Probe {
                     error: outcome.err().map(|e| e.to_string()),
                     ..empty_probe()
@@ -338,9 +338,9 @@ fn cell_ref_locator_cases() {
         CellRefCase {
             test_title: Some("an unknown scheme is an explicit error, never a fallback".to_string()),
             run: || {
-                let locator = CellRefLocator::new();
+                let source = CellRefSource::new();
                 let reference = entity_map! { REF_SCHEME => "remote".to_string() };
-                let outcome = block_on(locator.locate(&reference));
+                let outcome = block_on(source.retrieve(&reference));
                 Probe {
                     error: outcome.err().map(|e| e.to_string()),
                     ..empty_probe()
@@ -353,11 +353,11 @@ fn cell_ref_locator_cases() {
         },
         CellRefCase {
             test_title: Some(
-                "the locator id is \"cell-ref\" and its descriptor declares the cell/fn schemes".to_string(),
+                "the source id is \"cell-ref\" and its descriptor declares the cell/fn schemes".to_string(),
             ),
             run: || {
-                let locator = CellRefLocator::new();
-                let descriptor = locator.descriptor();
+                let source = CellRefSource::new();
+                let descriptor = source.descriptor();
                 let schemes = descriptor
                     .get("schemes")
                     .and_then(|v| v.reflect_as_any().downcast_ref::<Vec<String>>())
@@ -379,7 +379,7 @@ fn cell_ref_locator_cases() {
 
     let mut report = TestReport::new(
         "cell_ref_locator_cases",
-        "Adapter suite for src/adapters/cell_ref.rs: the CellRefLocator",
+        "Adapter suite for src/adapters/cell_ref.rs: the CellRefSource",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

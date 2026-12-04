@@ -1,6 +1,6 @@
 //! `FnKernel` (ADR 0011, amendment 15): the `KernelDispatcher` of the in-program
 //! fn runtime — pure EXECUTION. It owns NO registry: the fn registry lives in
-//! the locator ([`FnLocator`](crate::locator::FnLocator)), which resolves a
+//! the source ([`FnSource`](crate::source::FnSource)), which resolves a
 //! slug to its handler at `locate` time and embeds the function pointer in the
 //! cell (`metadata.dynrt.handler`). The kernel just calls the pointer the cell
 //! carries — the constant function signature every in-program function must
@@ -15,8 +15,8 @@
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
-use crate::locator::FN_ID;
 use crate::registry::FnError;
+use crate::source::FN_ID;
 use dyn_rt_notebook_runtime::adapters::contexts::map::MapContext;
 use dyn_rt_notebook_runtime::adapters::contexts::overlay::OverlayContext;
 use dyn_rt_notebook_runtime::adapters::hooks::{hook_cell, hook_cell_with_input, hooks_from};
@@ -143,7 +143,7 @@ impl KernelDispatcher for FnKernel {
         }
         let dynrt = Self::dynrt_of(cell);
         let args = Self::args_of(cell);
-        // the cell carries the function pointer (the locator resolved the slug
+        // the cell carries the function pointer (the source resolved the slug
         // into metadata.dynrt.handler at locate time) — the kernel just calls it
         let handler: &dyn Handler = dynrt
             .and_then(|d| d.get(DYNRT_HANDLER))
@@ -151,7 +151,7 @@ impl KernelDispatcher for FnKernel {
             .map(|inline| &*inline.0 as &dyn Handler)
             .ok_or_else(|| {
                 KernelDispatcherError::NotFound(
-                    "callable cell carries no function pointer at metadata.dynrt.handler (the fn locator resolves slugs into it)".to_string(),
+                    "callable cell carries no function pointer at metadata.dynrt.handler (the fn source resolves slugs into it)".to_string(),
                 )
             })?;
         // required args ride in the cell (metadata.dynrt.required_args) and are

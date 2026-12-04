@@ -6,7 +6,7 @@
 //! - `domain/`: `reference` — the shared entry contract (`entry_args` /
 //!   `result_value`, the options + outcome types); `provider` — the
 //!   `SchemaProvider` port (supplies the two registries, both
-//!   `PathNotebookRegistry` jsonpath-notebook registries of locator references);
+//!   `ContentsService` jsonpath-notebook registries of source references);
 //!   `runtime` — the `SchemaRuntime` port (brings provider + execution
 //!   together: `validate_at` / `convert_at` per concrete path, with default
 //!   methods on the port); `error` — the module's `SchemaError`. Registry

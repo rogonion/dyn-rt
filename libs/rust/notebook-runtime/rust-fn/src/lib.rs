@@ -2,15 +2,15 @@
 //! Rust fn EXECUTION, split out of notebook-runtime so the core crate stays pure
 //! coordination (`locate → dispatch → execute/report`). This crate provides the
 //! fn PORT IMPLEMENTATIONS only — register them into the shared default runtime
-//! (`ComposedNotebookRuntime::with` / `register_locator` / `register_kernel`):
+//! (`ComposedNotebookRuntime::with` / `register_source` / `register_kernel`):
 //!
 //! - `registry` — `FnRegistry`: the shared slug → handler registry
-//! - `locator` — `FnLocator`: OWNS the fn registry; resolves
+//! - `source` — `FnSource`: OWNS the fn registry; resolves
 //!   `{scheme:"fn", fn, args}` references into callable cells carrying the
 //!   function pointer (`metadata.dynrt = {contract:"fn", fn, handler, args}`)
 //! - `kernel` — `FnKernel`: pure execution — calls the pointer the cell carries
 //!   (streams handler `outputs` via `execute_events`)
-//! - `backend` — `FnBackend`: the convenience BUNDLE (FnLocator + FnKernel) whose
+//! - `backend` — `FnBackend`: the convenience BUNDLE (FnSource + FnKernel) whose
 //!   `into_runtime()` builds the one shared runtime — not a runtime itself
 //!
 //! The `Handler` trait / `handler()` / `fn_ref` / `fn_inline` cell-contract
@@ -20,13 +20,13 @@
 
 pub mod backend;
 pub mod kernel;
-pub mod locator;
 pub mod registry;
+pub mod source;
 
 pub use backend::FnBackend;
 pub use kernel::FnKernel;
-pub use locator::{FN_ID, FnLocator};
 pub use registry::{FnEntry, FnError, FnRegistry};
+pub use source::{FN_ID, FnSource};
 
 pub use dyn_rt_notebook_runtime::adapters::runtimes::{
     Handler, InlineHandler, fn_inline, fn_ref, handler,

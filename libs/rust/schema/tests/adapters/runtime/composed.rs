@@ -8,12 +8,12 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_reflect::{Reflect, box_reflect, entity_map};
-use dyn_rt_rust_fn::FnLocator;
+use dyn_rt_rust_fn::FnSource;
 use dyn_rt_schema::SchemaError;
 use dyn_rt_schema::adapters::runtime::composed::{ComposedSchemaProvider, ComposedSchemaRuntime};
 use dyn_rt_schema::domain::{ConvertOptions, SchemaRuntime, ValidateOptions};
@@ -95,7 +95,7 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // best match wins: $.a.b (exact) over $.a.* (wildcard)
-                let kernel = FnLocator::new()
+                let kernel = FnSource::new()
                     .register("double", &["value"], double())
                     .register("triple", &["value"], triple());
                 let converters = fn_registry_with(
@@ -103,7 +103,7 @@ fn composed_runtime_cases() {
                     &[("exact", "$.a.b", "double"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let validators = ComposedContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
@@ -125,7 +125,7 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // failing best match: try_all walks down to the wildcard entry
-                let kernel = FnLocator::new()
+                let kernel = FnSource::new()
                     .register("fails", &["value"], always_fails())
                     .register("triple", &["value"], triple());
                 let converters = fn_registry_with(
@@ -133,7 +133,7 @@ fn composed_runtime_cases() {
                     &[("exact", "$.a.b", "fails"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let validators = ComposedContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let options = ConvertOptions::new().try_all(true);
@@ -172,11 +172,11 @@ fn composed_runtime_cases() {
             || {
                 // no pattern matches $.x: NoConverter without default
                 let converters = fn_registry_with(
-                    FnLocator::new().register("double", &["value"], double()),
+                    FnSource::new().register("double", &["value"], double()),
                     &[("a", "$.a", "double")],
                     None,
                 );
-                let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let validators = ComposedContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let err = expect_schema_err(
@@ -198,7 +198,7 @@ fn composed_runtime_cases() {
             || {
                 // include_default triggers the explicit default slot last
                 let mut converters = fn_registry_with(
-                    FnLocator::new().register("triple", &["value"], triple()),
+                    FnSource::new().register("triple", &["value"], triple()),
                     &[],
                     None,
                 );
@@ -206,7 +206,7 @@ fn composed_runtime_cases() {
                     "triple",
                     entity_map! {},
                 ));
-                let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let validators = ComposedContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
@@ -242,11 +242,11 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 let validators = fn_registry_with(
-                    FnLocator::new().register("non_negative", &["value"], non_negative()),
+                    FnSource::new().register("non_negative", &["value"], non_negative()),
                     &[("b", "$..b", "non_negative")],
                     None,
                 );
-                let converters = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let converters = ComposedContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 // valid case
@@ -295,19 +295,19 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // set_provider swaps the whole provider
-                let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
-                let converters = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let validators = ComposedContentsService::with_fn(FnSource::new());
+                let converters = ComposedContentsService::with_fn(FnSource::new());
                 let mut runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 if runtime.has_converter_at(&path("$.a"), false) {
                     return Err("fresh runtime should have no converters".to_string());
                 }
                 let new_converters = fn_registry_with(
-                    FnLocator::new().register("double", &["value"], double()),
+                    FnSource::new().register("double", &["value"], double()),
                     &[("a", "$.a", "double")],
                     None,
                 );
-                let new_validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+                let new_validators = ComposedContentsService::with_fn(FnSource::new());
                 runtime.set_provider(Box::new(ComposedSchemaProvider::new(
                     Box::new(new_validators),
                     Box::new(new_converters),

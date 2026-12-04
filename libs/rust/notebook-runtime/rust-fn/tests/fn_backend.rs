@@ -1,5 +1,5 @@
 //! Adapter suite for `src/adapters/runtimes/fn_backend.rs` (ADR 0004/0009):
-//! the in-program fn runtime — `FnLocator` + `FnKernel` (also bundled as
+//! the in-program fn runtime — `FnSource` + `FnKernel` (also bundled as
 //! `FnBackend`), driving hooks itself, with the id/descriptor system.
 
 use std::cell::RefCell;
@@ -12,14 +12,14 @@ use dyn_rt_notebook_runtime::adapters::keys::{
 };
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
-use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockLocator, recording_handler};
+use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockSource, recording_handler};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_HANDLER, DYNRT_KERNEL,
     DYNRT_METADATA,
 };
 use dyn_rt_notebook_runtime::domain::{
-    Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator, box_reflect,
+    Context, EntityMap, KernelDispatcher, KernelDispatcherError, SourceService, box_reflect,
 };
 use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of, set_dynrt};
 use dyn_rt_reflect::Reflect;
@@ -94,7 +94,7 @@ struct Probe {
     cell_has_handler: Option<bool>,
     cell_args_a: Option<i64>,
     kernel_id: Option<String>,
-    locator_id: Option<String>,
+    source_id: Option<String>,
     descriptor_id: Option<String>,
     descriptor_kind: Option<String>,
     descriptor_contracts: Vec<String>,
@@ -119,7 +119,7 @@ struct ProbeExpect {
     cell_has_handler: Option<bool>,
     cell_args_a: Option<i64>,
     kernel_id: Option<String>,
-    locator_id: Option<String>,
+    source_id: Option<String>,
     descriptor_id: Option<String>,
     descriptor_kind: Option<String>,
     descriptor_contracts: Option<Vec<String>>,
@@ -193,11 +193,11 @@ fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
             ));
         }
     }
-    if let Some(w) = &want.locator_id {
-        if probe.locator_id.as_ref() != Some(w) {
+    if let Some(w) = &want.source_id {
+        if probe.source_id.as_ref() != Some(w) {
             report.fail_case(format!(
-                "locator id: expected {w:?}, got {:?}",
-                probe.locator_id
+                "source id: expected {w:?}, got {:?}",
+                probe.source_id
             ));
         }
     }
@@ -300,7 +300,7 @@ fn fn_runtime_cases() {
         },
         FnCase {
             test_title: Some(
-                "an unknown fn slug is a LocatorError::NotFound at LOCATE (the locator owns the registry; the kernel never sees it)"
+                "an unknown fn slug is a SourceError::NotFound at LOCATE (the source owns the registry; the kernel never sees it)"
                     .to_string(),
             ),
             run: || {
@@ -314,7 +314,7 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 error_contains: Some(
-                    "locator: reference not found: no fn registered for slug \"nope\"".to_string(),
+                    "source: reference not found: no fn registered for slug \"nope\"".to_string(),
                 ),
                 ..ProbeExpect::default()
             },
@@ -325,11 +325,11 @@ fn fn_runtime_cases() {
                     .to_string(),
             ),
             run: || {
-                // drive the FnKernel directly with a script cell via a mock locator
-                let mut locator = MockLocator::new();
-                locator.add("nb", "c1", script_cell("c1"));
+                // drive the FnKernel directly with a script cell via a mock source
+                let mut source = MockSource::new();
+                source.add("nb", "c1", script_cell("c1"));
                 let kernel = FnBackend::new().kernel;
-                let runtime = ComposedNotebookRuntime::with(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(source, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));
@@ -347,20 +347,20 @@ fn fn_runtime_cases() {
         },
         FnCase {
             test_title: Some(
-                "the locator turns a {fn, args} reference into a callable cell".to_string(),
+                "the source turns a {fn, args} reference into a callable cell".to_string(),
             ),
             run: || {
-                // the locator resolves the slug through its registry and embeds
+                // the source resolves the slug through its registry and embeds
                 // the function POINTER (metadata.dynrt.handler) into the cell
-                let locator = FnBackend::new()
+                let source = FnBackend::new()
                     .register(
                         "charts.draw",
                         &["a"],
                         handler(|_ctx, _args| Ok(entity_map! { "value" => 0i64 })),
                     )
-                    .locator;
+                    .source;
                 let reference = reference_fn("charts.draw", entity_map! { "a" => 7i64 });
-                let cell = block_on(locator.locate(&reference)).expect("locate");
+                let cell = block_on(source.retrieve(&reference)).expect("locate");
                 let dynrt = cell
                     .get(CELL_METADATA)
                     .and_then(|m| m.reflect_as_any().downcast_ref::<EntityMap>())
@@ -441,11 +441,11 @@ fn fn_runtime_cases() {
                         &[],
                         handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })),
                     );
-                // hook cells are LOCATED through the fn locator, so they carry
+                // hook cells are LOCATED through the fn source, so they carry
                 // the function pointer (metadata.dynrt.handler)
-                let begin_cell = block_on(fnrt.locator.locate(&reference_fn("hook.begin", entity_map! {}))).expect("locate begin");
-                let output_cell = block_on(fnrt.locator.locate(&reference_fn("hook.output", entity_map! {}))).expect("locate output");
-                let end_cell = block_on(fnrt.locator.locate(&reference_fn("hook.end", entity_map! {}))).expect("locate end");
+                let begin_cell = block_on(fnrt.source.retrieve(&reference_fn("hook.begin", entity_map! {}))).expect("locate begin");
+                let output_cell = block_on(fnrt.source.retrieve(&reference_fn("hook.output", entity_map! {}))).expect("locate output");
+                let end_cell = block_on(fnrt.source.retrieve(&reference_fn("hook.end", entity_map! {}))).expect("locate end");
                 let runtime = fnrt
                     .with_capability(
                         "dynrt:hooks",
@@ -483,7 +483,7 @@ fn fn_runtime_cases() {
                 let runtime =
                     FnBackend::new().register("x", &[], handler(|_ctx, _args| Ok(entity_map! {})));
                 let kernel_id = runtime.kernel.id().to_string();
-                let locator_id = runtime.locator.id().to_string();
+                let source_id = runtime.source.id().to_string();
                 let ctx = block_on(runtime.kernel.context()).expect("context");
                 let descriptor =
                     block_on(ctx.get(CTX_DISPATCHER_DESCRIPTOR, None)).expect("descriptor");
@@ -494,7 +494,7 @@ fn fn_runtime_cases() {
                     .unwrap_or_default();
                 Probe {
                     kernel_id: Some(kernel_id),
-                    locator_id: Some(locator_id),
+                    source_id: Some(source_id),
                     descriptor_id: descriptor.get_str(DESC_ID).map(|s| s.to_string()),
                     descriptor_kind: descriptor.get_str(DESC_KIND).map(|s| s.to_string()),
                     descriptor_contracts: descriptor
@@ -524,7 +524,7 @@ fn fn_runtime_cases() {
             },
             expected: ProbeExpect {
                 kernel_id: Some(FN_ID.to_string()),
-                locator_id: Some(FN_ID.to_string()),
+                source_id: Some(FN_ID.to_string()),
                 descriptor_id: Some(FN_ID.to_string()),
                 descriptor_kind: Some("dispatcher".to_string()),
                 descriptor_contracts: Some(vec!["callable".to_string()]),
@@ -562,12 +562,12 @@ fn fn_runtime_cases() {
             run: || {
                 let mut cell = callable_cell("add");
                 set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect("python".to_string()));
-                let mut locator = MockLocator::new();
-                locator.add("nb", "c1", cell);
+                let mut source = MockSource::new();
+                source.add("nb", "c1", cell);
                 let kernel = FnBackend::new()
                     .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
                     .kernel;
-                let runtime = ComposedNotebookRuntime::with(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(source, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));
@@ -625,7 +625,7 @@ fn fn_runtime_cases() {
                         })),
                     )),
                 );
-                let outcome = block_on(fnrt.locator.locate(&reference));
+                let outcome = block_on(fnrt.source.retrieve(&reference));
                 let cell = outcome.expect("locate");
                 let prepared = block_on(fnrt.kernel.prepare(&cell)).expect("prepare");
                 let result = block_on(fnrt.kernel.execute(&prepared.cell, prepared.context.as_ref()));
@@ -666,7 +666,7 @@ fn empty_probe() -> Probe {
         cell_has_handler: None,
         cell_args_a: None,
         kernel_id: None,
-        locator_id: None,
+        source_id: None,
         descriptor_id: None,
         descriptor_kind: None,
         descriptor_contracts: Vec::new(),

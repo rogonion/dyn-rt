@@ -4,8 +4,8 @@
 mod contexts;
 mod keys;
 mod kind;
-mod locators;
 #[cfg(feature = "file-store")]
 mod nbformat;
 mod runtimes;
 mod sinks;
+mod sources;

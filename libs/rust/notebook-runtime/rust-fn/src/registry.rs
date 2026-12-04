@@ -1,10 +1,10 @@
 //! `FnRegistry` (ADR 0011 amendment 15): the function registry of the in-program
 //! fn backend — slug → [`Handler`]. It is owned by the LOCATOR side
-//! ([`FnLocator`](crate::locator::FnLocator)), NOT the kernel: `locate` resolves
+//! ([`FnSource`](crate::source::FnSource)), NOT the kernel: `locate` resolves
 //! a slug to its handler and embeds the pointer into the cell
 //! (`metadata.dynrt.handler`), so the kernel only ever executes the function
-//! pointer the cell carries. Shared via `Rc`, so several locators (and several
-//! runtimes, via `FnLocator: Clone`) can share ONE registry.
+//! pointer the cell carries. Shared via `Rc`, so several sources (and several
+//! runtimes, via `FnSource: Clone`) can share ONE registry.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

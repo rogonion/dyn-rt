@@ -6,7 +6,7 @@ use dyn_rt_notebook_runtime::adapters::hooks::{HOOK_BEGIN, HOOK_END, HOOK_OUTPUT
 use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_CELL, CTX_DISPATCHER_CELL, CTX_DISPATCHER_CELLS, CTX_DISPATCHER_DESCRIPTOR,
     CTX_DISPATCHER_KERNELS, CTX_DISPATCHER_LAST_CELL, CTX_RUN, DESC_CONTRACTS, DESC_ID, DESC_KIND,
-    DESC_LANGUAGES, DESC_SCHEMES, REF_DISPATCHER, REF_LOCATOR,
+    DESC_LANGUAGES, DESC_SCHEMES, REF_DISPATCHER, REF_SOURCE,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -24,7 +24,7 @@ fn key_registry_cases() {
         ("begin", HOOK_BEGIN),
         ("output", HOOK_OUTPUT),
         ("end", HOOK_END),
-        ("locator", REF_LOCATOR),
+        ("source", REF_SOURCE),
         ("dispatcher", REF_DISPATCHER),
         ("id", DESC_ID),
         ("kind", DESC_KIND),

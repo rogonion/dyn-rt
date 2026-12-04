@@ -1,19 +1,19 @@
 # Examples — `notebook-runtime` (Rust)
 
-Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime/core`, ADR 0011), also in the `dyn-rt` facade as feature `notebook-runtime` (`dyn_rt::notebook_runtime`; `notebook-runtime-file-store` adds the `.ipynb` locator + schema validation). Snippets import the module crate directly. Every snippet below was executed against the current code; the ports' futures are non-`Send` by design (entity values may be non-`Send`), so examples drive them with the std-only `adapters::block_on::block_on` — no executor needed.
+Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime/core`, ADR 0011), also in the `dyn-rt` facade as feature `notebook-runtime` (`dyn_rt::notebook_runtime`; `notebook-runtime-file-store` adds the `.ipynb` source + schema validation). Snippets import the module crate directly. Every snippet below was executed against the current code; the ports' futures are non-`Send` by design (entity values may be non-`Send`), so examples drive them with the std-only `adapters::block_on::block_on` — no executor needed.
 
 ## The moving parts
 
-| Piece                     | Role                                                                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Locator`                 | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity                                                                                                 |
-| `KernelDispatcher`        | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`)                                                                  |
-| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                            |
-| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                       |
-| `NotebookRuntime`         | the PROVIDER port: `locator()` / `dispatcher()` / `cell_executor()` + `set_*` overrides; default `run(reference)` = locate → execute one cell, `prepare(reference)` = the cheap check |
-| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::new(locator, dispatcher)`                                                                            |
+| Piece                     | Role                                                                                                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SourceService`           | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity                                                                                                  |
+| `KernelDispatcher`        | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`)                                                                   |
+| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                             |
+| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                        |
+| `NotebookRuntime`         | the PROVIDER port: `source()` / `dispatcher()` / `cell_executor()` + `set_*` overrides; default `run(reference)` = retrieve → execute one cell, `prepare(reference)` = the cheap check |
+| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::new(source, dispatcher)`                                                                              |
 
-## Custom runtime: an in-memory locator + an echo dispatcher
+## Custom runtime: an in-memory source + an echo dispatcher
 
 Implement the two ports, compose with `ComposedNotebookRuntime::new`. The default `prepare` already records the resolved kernel id in the cell; here we also give the dispatcher a context (framework lineage on an `OverlayContext`, host capabilities in a `MapContext`):
 
@@ -29,33 +29,33 @@ use dyn_rt_notebook_runtime::adapters::keys::{
 use dyn_rt_notebook_runtime::domain::nbformat::{CELL_ID, CELL_SOURCE, CELL_TYPE, REF_CELL, REF_NOTEBOOK};
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{
-    Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator, LocatorError, box_reflect,
+    Context, EntityMap, KernelDispatcher, KernelDispatcherError, SourceService, SourceError, box_reflect,
 };
 use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of};
 use dyn_rt_reflect::Reflect;
 
-// ---- Locator: an in-memory notebook store --------------------------------
-struct MemoryLocator {
+// ---- SourceService: an in-memory notebook store --------------------------------
+struct MemorySource {
     cells: HashMap<(String, String), EntityMap>,
 }
 
 #[async_trait(?Send)]
-impl Locator for MemoryLocator {
+impl SourceService for MemorySource {
     fn id(&self) -> &str {
         "memory"
     }
 
-    async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
+    async fn retrieve(&self, reference: &EntityMap) -> Result<EntityMap, SourceError> {
         let notebook = reference
             .get_str(REF_NOTEBOOK)
-            .ok_or_else(|| LocatorError::UnsupportedReference("reference missing 'notebook'".to_string()))?;
+            .ok_or_else(|| SourceError::UnsupportedReference("reference missing 'notebook'".to_string()))?;
         let cell = reference
             .get_str(REF_CELL)
-            .ok_or_else(|| LocatorError::UnsupportedReference("reference missing 'cell'".to_string()))?;
+            .ok_or_else(|| SourceError::UnsupportedReference("reference missing 'cell'".to_string()))?;
         self.cells
             .get(&(notebook.to_string(), cell.to_string()))
             .cloned()
-            .ok_or_else(|| LocatorError::NotFound(format!("{notebook}/{cell}")))
+            .ok_or_else(|| SourceError::NotFound(format!("{notebook}/{cell}")))
     }
 }
 
@@ -109,10 +109,10 @@ fn main() {
             CELL_SOURCE => "print('hi')".to_string(),
         },
     );
-    let runtime = ComposedNotebookRuntime::new(MemoryLocator { cells }, EchoDispatcher);
+    let runtime = ComposedNotebookRuntime::new(MemorySource { cells }, EchoDispatcher);
 
     // the provider port exposes all three ports (and lets callers override them):
-    assert_eq!(runtime.locator().id(), "memory");
+    assert_eq!(runtime.source().id(), "memory");
     assert_eq!(runtime.dispatcher().id(), "echo");
     // runtime.set_cell_executor(Box::new(my_custom_executor)); // swap any port
 
@@ -137,7 +137,7 @@ Adapter-owned errors extend the base enums mechanically — define your own erro
 
 ## FnBackend: register and call a function
 
-The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnBackend` (the registry lives in the `FnLocator`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
+The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnBackend` (the registry lives in the `FnSource`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
@@ -196,14 +196,14 @@ assert_eq!(result.get_str("app"), Some("dyn-rt"));
 
 ## FnBackend: hooks around every call
 
-Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`) into the capabilities and the fn dispatcher drives the hook cells around every handler call — `begin` (no input), `output` (input = the result; an empty returned entity keeps the original), `end` (no input). Each hook is itself a registered fn — its cell is LOCATED through the fn locator, so it carries the function pointer:
+Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`) into the capabilities and the fn dispatcher drives the hook cells around every handler call — `begin` (no input), `output` (input = the result; an empty returned entity keeps the original), `end` (no input). Each hook is itself a registered fn — its cell is LOCATED through the fn source, so it carries the function pointer:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_rust_fn::{FnBackend, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::{Locator, NotebookRuntime, entity_map};
+use dyn_rt_notebook_runtime::{SourceService, NotebookRuntime, entity_map};
 
 let fnrt = FnBackend::new()
     .register("log.begin", &[], handler(|_ctx, _args| {
@@ -220,12 +220,12 @@ let fnrt = FnBackend::new()
     }))
     .register("work", &[], handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })));
 
-// hook cells are located through the fn locator (slug -> pointer in the cell)
+// hook cells are located through the fn source (slug -> pointer in the cell)
 let hook_ref = |slug: &str| entity_map! { REF_FN => slug.to_string(), REF_ARGS => entity_map! {} };
 let hooks = hooks_entity(
-    Some(block_on(fnrt.locator.locate(&hook_ref("log.begin"))).unwrap()),
-    Some(block_on(fnrt.locator.locate(&hook_ref("log.output"))).unwrap()),
-    Some(block_on(fnrt.locator.locate(&hook_ref("log.end"))).unwrap()),
+    Some(block_on(fnrt.source.retrieve(&hook_ref("log.begin"))).unwrap()),
+    Some(block_on(fnrt.source.retrieve(&hook_ref("log.output"))).unwrap()),
+    Some(block_on(fnrt.source.retrieve(&hook_ref("log.end"))).unwrap()),
 );
 let runtime = fnrt.with_capability("dynrt:hooks", hooks).into_runtime();
 
@@ -240,7 +240,7 @@ assert_eq!(result.get_i64("value"), Some(5));
 
 ## FnBackend: explicit errors
 
-Unserved kinds are never a silent fallback: an unknown slug is a `LocatorError::NotFound` AT LOCATE (the locator owns the registry — the kernel never sees it), a missing required arg is the adapter-owned `FnError::MissingArg` at execute (boxed into `KernelDispatcherError::Adapter`; args merged by `run_with_args` count), a script cell through the fn dispatcher is `unsupported_signature`:
+Unserved kinds are never a silent fallback: an unknown slug is a `SourceError::NotFound` AT LOCATE (the source owns the registry — the kernel never sees it), a missing required arg is the adapter-owned `FnError::MissingArg` at execute (boxed into `KernelDispatcherError::Adapter`; args merged by `run_with_args` count), a script cell through the fn dispatcher is `unsupported_signature`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
@@ -252,14 +252,14 @@ let runtime = FnBackend::new()
     .register("add", &["a", "b"], handler(|_ctx, _args| Ok(entity_map! {})))
     .into_runtime();
 
-// unknown slug -> NotFound at locate (the locator owns the registry)
+// unknown slug -> NotFound at retrieve (the source owns the registry)
 let err = block_on(runtime.run(&entity_map! {
     REF_FN => "nope".to_string(),
     REF_ARGS => entity_map! {},
 }))
 .unwrap_err();
 assert!(err.to_string().contains("no fn registered for slug \"nope\""));
-// displays as: locator: reference not found: no fn registered for slug "nope"
+// displays as: source: reference not found: no fn registered for slug "nope"
 
 // missing required arg -> FnError::MissingArg
 let err = block_on(runtime.run(&entity_map! {
@@ -274,8 +274,8 @@ assert!(err.to_string().contains("missing required arg \"b\" for fn \"add\""));
 
 A reference can carry the function itself instead of a slug —
 `fn_inline(handler, args)` builds `{scheme: "fn", fn: <InlineHandler>, args}`.
-The `FnLocator` stamps it at `metadata.dynrt.handler` (a slug reference is
-likewise resolved into the pointer at locate time); the `FnKernel` just executes
+The `FnSource` stamps it at `metadata.dynrt.handler` (a slug reference is
+likewise resolved into the pointer at retrieve time); the `FnKernel` just executes
 the pointer the cell carries. Inline handlers are in-program only: they are
 never JSON-representable, so such references cannot cross a wire boundary.
 
@@ -296,51 +296,51 @@ assert_eq!(result.get_i64("value"), Some(42));
 
 ## Routing: port `id()`s, descriptors, and hint arrays
 
-Every port has a stable `id()` (`FnLocator`/`FnKernel`: `"fn"`, the file-store
-locator: `"notebook-file-store"`, …) and a `descriptor()` (`{id, kind, schemes?,
+Every port has a stable `id()` (`FnSource`/`FnKernel`: `"fn"`, the file-store
+source: `"notebook-file-store"`, …) and a `descriptor()` (`{id, kind, schemes?,
 contracts?, languages?, tags?, capabilities?}`). Routing lives in the ONE
 default runtime, `ComposedNotebookRuntime` (ADR 0011 amendment 11): it IS the
-`Locator` + `KernelDispatcher` registry — `register_locator` /
+`SourceService` + `KernelDispatcher` registry — `register_source` /
 `register_kernel` / `list_*` / `set_default_*` / `unregister_*` on the
 `NotebookRuntime` port (default bodies return `NotImplemented`, so a plain
 single-port runtime stays valid). References may carry OPTIONAL ordered hint
-arrays `locators: [id, …]` / `kernels: [id, …]` (plus `scheme`, `language`,
+arrays `sources: [id, …]` / `kernels: [id, …]` (plus `scheme`, `language`,
 `tags`, `capabilities` — array order = importance, then the default port);
-locators copy them into the resolved cell (`metadata.dynrt.locators` /
+sources copy them into the resolved cell (`metadata.dynrt.sources` /
 `.kernels`) and the runtime uses them to pick the sub-port, stamping the
-resolved ids at `metadata.dynrt.locator` / `metadata.dynrt.kernel` so the
+resolved ids at `metadata.dynrt.source` / `metadata.dynrt.kernel` so the
 choice is introspectable all the way to `execute`. To share ONE kernel
 instance across several runtimes, wrap it in `SharedDispatcher`
 (`adapters::runtimes::SharedDispatcher`). The path-keyed registry on top
 lives in the **jsonpath-notebook** module — see [jsonpath-notebook.md](jsonpath-notebook.md).
 
 ```rust
-use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_SOURCES};
 use dyn_rt_notebook_runtime::entity_map;
 
 let reference = entity_map! {
     "scheme" => "fn".to_string(),
     "fn" => "add".to_string(),
     "args" => entity_map! { "a" => 1i64, "b" => 2i64 },
-    REF_LOCATORS => vec!["cell-ref".to_string()], // preferred locator ids, in order
+    REF_SOURCES => vec!["cell-ref".to_string()], // preferred source ids, in order
     REF_KERNELS => vec!["fn".to_string()],        // preferred kernel ids, in order
 };
 ```
 
 ## Locating cells from `.ipynb` files (feature `file-store`)
 
-`NotebookFileStoreLocator` (id `"notebook-file-store"`) serves a directory of raw nbformat v4 `.ipynb` files; every document is validated against the official nbformat v4 JSON Schema (checked in at `libs/schemas/nbformat/v4/`) on load — invalid files never enter memory (`LocatorError::InvalidNotebook`). References are `{notebook: "relative/path.ipynb", cell: <id | index>}`:
+`NotebookFileStoreSource` (id `"notebook-file-store"`) serves a directory of raw nbformat v4 `.ipynb` files; every document is validated against the official nbformat v4 JSON Schema (checked in at `libs/schemas/nbformat/v4/`) on load — invalid files never enter memory (`SourceError::InvalidNotebook`). References are `{notebook: "relative/path.ipynb", cell: <id | index>}`:
 
 ```rust
 // Cargo.toml: dyn-rt-notebook-runtime = { version = "…", features = ["file-store"] }
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::locators::notebook_file_store::NotebookFileStoreLocator;
-use dyn_rt_notebook_runtime::domain::Locator;
+use dyn_rt_notebook_runtime::adapters::sources::notebook_file_store::NotebookFileStoreSource;
+use dyn_rt_notebook_runtime::domain::SourceService;
 use dyn_rt_notebook_runtime::domain::nbformat::{REF_CELL, REF_NOTEBOOK};
 use dyn_rt_notebook_runtime::entity_map;
 
-let locator = NotebookFileStoreLocator::new("notebooks"); // id: "notebook-file-store"
-let cell = block_on(locator.locate(&entity_map! {
+let source = NotebookFileStoreSource::new("notebooks"); // id: "notebook-file-store"
+let cell = block_on(source.retrieve(&entity_map! {
     REF_NOTEBOOK => "hello.ipynb".to_string(),
     REF_CELL => "c1".to_string(), // cell id or index
 }))

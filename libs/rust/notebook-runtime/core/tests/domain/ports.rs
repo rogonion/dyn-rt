@@ -5,7 +5,7 @@
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::domain::nbformat::{CELL_METADATA, DYNRT_ARGS, DYNRT_METADATA};
 use dyn_rt_notebook_runtime::domain::ports::{
-    Context, EmptyContext, KernelDispatcherError, Locator, with_args,
+    Context, EmptyContext, KernelDispatcherError, SourceService, with_args,
 };
 use dyn_rt_reflect::{EntityMap, Reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -53,12 +53,12 @@ fn port_default_cases() {
             },
         },
         Case {
-            test_title: Some("Locator/KernelDispatcher default id() is the type name; descriptor carries id+kind".to_string()),
+            test_title: Some("SourceService/KernelDispatcher default id() is the type name; descriptor carries id+kind".to_string()),
             check: || {
                 struct DummyLocator;
                 #[dyn_rt_notebook_runtime::async_trait(?Send)]
-                impl Locator for DummyLocator {
-                    async fn locate(&self, _reference: &EntityMap) -> Result<EntityMap, dyn_rt_notebook_runtime::domain::ports::LocatorError> {
+                impl SourceService for DummyLocator {
+                    async fn retrieve(&self, _reference: &EntityMap) -> Result<EntityMap, dyn_rt_notebook_runtime::domain::ports::SourceError> {
                         unimplemented!()
                     }
                 }
@@ -67,7 +67,7 @@ fn port_default_cases() {
                     return Some("default id should be the type name".to_string());
                 }
                 let desc = loc.descriptor();
-                if desc.get_str("kind") != Some("locator") {
+                if desc.get_str("kind") != Some("source") {
                     return Some("descriptor kind wrong".to_string());
                 }
                 None
@@ -97,7 +97,7 @@ fn port_default_cases() {
 
 #[test]
 fn streaming_default_cases() {
-    use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockKernel, MockLocator};
+    use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockKernel, MockSource};
     use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, handler};
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_CONTRACT, DYNRT_FN};
@@ -112,20 +112,20 @@ fn streaming_default_cases() {
                 .to_string(),
         ),
         || {
-            let mut locator = MockLocator::new();
+            let mut source = MockSource::new();
             let mut dynrt = EntityMap::new();
             dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
             dynrt.insert(DYNRT_FN, box_reflect("noop".to_string()));
             let mut metadata = EntityMap::new();
             metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
-            locator.add(
+            source.add(
                 "nb",
                 "c1",
                 entity_map! { "cell_type" => "code".to_string(), "metadata" => metadata },
             );
             let kernel = MockKernel::new()
                 .with_handler("noop", handler(|_ctx, _args| Ok(entity_map! { "value" => 7i64 })));
-            let rt = ComposedNotebookRuntime::with(locator, kernel);
+            let rt = ComposedNotebookRuntime::with(source, kernel);
             let (sink, log) = CollectSink::new();
             let out = block_on(rt.run_events(
                 &entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() },
@@ -167,14 +167,14 @@ fn streaming_default_cases() {
 
 /// A minimal non-registry runtime: does NOT override the register_* methods.
 struct StubRuntime {
-    locator: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockLocator,
+    source: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockSource,
     kernel: std::rc::Rc<dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel>,
 }
 
 #[dyn_rt_notebook_runtime::async_trait(?Send)]
 impl dyn_rt_notebook_runtime::domain::NotebookRuntime for StubRuntime {
-    fn locator(&self) -> &dyn dyn_rt_notebook_runtime::domain::Locator {
-        &self.locator
+    fn source(&self) -> &dyn dyn_rt_notebook_runtime::domain::SourceService {
+        &self.source
     }
     fn dispatcher(&self) -> &dyn dyn_rt_notebook_runtime::domain::KernelDispatcher {
         &*self.kernel
@@ -182,7 +182,7 @@ impl dyn_rt_notebook_runtime::domain::NotebookRuntime for StubRuntime {
     fn cell_executor(&self) -> &dyn dyn_rt_notebook_runtime::domain::NotebookCellExecutor {
         &*self.kernel
     }
-    fn set_locator(&mut self, _locator: Box<dyn dyn_rt_notebook_runtime::domain::Locator>) {
+    fn set_source(&mut self, _locator: Box<dyn dyn_rt_notebook_runtime::domain::SourceService>) {
         unimplemented!()
     }
     fn set_dispatcher(&mut self, _d: Box<dyn dyn_rt_notebook_runtime::domain::KernelDispatcher>) {
@@ -200,19 +200,19 @@ impl dyn_rt_notebook_runtime::domain::NotebookRuntime for StubRuntime {
 fn optional_port_methods_default_to_not_implemented() {
     use dyn_rt_notebook_runtime::domain::NotebookRuntime;
     let mut rt = StubRuntime {
-        locator: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockLocator::new(),
+        source: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockSource::new(),
         kernel: std::rc::Rc::new(
             dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel::new(),
         ),
     };
     let err = rt
-        .register_locator(Box::new(
-            dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockLocator::new(),
+        .register_source(Box::new(
+            dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockSource::new(),
         ))
-        .expect_err("default register_locator must error");
+        .expect_err("default register_source must error");
     assert!(
         err.to_string()
-            .contains("operation not implemented: register_locator"),
+            .contains("operation not implemented: register_source"),
         "unexpected: {err}"
     );
     assert!(std::error::Error::source(&err).is_some());

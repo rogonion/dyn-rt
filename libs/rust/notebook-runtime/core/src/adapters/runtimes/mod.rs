@@ -4,7 +4,7 @@
 //! `testkit` is the in-memory mock. The `Handler` trait +
 //! `handler`/`fn_ref`/`fn_inline` helpers below are the callable-cell contract
 //! (`dynrt.fn` / `dynrt.handler` are part of the extended nbformat vocabulary, so
-//! they stay here); the fn locator/kernel/runtime live in the `dyn-rt-rust-fn` crate
+//! they stay here); the fn source/kernel/runtime live in the `dyn-rt-rust-fn` crate
 //! (ADR 0011 amendment 12).
 
 pub mod composed;

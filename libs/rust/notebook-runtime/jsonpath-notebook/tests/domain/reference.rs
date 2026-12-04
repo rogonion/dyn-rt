@@ -1,7 +1,7 @@
 //! Cases for `src/domain/reference.rs` — the reference vocabulary keys.
 
 use dyn_rt_jsonpath_notebook::domain::{
-    REFERENCE_KERNELS, REFERENCE_LOCATORS, REFERENCE_SCHEME, SCHEME_CELL, SCHEME_FN,
+    REFERENCE_KERNELS, REFERENCE_SCHEME, REFERENCE_SOURCES, SCHEME_CELL, SCHEME_FN,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -19,9 +19,9 @@ fn key_cases() -> Vec<KeyCase> {
             expected: "scheme",
         },
         KeyCase {
-            test_title: Some("reference locator-hint key is \"locators\"".to_string()),
-            actual: REFERENCE_LOCATORS,
-            expected: "locators",
+            test_title: Some("reference source-hint key is \"sources\"".to_string()),
+            actual: REFERENCE_SOURCES,
+            expected: "sources",
         },
         KeyCase {
             test_title: Some("reference kernel-hint key is \"kernels\"".to_string()),
@@ -36,7 +36,7 @@ fn key_cases() -> Vec<KeyCase> {
             expected: "cell",
         },
         KeyCase {
-            test_title: Some("fn scheme is \"fn\"-routed via the fn locator".to_string()),
+            test_title: Some("fn scheme is \"fn\"-routed via the fn source".to_string()),
             actual: SCHEME_FN,
             expected: "fn",
         },

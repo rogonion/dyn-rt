@@ -3,8 +3,8 @@
 //! (base enums + adapter extension), and the execution-kind dispatch.
 
 use dyn_rt_notebook_runtime::{
-    CallbackError, CapabilityNotFound, KernelDispatcherError, LocatorError,
-    NotebookCellExecutorError, NotebookRuntimeError, UnsupportedSignature,
+    CallbackError, CapabilityNotFound, KernelDispatcherError, NotebookCellExecutorError,
+    NotebookRuntimeError, SourceError, UnsupportedSignature,
 };
 
 // ---------------------------------------------------------------------------
@@ -16,16 +16,16 @@ use dyn_rt_notebook_runtime::{
 fn error_display_covers_all_variants() {
     let cases: Vec<(NotebookRuntimeError, &str)> = vec![
         (
-            LocatorError::InvalidNotebook("bad".into()).into(),
-            "locator: invalid notebook: bad",
+            SourceError::InvalidNotebook("bad".into()).into(),
+            "source: invalid notebook: bad",
         ),
         (
-            LocatorError::NotFound("x".into()).into(),
-            "locator: reference not found: x",
+            SourceError::NotFound("x".into()).into(),
+            "source: reference not found: x",
         ),
         (
-            LocatorError::UnsupportedReference("s3://".into()).into(),
-            "locator: unsupported reference: s3://",
+            SourceError::UnsupportedReference("s3://".into()).into(),
+            "source: unsupported reference: s3://",
         ),
         (
             KernelDispatcherError::NotFound("py".into()).into(),
@@ -45,7 +45,7 @@ fn error_display_covers_all_variants() {
     }
     // the port enums' own Display stays unprefixed
     assert_eq!(
-        LocatorError::NotFound("x".into()).to_string(),
+        SourceError::NotFound("x".into()).to_string(),
         "reference not found: x"
     );
     // CallbackError is a standalone standard error adapters box into

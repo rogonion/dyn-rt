@@ -8,7 +8,7 @@ Subdomains: `core`, `fieldcolumns`, `database`, `iter`, `filter`,
 
 The metadata model is an extensible **`EntityMap` tree** (not a fixed
 struct) — props may hold any reflected value, not just JSON scalars (e.g. a
-hook locator reference carrying a real function). Field/group properties use
+hook source reference carrying a real function). Field/group properties use
 `<section>:<key>` names (`core::props`). Structural keys are always arrays:
 `group:fields` is an array whose `[0]` is the fields map; each field entry is
 an array whose `[0]` is the field's props map. `group:path_key` templates

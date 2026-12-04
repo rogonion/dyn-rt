@@ -9,12 +9,12 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
-use dyn_rt_rust_fn::FnLocator;
+use dyn_rt_rust_fn::FnSource;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
 use dyn_rt_schema::application::{convert_tree, validate_tree};
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};
@@ -25,8 +25,8 @@ fn path(source: &str) -> dyn_rt_jsonpath::domain::RecursiveDescentSegments {
 }
 
 /// parse_int: {value: string} -> {value: i64}
-fn parse_int_kernel() -> FnLocator {
-    FnLocator::new().register(
+fn parse_int_kernel() -> FnSource {
+    FnSource::new().register(
         "parse_int",
         &["value"],
         handler(|_ctx, args| {
@@ -42,8 +42,8 @@ fn parse_int_kernel() -> FnLocator {
 }
 
 /// non_negative: {value: i64} -> {valid: bool, error?}
-fn non_negative_kernel() -> FnLocator {
-    FnLocator::new().register(
+fn non_negative_kernel() -> FnSource {
+    FnSource::new().register(
         "non_negative",
         &["value"],
         handler(|_ctx, args| {
@@ -70,7 +70,7 @@ fn price_runtime() -> ComposedSchemaRuntime {
         &[("price", "$.price", "parse_int")],
         None,
     );
-    let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+    let validators = ComposedContentsService::with_fn(FnSource::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
@@ -81,7 +81,7 @@ fn lineage_validator_runtime() -> ComposedSchemaRuntime {
         &[("b_non_negative", "$..b", "non_negative")],
         None,
     );
-    let converters = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
+    let converters = ComposedContentsService::with_fn(FnSource::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 

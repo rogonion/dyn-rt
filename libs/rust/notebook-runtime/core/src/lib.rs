@@ -1,5 +1,5 @@
 //! dyn-rt notebook-runtime module (ADR 0011): the execution runtime for
-//! nbformat notebooks over the dynamic layer. Domain ports: `Locator` (the
+//! nbformat notebooks over the dynamic layer. Domain ports: `SourceService` (the
 //! notebook store: nbformat at the file boundary), `KernelDispatcher` (the
 //! registry that resolves each cell to a concrete kernel, then executes it),
 //! `Context` (dispatcher-provided capabilities/lineage/hooks), plus

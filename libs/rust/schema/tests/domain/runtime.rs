@@ -5,7 +5,7 @@
 use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_reflect::box_reflect;
-use dyn_rt_rust_fn::FnLocator;
+use dyn_rt_rust_fn::FnSource;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
 use dyn_rt_schema::domain::SchemaError;
 use dyn_rt_schema::domain::runtime::SchemaRuntime;
@@ -28,8 +28,8 @@ fn schema_runtime_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let v = fn_registry_with(FnLocator::new(), &[("v", "$.a", "v")], Some("vd"));
-                let c = fn_registry_with(FnLocator::new(), &[], None);
+                let v = fn_registry_with(FnSource::new(), &[("v", "$.a", "v")], Some("vd"));
+                let c = fn_registry_with(FnSource::new(), &[], None);
                 let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
                 let p = parse_path(&RegexPathTokenizer, "$.a");
                 if !rt.has_validator_at(&p, false) || rt.has_converter_at(&p, false) {
@@ -49,8 +49,8 @@ fn schema_runtime_port_cases() {
             ),
             check: || {
                 let rt = ComposedSchemaRuntime::new(
-                    Box::new(fn_registry_with(FnLocator::new(), &[], None)),
-                    Box::new(fn_registry_with(FnLocator::new(), &[], None)),
+                    Box::new(fn_registry_with(FnSource::new(), &[], None)),
+                    Box::new(fn_registry_with(FnSource::new(), &[], None)),
                 );
                 let p = parse_path(&RegexPathTokenizer, "$.x");
                 let outcome = block_on(rt.validate_at(&p, &box_reflect(1i64), &ValidateOptions::new()))
@@ -93,7 +93,7 @@ fn schema_runtime_streaming_cases() {
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
     use dyn_rt_reflect::entity_map;
-    use dyn_rt_rust_fn::FnLocator;
+    use dyn_rt_rust_fn::FnSource;
 
     type Case = (Option<String>, fn() -> Option<String>);
     let test_data: Vec<Case> = vec![
@@ -103,7 +103,7 @@ fn schema_runtime_streaming_cases() {
                     .to_string(),
             ),
             || {
-                let kernel = FnLocator::new().register(
+                let kernel = FnSource::new().register(
                     "check",
                     &["value"],
                     handler(|_ctx, args| {
@@ -114,7 +114,7 @@ fn schema_runtime_streaming_cases() {
                     }),
                 );
                 let v = fn_registry_with(kernel, &[("v", "$.a", "check")], None);
-                let c = fn_registry_with(FnLocator::new(), &[], None);
+                let c = fn_registry_with(FnSource::new(), &[], None);
                 let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
                 let p = parse_path(&RegexPathTokenizer, "$.a");
                 let (sink, log) = CollectSink::new();
@@ -148,7 +148,7 @@ fn schema_runtime_streaming_cases() {
         (
             Some("convert_at_events streams the converter's outputs and returns the same converted value".to_string()),
             || {
-                let kernel = FnLocator::new().register(
+                let kernel = FnSource::new().register(
                     "to_cents",
                     &["value"],
                     handler(|_ctx, args| {
@@ -158,7 +158,7 @@ fn schema_runtime_streaming_cases() {
                         })
                     }),
                 );
-                let v = fn_registry_with(FnLocator::new(), &[], None);
+                let v = fn_registry_with(FnSource::new(), &[], None);
                 let c = fn_registry_with(kernel, &[("c", "$.price", "to_cents")], None);
                 let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
                 let p = parse_path(&RegexPathTokenizer, "$.price");

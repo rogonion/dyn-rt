@@ -1,10 +1,10 @@
-//! `NotebookFileStoreLocator` (ADR 0011): the reference `Locator` over a
+//! `NotebookFileStoreSource` (ADR 0011): the reference `SourceService` over a
 //! directory of raw nbformat v4 `.ipynb` files — the "notebook file store".
 //!
 //! - File boundary (load): the JSON is parsed and validated against the
 //!   OFFICIAL nbformat v4 JSON Schema via [`crate::adapters::nbformat`] —
 //!   invalid documents never enter memory and come back as
-//!   [`LocatorError::InvalidNotebook`].
+//!   [`SourceError::InvalidNotebook`].
 //! - In memory: the resolved cell is an open [`EntityMap`], not JSON-limited.
 //!
 //! `serde_json` is imported ONLY in this file (ADR 0002), behind the
@@ -20,35 +20,35 @@ use crate::domain::nbformat::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE,
     DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA, REF_CELL, REF_NOTEBOOK,
 };
-use crate::domain::{EntityMap, Locator, LocatorError, box_reflect};
+use crate::domain::{EntityMap, SourceError, SourceService, box_reflect};
 
-/// A `Locator` backed by a root directory of `.ipynb` notebook files.
+/// A `SourceService` backed by a root directory of `.ipynb` notebook files.
 /// References are relative paths inside the root:
 /// `{notebook: "sub/nb.ipynb", cell: …}`.
-pub struct NotebookFileStoreLocator {
+pub struct NotebookFileStoreSource {
     pub root: PathBuf,
 }
 
-impl NotebookFileStoreLocator {
+impl NotebookFileStoreSource {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        NotebookFileStoreLocator { root: root.into() }
+        NotebookFileStoreSource { root: root.into() }
     }
 
     /// Map a reference's `notebook` to a path inside the root. Absolute
     /// paths, `..` segments and non-file schemes (`s3://…`) are rejected as
-    /// unsupported — this locator only serves local files.
-    fn reference_path(&self, reference: &EntityMap) -> Result<PathBuf, LocatorError> {
+    /// unsupported — this source only serves local files.
+    fn reference_path(&self, reference: &EntityMap) -> Result<PathBuf, SourceError> {
         let notebook = reference.get_str(REF_NOTEBOOK).ok_or_else(|| {
-            LocatorError::UnsupportedReference("reference missing 'notebook'".to_string())
+            SourceError::UnsupportedReference("reference missing 'notebook'".to_string())
         })?;
         if notebook.contains("://") {
-            return Err(LocatorError::UnsupportedReference(format!(
+            return Err(SourceError::UnsupportedReference(format!(
                 "non-file scheme in {notebook:?}"
             )));
         }
         let path = PathBuf::from(notebook);
         if path.is_absolute() || notebook.split(['/', '\\']).any(|seg| seg == "..") {
-            return Err(LocatorError::UnsupportedReference(format!(
+            return Err(SourceError::UnsupportedReference(format!(
                 "notebook path must be relative inside the store root: {notebook:?}"
             )));
         }
@@ -57,24 +57,24 @@ impl NotebookFileStoreLocator {
 }
 
 #[async_trait(?Send)]
-impl Locator for NotebookFileStoreLocator {
+impl SourceService for NotebookFileStoreSource {
     fn id(&self) -> &str {
         "notebook-file-store"
     }
 
-    async fn locate(&self, reference: &EntityMap) -> Result<EntityMap, LocatorError> {
+    async fn retrieve(&self, reference: &EntityMap) -> Result<EntityMap, SourceError> {
         let path = self.reference_path(reference)?;
         let text = std::fs::read_to_string(&path)
-            .map_err(|err| LocatorError::NotFound(format!("{}: {err}", path.display())))?;
+            .map_err(|err| SourceError::NotFound(format!("{}: {err}", path.display())))?;
         let json: Json = serde_json::from_str(&text)
-            .map_err(|err| LocatorError::InvalidNotebook(err.to_string()))?;
+            .map_err(|err| SourceError::InvalidNotebook(err.to_string()))?;
         validate_notebook_json(&json)?;
 
         let cells = json.get("cells").and_then(Json::as_array).ok_or_else(|| {
-            LocatorError::InvalidNotebook("validated doc has no cells array".to_string())
+            SourceError::InvalidNotebook("validated doc has no cells array".to_string())
         })?;
         let selector = reference.get(REF_CELL).ok_or_else(|| {
-            LocatorError::UnsupportedReference("reference missing 'cell'".to_string())
+            SourceError::UnsupportedReference("reference missing 'cell'".to_string())
         })?;
         // the cell selector is either an index (integer) or a cell id (string)
         let cell = if let Some(index) = selector.reflect_scalar_i64() {
@@ -87,7 +87,7 @@ impl Locator for NotebookFileStoreLocator {
             None
         };
         let cell = cell.ok_or_else(|| {
-            LocatorError::NotFound(format!(
+            SourceError::NotFound(format!(
                 "{} has no cell {}",
                 path.display(),
                 selector.reflect_type_name()

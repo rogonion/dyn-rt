@@ -1,19 +1,19 @@
 //! Adapter suite for `src/adapters/composed.rs` (ADR 0004/0009): the
-//! `ComposedPathNotebookRuntime` end-to-end — register references at JSONPath
-//! patterns, query them score-ordered via the `PathNotebookRegistry` default
+//! `ComposedContentsService` end-to-end — register references at JSONPath
+//! patterns, query them score-ordered via the `ContentsService` default
 //! methods, and `run_at` the best match through the runtime (fn kernel).
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_jsonpath_notebook::adapters::composed::ComposedPathNotebookRuntime;
-use dyn_rt_jsonpath_notebook::domain::PathNotebookRegistry;
+use dyn_rt_jsonpath_notebook::adapters::composed::ComposedContentsService;
+use dyn_rt_jsonpath_notebook::domain::ContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
-use dyn_rt_rust_fn::FnLocator;
+use dyn_rt_rust_fn::FnSource;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-fn normalize_kernel() -> FnLocator {
-    FnLocator::new().register(
+fn normalize_kernel() -> FnSource {
+    FnSource::new().register(
         "normalize",
         &["value"],
         handler(|_ctx, args| {
@@ -25,8 +25,8 @@ fn normalize_kernel() -> FnLocator {
 /// A registry with a book-price entry and an EXPLICIT default reference
 /// (set via `set_default`, not via a `$` pattern — `$` is the root object,
 /// not a "default" marker).
-fn fixture_registry() -> ComposedPathNotebookRuntime {
-    let mut nb = ComposedPathNotebookRuntime::with_fn(normalize_kernel());
+fn fixture_registry() -> ComposedContentsService {
+    let mut nb = ComposedContentsService::with_fn(normalize_kernel());
     nb.register_ref(
         "book-price",
         "$.store.book[*].price",
@@ -218,7 +218,7 @@ fn composed_path_notebook_cases() {
         },
         ComposedCase {
             test_title: Some(
-                "run_at with include_default=false and no pattern match is a LocatorError::NotFound (no implicit default from `$`)"
+                "run_at with include_default=false and no pattern match is a SourceError::NotFound (no implicit default from `$`)"
                     .to_string(),
             ),
             run: || {
@@ -230,7 +230,7 @@ fn composed_path_notebook_cases() {
                 }
             },
             expected: ProbeExpect {
-                error_contains: Some("locator: reference not found: $.cart.total".to_string()),
+                error_contains: Some("source: reference not found: $.cart.total".to_string()),
                 ..ProbeExpect::default()
             },
         },
@@ -240,7 +240,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn(normalize_kernel());
+                let mut nb = ComposedContentsService::with_fn(normalize_kernel());
                 nb.register_ref(
                     "inline",
                     "$.inline.x",
@@ -274,7 +274,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn(normalize_kernel());
+                let mut nb = ComposedContentsService::with_fn(normalize_kernel());
                 nb.register_ref("a", "$['store']", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists)
                     .expect("register a");
                 let dup = nb.register_ref("b", "$.store", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists);
@@ -296,7 +296,7 @@ fn composed_path_notebook_cases() {
 
     let mut report = TestReport::new(
         "composed_path_notebook_cases",
-        "Adapter suite for src/adapters/composed.rs: ComposedPathNotebookRuntime end-to-end",
+        "Adapter suite for src/adapters/composed.rs: ComposedContentsService end-to-end",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

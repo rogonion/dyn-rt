@@ -1,15 +1,17 @@
-//! Adapter suite for `src/adapters/locators/notebook_file_store.rs` (ADR 0004/0009):
-//! `NotebookFileStoreLocator` over the crate-local `.ipynb` fixtures in
+//! Adapter suite for `src/adapters/sources/notebook_file_store.rs` (ADR 0004/0009):
+//! `NotebookFileStoreSource` over the crate-local `.ipynb` fixtures in
 //! `tests/testdata/notebooks/` (ADR 0004 tier 2 — files, not representable
 //! in source). One case table, one loop.
 
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::locators::notebook_file_store::NotebookFileStoreLocator;
+use dyn_rt_notebook_runtime::adapters::sources::notebook_file_store::NotebookFileStoreSource;
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_EXECUTION_COUNT, CELL_ID, CELL_METADATA, CELL_OUTPUTS, CELL_SOURCE, CELL_TYPE,
     DIRECTIVE_MIME, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA, REF_CELL, REF_NOTEBOOK,
 };
-use dyn_rt_notebook_runtime::{EntityMap, Locator, LocatorError, NotebookRuntimeError, entity_map};
+use dyn_rt_notebook_runtime::{
+    EntityMap, NotebookRuntimeError, SourceError, SourceService, entity_map,
+};
 use dyn_rt_reflect::{Reflect, as_sequence};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -56,8 +58,8 @@ fn dynrt_of(cell: &EntityMap) -> Option<&dyn Reflect> {
 }
 
 fn probe(reference: EntityMap) -> Probe {
-    let locator = NotebookFileStoreLocator::new(store_root());
-    let outcome = block_on(locator.locate(&reference));
+    let source = NotebookFileStoreSource::new(store_root());
+    let outcome = block_on(source.retrieve(&reference));
     match outcome {
         Err(error) => Probe {
             error: Some(error.into()),
@@ -275,7 +277,7 @@ fn notebook_file_store_locator_cases() {
 
     let mut report = TestReport::new(
         "notebook_file_store_locator_cases",
-        "Adapter suite for src/adapters/locators/notebook_file_store.rs: NotebookFileStoreLocator over tests/testdata/notebooks fixtures",
+        "Adapter suite for src/adapters/sources/notebook_file_store.rs: NotebookFileStoreSource over tests/testdata/notebooks fixtures",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -380,6 +382,6 @@ fn notebook_file_store_locator_cases() {
 
 // keep the error type import used even if all cases resolve Ok
 #[allow(unused)]
-fn _assert_error_type(e: LocatorError) -> NotebookRuntimeError {
+fn _assert_error_type(e: SourceError) -> NotebookRuntimeError {
     e.into()
 }

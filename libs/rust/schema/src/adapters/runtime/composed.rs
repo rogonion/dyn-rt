@@ -1,20 +1,20 @@
 //! `ComposedSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
 //! a `SchemaProvider` holding the two jsonpath-notebook registries (validators,
-//! converters), each a `ComposedPathNotebookRuntime`. `with_fn` wires the common
-//! in-process setup: both registries share ONE fn registry (the `FnLocator`'s,
+//! converters), each a `ComposedContentsService`. `with_fn` wires the common
+//! in-process setup: both registries share ONE fn registry (the `FnSource`'s,
 //! shared via clone — ADR 0011 amendment 15) and ONE `FnKernel` (through a
 //! `SharedDispatcher` in each registry's default runtime).
 
-use dyn_rt_jsonpath_notebook::domain::PathNotebookRegistry;
+use dyn_rt_jsonpath_notebook::domain::ContentsService;
 
 #[cfg(feature = "rust-fn")]
-use dyn_rt_jsonpath_notebook::adapters::ComposedPathNotebookRuntime;
+use dyn_rt_jsonpath_notebook::adapters::ComposedContentsService;
 #[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::adapters::runtimes::SharedDispatcher;
 #[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::domain::KernelDispatcher;
 #[cfg(feature = "rust-fn")]
-use dyn_rt_rust_fn::{FnKernel, FnLocator};
+use dyn_rt_rust_fn::{FnKernel, FnSource};
 #[cfg(feature = "rust-fn")]
 use std::rc::Rc;
 
@@ -22,15 +22,12 @@ use crate::domain::{SchemaProvider, SchemaRuntime};
 
 /// The reference `SchemaProvider`: two jsonpath-notebook registries.
 pub struct ComposedSchemaProvider {
-    validators: Box<dyn PathNotebookRegistry>,
-    converters: Box<dyn PathNotebookRegistry>,
+    validators: Box<dyn ContentsService>,
+    converters: Box<dyn ContentsService>,
 }
 
 impl ComposedSchemaProvider {
-    pub fn new(
-        validators: Box<dyn PathNotebookRegistry>,
-        converters: Box<dyn PathNotebookRegistry>,
-    ) -> Self {
+    pub fn new(validators: Box<dyn ContentsService>, converters: Box<dyn ContentsService>) -> Self {
         ComposedSchemaProvider {
             validators,
             converters,
@@ -39,19 +36,19 @@ impl ComposedSchemaProvider {
 }
 
 impl SchemaProvider for ComposedSchemaProvider {
-    fn validators(&self) -> &dyn PathNotebookRegistry {
+    fn validators(&self) -> &dyn ContentsService {
         &*self.validators
     }
 
-    fn converters(&self) -> &dyn PathNotebookRegistry {
+    fn converters(&self) -> &dyn ContentsService {
         &*self.converters
     }
 
-    fn set_validators(&mut self, validators: Box<dyn PathNotebookRegistry>) {
+    fn set_validators(&mut self, validators: Box<dyn ContentsService>) {
         self.validators = validators;
     }
 
-    fn set_converters(&mut self, converters: Box<dyn PathNotebookRegistry>) {
+    fn set_converters(&mut self, converters: Box<dyn ContentsService>) {
         self.converters = converters;
     }
 }
@@ -66,40 +63,36 @@ pub struct ComposedSchemaRuntime {
 }
 
 impl ComposedSchemaRuntime {
-    pub fn new(
-        validators: Box<dyn PathNotebookRegistry>,
-        converters: Box<dyn PathNotebookRegistry>,
-    ) -> Self {
+    pub fn new(validators: Box<dyn ContentsService>, converters: Box<dyn ContentsService>) -> Self {
         ComposedSchemaRuntime {
             provider: Box::new(ComposedSchemaProvider::new(validators, converters)),
         }
     }
 
     /// The in-process default: both registries resolve `{scheme: "fn", fn: slug,
-    /// args}` references through ONE shared fn registry (the `FnLocator`'s —
+    /// args}` references through ONE shared fn registry (the `FnSource`'s —
     /// clones share it) and execute the cell-carried pointer with ONE shared
     /// `FnKernel` (via a `SharedDispatcher` in each registry's default runtime).
     #[cfg(feature = "rust-fn")]
-    pub fn with_fn(fn_locator: FnLocator) -> Self {
-        Self::with_fn_ports(fn_locator, FnKernel::new())
+    pub fn with_fn(fn_source: FnSource) -> Self {
+        Self::with_fn_ports(fn_source, FnKernel::new())
     }
 
     /// The in-process setup with a custom fn kernel (e.g. with capabilities):
-    /// same shared fn registry in the locator, your kernel executing.
+    /// same shared fn registry in the source, your kernel executing.
     #[cfg(feature = "rust-fn")]
-    pub fn with_fn_ports(fn_locator: FnLocator, kernel: FnKernel) -> Self {
+    pub fn with_fn_ports(fn_source: FnSource, kernel: FnKernel) -> Self {
         let kernel: Rc<dyn KernelDispatcher> = Rc::new(kernel);
-        let make_registry = |locator: &FnLocator,
-                             kernel: &Rc<dyn KernelDispatcher>|
-         -> Box<dyn PathNotebookRegistry> {
-            Box::new(ComposedPathNotebookRuntime::with_fn_ports(
-                locator.clone(),
-                SharedDispatcher::new(kernel.clone()),
-            ))
-        };
+        let make_registry =
+            |source: &FnSource, kernel: &Rc<dyn KernelDispatcher>| -> Box<dyn ContentsService> {
+                Box::new(ComposedContentsService::with_fn_ports(
+                    source.clone(),
+                    SharedDispatcher::new(kernel.clone()),
+                ))
+            };
         Self::new(
-            make_registry(&fn_locator, &kernel),
-            make_registry(&fn_locator, &kernel),
+            make_registry(&fn_source, &kernel),
+            make_registry(&fn_source, &kernel),
         )
     }
 }

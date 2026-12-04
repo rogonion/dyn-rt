@@ -1,17 +1,17 @@
 //! General-purpose nbformat v4 support (ADR 0011): the official schema and
 //! validation over ANY document form — parsed JSON or in-memory reflected
 //! entities — plus the JSON ↔ reflected bridge. Not tied to any one port;
-//! `locators/notebook_file_store.rs` uses it at the file boundary.
+//! `sources/notebook_file_store.rs` uses it at the file boundary.
 //!
 //! `serde_json` and `jsonschema` are imported ONLY in this file (and the
-//! locator that reuses it) behind the `file-store` feature (ADR 0002/0003).
+//! source that reuses it) behind the `file-store` feature (ADR 0002/0003).
 
 use std::sync::OnceLock;
 
 use dyn_rt_reflect::{Reflect, as_sequence};
 use serde_json::{Map, Value as Json};
 
-use crate::domain::{EntityMap, LocatorError, box_reflect};
+use crate::domain::{EntityMap, SourceError, box_reflect};
 
 /// The official nbformat v4 JSON Schema (draft-04, with `$ref`s), checked in
 /// and versioned under `libs/schemas/nbformat/v4/` (shared with the TS port)
@@ -26,7 +26,7 @@ pub const DYNRT_V1_SCHEMA_JSON: &str =
     include_str!("../../../../../schemas/dynrt/v1/dynrt.v1.schema.json");
 
 /// The compiled official nbformat v4 validator, built once.
-fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> {
+fn nbformat_validator() -> Result<&'static jsonschema::Validator, SourceError> {
     static VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
     VALIDATOR
         .get_or_init(|| {
@@ -36,13 +36,13 @@ fn nbformat_validator() -> Result<&'static jsonschema::Validator, LocatorError> 
         })
         .as_ref()
         .map_err(|err| {
-            LocatorError::InvalidNotebook(format!("nbformat schema asset is broken: {err}"))
+            SourceError::InvalidNotebook(format!("nbformat schema asset is broken: {err}"))
         })
 }
 
 /// Validate a parsed notebook JSON document against the official nbformat v4
 /// schema (the serde/JSON side of the boundary).
-pub fn validate_notebook_json(json: &Json) -> Result<(), LocatorError> {
+pub fn validate_notebook_json(json: &Json) -> Result<(), SourceError> {
     let validator = nbformat_validator()?;
     let errors: Vec<String> = validator
         .iter_errors(json)
@@ -51,7 +51,7 @@ pub fn validate_notebook_json(json: &Json) -> Result<(), LocatorError> {
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(LocatorError::InvalidNotebook(errors.join("; ")))
+        Err(SourceError::InvalidNotebook(errors.join("; ")))
     }
 }
 
@@ -73,16 +73,16 @@ pub fn validate_json(schema_json: &str, json: &Json) -> Result<(), String> {
 }
 
 /// Validate a `metadata.dynrt` fragment against the dyn-rt v1 extension schema.
-pub fn validate_dynrt_metadata(json: &Json) -> Result<(), LocatorError> {
-    validate_json(DYNRT_V1_SCHEMA_JSON, json).map_err(LocatorError::InvalidNotebook)
+pub fn validate_dynrt_metadata(json: &Json) -> Result<(), SourceError> {
+    validate_json(DYNRT_V1_SCHEMA_JSON, json).map_err(SourceError::InvalidNotebook)
 }
 
 /// Validate an in-memory reflected notebook document (e.g. an [`EntityMap`])
 /// against the same official schema — the document is first converted to
 /// JSON; values that cannot cross the wire (e.g. `Native` payloads) are an
 /// explicit error, never silently dropped.
-pub fn validate_notebook(doc: &dyn Reflect) -> Result<(), LocatorError> {
-    let json = reflect_to_json(doc).map_err(LocatorError::InvalidNotebook)?;
+pub fn validate_notebook(doc: &dyn Reflect) -> Result<(), SourceError> {
+    let json = reflect_to_json(doc).map_err(SourceError::InvalidNotebook)?;
     validate_notebook_json(&json)
 }
 

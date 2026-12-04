@@ -1,5 +1,5 @@
 //! The [`NotebookRuntime`] PROVIDER PORT (report/compose): exposes references
-//! to the locator, dispatcher, and cell executor, plus its error enum
+//! to the source, dispatcher, and cell executor, plus its error enum
 //! [`NotebookRuntimeError`] (which stage of the one-cell pipeline failed).
 
 use std::fmt;
@@ -9,7 +9,7 @@ use dyn_rt_reflect::{EntityMap, box_reflect};
 
 use super::dispatcher::{KernelDispatcher, KernelDispatcherError, PreparedCell};
 use super::executor::{NotebookCellExecutor, NotebookCellExecutorError};
-use super::locator::{Locator, LocatorError};
+use super::source::{SourceError, SourceService};
 use crate::domain::nbformat::{DYNRT_ARGS, set_dynrt};
 
 /// The NotebookRuntime-level error: which stage of the one-cell pipeline failed. (The
@@ -18,7 +18,7 @@ use crate::domain::nbformat::{DYNRT_ARGS, set_dynrt};
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum NotebookRuntimeError {
-    Locator(LocatorError),
+    Source(SourceError),
     Dispatcher(KernelDispatcherError),
     CellExecutor(NotebookCellExecutorError),
     /// Adapter-defined failure (incl. the optional registry-like methods'
@@ -29,7 +29,7 @@ pub enum NotebookRuntimeError {
 impl fmt::Display for NotebookRuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            NotebookRuntimeError::Locator(e) => write!(f, "locator: {e}"),
+            NotebookRuntimeError::Source(e) => write!(f, "source: {e}"),
             NotebookRuntimeError::Dispatcher(e) => write!(f, "dispatcher: {e}"),
             NotebookRuntimeError::CellExecutor(e) => write!(f, "cell executor: {e}"),
             NotebookRuntimeError::Adapter(err) => write!(f, "adapter error: {err}"),
@@ -40,7 +40,7 @@ impl fmt::Display for NotebookRuntimeError {
 impl std::error::Error for NotebookRuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            NotebookRuntimeError::Locator(e) => Some(e),
+            NotebookRuntimeError::Source(e) => Some(e),
             NotebookRuntimeError::Dispatcher(e) => Some(e),
             NotebookRuntimeError::CellExecutor(e) => Some(e),
             NotebookRuntimeError::Adapter(err) => Some(err.as_ref()),
@@ -48,9 +48,9 @@ impl std::error::Error for NotebookRuntimeError {
     }
 }
 
-impl From<LocatorError> for NotebookRuntimeError {
-    fn from(e: LocatorError) -> Self {
-        NotebookRuntimeError::Locator(e)
+impl From<SourceError> for NotebookRuntimeError {
+    fn from(e: SourceError) -> Self {
+        NotebookRuntimeError::Source(e)
     }
 }
 
@@ -74,11 +74,11 @@ pub fn with_args(cell: &EntityMap, args: &EntityMap) -> EntityMap {
 }
 
 /// The notebook RUNTIME PROVIDER port: an adapter that provides a runtime by
-/// exposing references to the three ports — the [`Locator`] (the store), the
+/// exposing references to the three ports — the [`SourceService`] (the store), the
 /// [`KernelDispatcher`] (the registry/executor backend), and the
 /// [`NotebookCellExecutor`] (what actually executes one cell) — plus setters
 /// to override any of them. `run`/`prepare` are convenience defaults over
-/// `locator` + `cell_executor`; a provider may override them too (e.g. a
+/// `source` + `cell_executor`; a provider may override them too (e.g. a
 /// DAG-driving runtime).
 #[async_trait(?Send)]
 pub trait NotebookRuntime {
@@ -87,24 +87,24 @@ pub trait NotebookRuntime {
         std::any::type_name::<Self>()
     }
 
-    fn locator(&self) -> &dyn Locator;
+    fn source(&self) -> &dyn SourceService;
     fn dispatcher(&self) -> &dyn KernelDispatcher;
     fn cell_executor(&self) -> &dyn NotebookCellExecutor;
 
-    fn set_locator(&mut self, locator: Box<dyn Locator>);
+    fn set_source(&mut self, source: Box<dyn SourceService>);
     fn set_dispatcher(&mut self, dispatcher: Box<dyn KernelDispatcher>);
     fn set_cell_executor(&mut self, executor: Box<dyn NotebookCellExecutor>);
 
     /// The one-call composition: locate the cell, then execute exactly that
     /// one cell.
     async fn run(&self, reference: &EntityMap) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
+        let cell = self.source().retrieve(reference).await?;
         Ok(self.cell_executor().execute_cell(&cell).await?)
     }
 
     /// The cheap resolution check: locate + `prepare_cell` only, never execute.
     async fn prepare(&self, reference: &EntityMap) -> Result<PreparedCell, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
+        let cell = self.source().retrieve(reference).await?;
         Ok(self.cell_executor().prepare_cell(&cell).await?)
     }
 
@@ -114,7 +114,7 @@ pub trait NotebookRuntime {
         reference: &EntityMap,
         args: &EntityMap,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
+        let cell = self.source().retrieve(reference).await?;
         let cell = with_args(&cell, args);
         Ok(self.cell_executor().execute_cell(&cell).await?)
     }
@@ -127,7 +127,7 @@ pub trait NotebookRuntime {
         reference: &EntityMap,
         sink: &dyn super::channel::EventSink,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
+        let cell = self.source().retrieve(reference).await?;
         Ok(self
             .cell_executor()
             .execute_cell_events(&cell, sink)
@@ -141,7 +141,7 @@ pub trait NotebookRuntime {
         args: &EntityMap,
         sink: &dyn super::channel::EventSink,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
+        let cell = self.source().retrieve(reference).await?;
         let cell = with_args(&cell, args);
         Ok(self
             .cell_executor()
@@ -159,7 +159,7 @@ pub trait NotebookRuntime {
         args: Option<&EntityMap>,
         sink: Option<&dyn super::channel::EventSink>,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.locator().locate(reference).await?;
+        let cell = self.source().retrieve(reference).await?;
         let cell = match args {
             Some(args) => with_args(&cell, args),
             None => cell,
@@ -178,32 +178,35 @@ pub trait NotebookRuntime {
     // -- registry-like methods (ADR 0011 amendment 11) ---------------------------
     //
     // OPTIONAL: the default body is a `NotImplemented` adapter error, so a
-    // plain single-locator/single-kernel runtime stays valid, while a
+    // plain single-source/single-kernel runtime stays valid, while a
     // registry runtime (the default `ComposedNotebookRuntime`) overrides them.
     // Standardization means consumers (jsonpath-notebook, hosts) can always TRY
-    // to add a locator/kernel and get a uniform error when the runtime is not
+    // to add a source/kernel and get a uniform error when the runtime is not
     // a registry — and can swap in a fully custom runtime (e.g. multi-threaded).
 
-    /// Register a locator under its `id()`. Default: `NotImplemented`.
-    fn register_locator(&mut self, _locator: Box<dyn Locator>) -> Result<(), NotebookRuntimeError> {
-        Err(not_implemented("register_locator"))
+    /// Register a source under its `id()`. Default: `NotImplemented`.
+    fn register_source(
+        &mut self,
+        _locator: Box<dyn SourceService>,
+    ) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("register_source"))
     }
 
-    /// Remove the locator registered under `id`. Default: `NotImplemented`.
-    fn unregister_locator(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
-        Err(not_implemented("unregister_locator"))
+    /// Remove the source registered under `id`. Default: `NotImplemented`.
+    fn unregister_source(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("unregister_source"))
     }
 
-    /// Descriptors of all registered locators (registration order). Default:
+    /// Descriptors of all registered sources (registration order). Default:
     /// `NotImplemented`.
-    fn list_locators(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
-        Err(not_implemented("list_locators"))
+    fn list_sources(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
+        Err(not_implemented("list_sources"))
     }
 
-    /// Set the default locator (used when no hint matches). Default:
+    /// Set the default source (used when no hint matches). Default:
     /// `NotImplemented`.
-    fn set_default_locator(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
-        Err(not_implemented("set_default_locator"))
+    fn set_default_source(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("set_default_source"))
     }
 
     /// Register a kernel (dispatcher) under its `id()`. Default: `NotImplemented`.
