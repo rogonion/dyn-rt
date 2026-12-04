@@ -90,3 +90,29 @@ pub fn set_dynrt(cell: &mut EntityMap, key: &str, value: Box<dyn Reflect>) {
         .expect("dynrt slot was just created as an EntityMap");
     dynrt.insert(key, value);
 }
+
+/// `metadata.dynrt.mode`: the expected execution mode of a cell —
+/// `"execute"` (single result) or `"events"` (stream outputs through an
+/// `EventSink`). Absent means `execute`.
+pub const DYNRT_MODE: &str = "mode";
+/// Mode value: plain execute, single result entity.
+pub const MODE_EXECUTE: &str = "execute";
+/// Mode value: streaming execution (`execute_events` with a sink).
+pub const MODE_EVENTS: &str = "events";
+
+/// `metadata.dynrt.tags` — tag hints copied from the reference.
+pub const DYNRT_TAGS: &str = "tags";
+/// `metadata.dynrt.capabilities` — capability hints copied from the reference.
+pub const DYNRT_CAPABILITIES: &str = "capabilities";
+/// `metadata.dynrt.language` — language hint copied from the reference.
+pub const DYNRT_LANGUAGE: &str = "language";
+
+/// The execution mode hinted by a cell: `metadata.dynrt.mode` as a string,
+/// when present.
+pub fn mode_of(cell: &EntityMap) -> Option<&str> {
+    cell.get(CELL_METADATA)
+        .and_then(|metadata| metadata.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|metadata| metadata.get(DYNRT_METADATA))
+        .and_then(|dynrt| dynrt.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|dynrt| dynrt.get_str(DYNRT_MODE))
+}

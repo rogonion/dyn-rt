@@ -125,7 +125,7 @@ fn streaming_default_cases() {
             );
             let kernel = MockKernel::new()
                 .with_handler("noop", handler(|_ctx, _args| Ok(entity_map! { "value" => 7i64 })));
-            let rt = ComposedNotebookRuntime::new(locator, kernel);
+            let rt = ComposedNotebookRuntime::with(locator, kernel);
             let (sink, log) = CollectSink::new();
             let out = block_on(rt.run_events(
                 &entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() },
@@ -158,4 +158,64 @@ fn streaming_default_cases() {
         }
     }
     report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// ADR 0011 amendment 11: the registry-like NotebookRuntime methods have
+// NotImplemented default bodies on the port.
+// ---------------------------------------------------------------------------
+
+/// A minimal non-registry runtime: does NOT override the register_* methods.
+struct StubRuntime {
+    locator: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockLocator,
+    kernel: std::rc::Rc<dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel>,
+}
+
+#[dyn_rt_notebook_runtime::async_trait(?Send)]
+impl dyn_rt_notebook_runtime::domain::NotebookRuntime for StubRuntime {
+    fn locator(&self) -> &dyn dyn_rt_notebook_runtime::domain::Locator {
+        &self.locator
+    }
+    fn dispatcher(&self) -> &dyn dyn_rt_notebook_runtime::domain::KernelDispatcher {
+        &*self.kernel
+    }
+    fn cell_executor(&self) -> &dyn dyn_rt_notebook_runtime::domain::NotebookCellExecutor {
+        &*self.kernel
+    }
+    fn set_locator(&mut self, _locator: Box<dyn dyn_rt_notebook_runtime::domain::Locator>) {
+        unimplemented!()
+    }
+    fn set_dispatcher(&mut self, _d: Box<dyn dyn_rt_notebook_runtime::domain::KernelDispatcher>) {
+        unimplemented!()
+    }
+    fn set_cell_executor(
+        &mut self,
+        _e: Box<dyn dyn_rt_notebook_runtime::domain::NotebookCellExecutor>,
+    ) {
+        unimplemented!()
+    }
+}
+
+#[test]
+fn optional_port_methods_default_to_not_implemented() {
+    use dyn_rt_notebook_runtime::domain::NotebookRuntime;
+    let mut rt = StubRuntime {
+        locator: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockLocator::new(),
+        kernel: std::rc::Rc::new(
+            dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel::new(),
+        ),
+    };
+    let err = rt
+        .register_locator(Box::new(
+            dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockLocator::new(),
+        ))
+        .expect_err("default register_locator must error");
+    assert!(
+        err.to_string()
+            .contains("operation not implemented: register_locator"),
+        "unexpected: {err}"
+    );
+    assert!(std::error::Error::source(&err).is_some());
+    assert!(rt.list_kernels().is_err());
+    assert!(rt.set_default_kernel("x").is_err());
 }

@@ -40,3 +40,21 @@ impl fmt::Display for CapabilityNotFound {
 }
 
 impl std::error::Error for CapabilityNotFound {}
+
+/// Standard error code for [`NotImplemented`].
+pub const ERR_NOT_IMPLEMENTED: &str = "not_implemented";
+
+/// Standard adapter error: the port method has no implementation here (the
+/// trait's default body). Boxed into the port error's `Adapter` variant —
+/// this is how OPTIONAL port methods (e.g. the registry-like
+/// `NotebookRuntime::register_*`) signal "not supported by this runtime".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotImplemented(pub String);
+
+impl fmt::Display for NotImplemented {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "operation not implemented: {}", self.0)
+    }
+}
+
+impl std::error::Error for NotImplemented {}

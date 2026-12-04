@@ -50,7 +50,7 @@ impl FnRuntime {
     }
 
     pub fn into_runtime(self) -> ComposedNotebookRuntime {
-        ComposedNotebookRuntime::new(self.locator, self.kernel)
+        ComposedNotebookRuntime::with(self.locator, self.kernel)
     }
 }
 

@@ -80,3 +80,25 @@ pub const DESC_SCHEMES: &str = "schemes";
 pub const DESC_CONTRACTS: &str = "contracts";
 /// Kernels: the languages they execute (e.g. `["rust"]`).
 pub const DESC_LANGUAGES: &str = "languages";
+
+/// Reference key: ordered TAG hints (`["fn", "local"]`). Array order is
+/// importance: the first tag matching a registered port's `descriptor().tags`
+/// wins when no id hint matched. Copied into the cell as
+/// `metadata.dynrt.tags`.
+pub const REF_TAGS: &str = "tags";
+
+/// Reference key: ordered CAPABILITY hints (`["registry"]`). Same semantics
+/// as `tags`, matched against `descriptor().capabilities`. Copied into the
+/// cell as `metadata.dynrt.capabilities`.
+pub const REF_CAPABILITIES: &str = "capabilities";
+
+/// Reference key: the language the reference targets (e.g. `"rust"`), matched
+/// against a port descriptor's `languages`. Copied into the cell as
+/// `metadata.dynrt.language`.
+pub const REF_LANGUAGE: &str = "language";
+
+/// Descriptor key: the tags a locator/dispatcher declares (e.g. `["fn"]`).
+pub const DESC_TAGS: &str = "tags";
+/// Descriptor key: the capabilities a locator/dispatcher declares (e.g.
+/// `["registry"]` for a locator that owns a fn registry).
+pub const DESC_CAPABILITIES: &str = "capabilities";

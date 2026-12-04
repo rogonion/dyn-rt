@@ -21,6 +21,9 @@ pub enum NotebookRuntimeError {
     Locator(LocatorError),
     Dispatcher(KernelDispatcherError),
     CellExecutor(NotebookCellExecutorError),
+    /// Adapter-defined failure (incl. the optional registry-like methods'
+    /// `NotImplemented` default), boxed; downcast via `Error::source()`.
+    Adapter(Box<dyn std::error::Error>),
 }
 
 impl fmt::Display for NotebookRuntimeError {
@@ -29,6 +32,7 @@ impl fmt::Display for NotebookRuntimeError {
             NotebookRuntimeError::Locator(e) => write!(f, "locator: {e}"),
             NotebookRuntimeError::Dispatcher(e) => write!(f, "dispatcher: {e}"),
             NotebookRuntimeError::CellExecutor(e) => write!(f, "cell executor: {e}"),
+            NotebookRuntimeError::Adapter(err) => write!(f, "adapter error: {err}"),
         }
     }
 }
@@ -39,6 +43,7 @@ impl std::error::Error for NotebookRuntimeError {
             NotebookRuntimeError::Locator(e) => Some(e),
             NotebookRuntimeError::Dispatcher(e) => Some(e),
             NotebookRuntimeError::CellExecutor(e) => Some(e),
+            NotebookRuntimeError::Adapter(err) => Some(err.as_ref()),
         }
     }
 }
@@ -143,4 +148,92 @@ pub trait NotebookRuntime {
             .execute_cell_events(&cell, sink)
             .await?)
     }
+
+    /// `run` dispatching on the CELL's execution-mode hint
+    /// (`metadata.dynrt.mode`, see `crate::domain::nbformat::mode_of`):
+    /// `"events"` + a sink → stream via `execute_cell_events`; anything else →
+    /// plain `execute_cell`. With `args` embedded at `metadata.dynrt.args`.
+    async fn run_mode(
+        &self,
+        reference: &EntityMap,
+        args: Option<&EntityMap>,
+        sink: Option<&dyn super::channel::EventSink>,
+    ) -> Result<EntityMap, NotebookRuntimeError> {
+        let cell = self.locator().locate(reference).await?;
+        let cell = match args {
+            Some(args) => with_args(&cell, args),
+            None => cell,
+        };
+        let mode = crate::domain::nbformat::mode_of(&cell)
+            .unwrap_or(crate::domain::nbformat::MODE_EXECUTE);
+        match (mode, sink) {
+            (crate::domain::nbformat::MODE_EVENTS, Some(sink)) => Ok(self
+                .cell_executor()
+                .execute_cell_events(&cell, sink)
+                .await?),
+            _ => Ok(self.cell_executor().execute_cell(&cell).await?),
+        }
+    }
+
+    // -- registry-like methods (ADR 0011 amendment 11) ---------------------------
+    //
+    // OPTIONAL: the default body is a `NotImplemented` adapter error, so a
+    // plain single-locator/single-kernel runtime stays valid, while a
+    // registry runtime (the default `ComposedNotebookRuntime`) overrides them.
+    // Standardization means consumers (path-notebook, hosts) can always TRY
+    // to add a locator/kernel and get a uniform error when the runtime is not
+    // a registry — and can swap in a fully custom runtime (e.g. multi-threaded).
+
+    /// Register a locator under its `id()`. Default: `NotImplemented`.
+    fn register_locator(&mut self, _locator: Box<dyn Locator>) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("register_locator"))
+    }
+
+    /// Remove the locator registered under `id`. Default: `NotImplemented`.
+    fn unregister_locator(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("unregister_locator"))
+    }
+
+    /// Descriptors of all registered locators (registration order). Default:
+    /// `NotImplemented`.
+    fn list_locators(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
+        Err(not_implemented("list_locators"))
+    }
+
+    /// Set the default locator (used when no hint matches). Default:
+    /// `NotImplemented`.
+    fn set_default_locator(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("set_default_locator"))
+    }
+
+    /// Register a kernel (dispatcher) under its `id()`. Default: `NotImplemented`.
+    fn register_kernel(
+        &mut self,
+        _kernel: Box<dyn KernelDispatcher>,
+    ) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("register_kernel"))
+    }
+
+    /// Remove the kernel registered under `id`. Default: `NotImplemented`.
+    fn unregister_kernel(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("unregister_kernel"))
+    }
+
+    /// Descriptors of all registered kernels (registration order). Default:
+    /// `NotImplemented`.
+    fn list_kernels(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
+        Err(not_implemented("list_kernels"))
+    }
+
+    /// Set the default kernel. Default: `NotImplemented`.
+    fn set_default_kernel(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("set_default_kernel"))
+    }
+}
+
+/// The uniform "optional port method" error.
+fn not_implemented(op: &str) -> NotebookRuntimeError {
+    NotebookRuntimeError::Adapter(Box::new(super::super::error::NotImplemented(
+        op.to_string(),
+    )))
 }

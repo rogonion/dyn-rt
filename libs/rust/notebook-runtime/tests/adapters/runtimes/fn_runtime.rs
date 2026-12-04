@@ -311,7 +311,7 @@ fn fn_runtime_cases() {
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
                 let kernel = FnRuntime::new().kernel;
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));
@@ -537,7 +537,7 @@ fn fn_runtime_cases() {
                 let kernel = FnRuntime::new()
                     .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
                     .kernel;
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));

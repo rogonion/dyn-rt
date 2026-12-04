@@ -17,7 +17,8 @@ pub mod ports;
 // Reflect port, so they are reflect adapters); re-exported here for compatibility
 pub use dyn_rt_reflect::{EntityMap, box_reflect};
 pub use error::{
-    CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_UNSUPPORTED_SIGNATURE, UnsupportedSignature,
+    CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_NOT_IMPLEMENTED, ERR_UNSUPPORTED_SIGNATURE,
+    NotImplemented, UnsupportedSignature,
 };
 pub use nbformat::{kernel_id_of, set_dynrt};
 pub use ports::*;

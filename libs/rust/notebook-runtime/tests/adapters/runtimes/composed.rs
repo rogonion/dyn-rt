@@ -320,7 +320,7 @@ fn runtime_cases() {
                 let kernel = MockKernel::new()
                     .with_script_outputs("c1", vec![stream_item("a"), stream_item("b")]);
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -349,7 +349,7 @@ fn runtime_cases() {
                 locator.add("nb", "add", callable_cell("add", "add", entity_map! { "a" => 1i64, "b" => 2i64 }));
                 let kernel = MockKernel::new().with_handler("add", add);
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "add");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), args_log)
@@ -371,7 +371,7 @@ fn runtime_cases() {
                     handler(|_ctx, args| Ok(entity_map! { "x" => args.get_i64("x").unwrap_or(-1) })),
                 );
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "get");
                 let args = entity_map! { "x" => 9i64 };
                 let outcome = block_on(runtime.run_with_args(&reference, &args));
@@ -405,7 +405,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, hook_log, empty_log(), empty_log())
@@ -432,7 +432,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, hook_log, empty_log(), empty_log())
@@ -454,7 +454,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "main", callable_cell("main", "snoop", entity_map! {}));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "main");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), snoop_log, empty_log())
@@ -486,7 +486,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), snoop_log, empty_log())
@@ -511,7 +511,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -529,7 +529,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -546,7 +546,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "x", callable_cell("x", "nope", entity_map! {}));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "x");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -563,7 +563,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -579,7 +579,7 @@ fn runtime_cases() {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
                 let locator = MockLocator::new();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "missing");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -602,7 +602,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -661,7 +661,7 @@ fn prepare_cases() {
                 locator.add("nb", "c1", script_cell("c1"));
                 let kernel = MockKernel::new().with_script_outputs("c1", vec![stream_item("a")]);
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -692,7 +692,7 @@ fn prepare_cases() {
                 locator.add("nb", "c1", cell);
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -722,7 +722,7 @@ fn prepare_cases() {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
                 let locator = MockLocator::new();
-                let runtime = ComposedNotebookRuntime::new(locator, kernel);
+                let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "missing")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -774,6 +774,179 @@ fn prepare_cases() {
                 "executions: expected {:?}, got {:?}",
                 case.expected_executions, probe.executions
             ));
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// ADR 0011 amendment 11: the default runtime IS the registry — register_*
+// methods, tag routing, and run_mode dispatch.
+// ---------------------------------------------------------------------------
+
+/// A mock kernel with a custom id + descriptor tags, for routing tests.
+struct TaggedKernel {
+    id: String,
+    tags: Vec<String>,
+    inner: MockKernel,
+}
+
+#[async_trait(?Send)]
+impl dyn_rt_notebook_runtime::domain::KernelDispatcher for TaggedKernel {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn descriptor(&self) -> EntityMap {
+        let mut d = self.inner.descriptor.clone();
+        d.insert("tags", box_reflect(self.tags.clone()));
+        d
+    }
+
+    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
+        self.inner.context().await
+    }
+
+    async fn prepare(
+        &self,
+        cell: &EntityMap,
+    ) -> Result<dyn_rt_notebook_runtime::domain::PreparedCell, KernelDispatcherError> {
+        self.inner.prepare(cell).await
+    }
+
+    async fn execute(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        self.inner.execute(cell, ctx).await
+    }
+}
+
+#[test]
+fn registry_runtime_cases() {
+    use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+    use dyn_rt_notebook_runtime::adapters::runtimes::handler;
+    use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
+    use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_MODE, DYNRT_TAGS, MODE_EVENTS};
+    use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+
+    type Case = (Option<String>, fn() -> Option<String>);
+    let test_data: Vec<Case> = vec![
+        (
+            Some("register/list/unregister/set_default on locators and kernels".to_string()),
+            || {
+                let mut rt = ComposedNotebookRuntime::new();
+                rt.register_locator(Box::new(MockLocator::new())).ok()?;
+                rt.register_kernel(Box::new(MockKernel::new())).ok()?;
+                if rt.list_locators().ok()?.len() != 1 || rt.list_kernels().ok()?.len() != 1 {
+                    return Some("list after register wrong".to_string());
+                }
+                rt.set_default_locator("mock").ok()?;
+                rt.set_default_kernel("mock").ok()?;
+                rt.unregister_kernel("mock").ok()?;
+                if !rt.list_kernels().ok()?.is_empty() {
+                    return Some("unregister_kernel did not remove".to_string());
+                }
+                if rt.unregister_kernel("mock").is_ok() {
+                    return Some("unregistering a missing id should error".to_string());
+                }
+                None
+            },
+        ),
+        (
+            Some("routing by tags: a cell hinting tags [\"special\"] resolves to the kernel whose descriptor declares that tag (stamped at metadata.dynrt.kernel)".to_string()),
+            || {
+                let tagged = TaggedKernel {
+                    id: "special-kernel".to_string(),
+                    tags: vec!["special".to_string()],
+                    inner: MockKernel::new(),
+                };
+                let mut rt = ComposedNotebookRuntime::with(MockLocator::new(), MockKernel::new());
+                rt.register_kernel(Box::new(tagged)).ok()?;
+                let mut dynrt = EntityMap::new();
+                dynrt.insert(DYNRT_TAGS, box_reflect(vec!["special".to_string()]));
+                let mut metadata = EntityMap::new();
+                metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
+                let cell = entity_map! { CELL_TYPE => "code".to_string(), CELL_ID => "c".to_string(), CELL_METADATA => metadata };
+                let prepared = block_on(rt.prepare(&cell)).ok()?;
+                if kernel_id_of(&prepared.cell) != Some("special-kernel") {
+                    return Some(format!(
+                        "resolved = {:?}",
+                        kernel_id_of(&prepared.cell)
+                    ));
+                }
+                // without the tag hint, the default (mock) wins
+                let plain = entity_map! { CELL_TYPE => "code".to_string(), CELL_ID => "c".to_string() };
+                let prepared = block_on(rt.prepare(&plain)).ok()?;
+                if kernel_id_of(&prepared.cell) != Some("mock") {
+                    return Some(format!(
+                        "default resolved = {:?}",
+                        kernel_id_of(&prepared.cell)
+                    ));
+                }
+                None
+            },
+        ),
+        (
+            Some("run_mode: cell hint mode=events + sink streams events; absent mode runs plain execute".to_string()),
+            || {
+                let kernel = FnKernel::new().register(
+                    "report",
+                    &[],
+                    handler(|_ctx, _args| {
+                        Ok(entity_map! {
+                            "outputs" => vec![entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => "hi\n".to_string() }],
+                            "value" => 1i64,
+                        })
+                    }),
+                );
+                let cell_with_mode = |mode: Option<&str>| {
+                    let mut dynrt = EntityMap::new();
+                    dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
+                    dynrt.insert(DYNRT_FN, box_reflect("report".to_string()));
+                    if let Some(m) = mode {
+                        dynrt.insert(DYNRT_MODE, box_reflect(m.to_string()));
+                    }
+                    let mut metadata = EntityMap::new();
+                    metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
+                    entity_map! { CELL_TYPE => "code".to_string(), CELL_ID => "c".to_string(), CELL_METADATA => metadata }
+                };
+                let mut locator = MockLocator::new();
+                locator.add("nb", "ev", cell_with_mode(Some(MODE_EVENTS)));
+                locator.add("nb", "plain", cell_with_mode(None));
+                let rt = ComposedNotebookRuntime::with(locator, kernel);
+                // events mode + sink: stream + final result
+                let (sink, log) = CollectSink::new();
+                let out = block_on(rt.run_mode(&reference("nb", "ev"), None, Some(&sink))).ok()?;
+                if out.get_i64("value") != Some(1) {
+                    return Some("result wrong".to_string());
+                }
+                let events = log.borrow();
+                if events.len() != 2 || !matches!(&events[0], OutputEvent::Stream { text, .. } if text == "hi\n") {
+                    return Some(format!("events = {}", events.len()));
+                }
+                drop(events);
+                // no mode hint: plain execute, no events even with a sink
+                let (sink2, log2) = CollectSink::new();
+                block_on(rt.run_mode(&reference("nb", "plain"), None, Some(&sink2))).ok()?;
+                if !log2.borrow().is_empty() {
+                    return Some("plain mode should not stream".to_string());
+                }
+                None
+            },
+        ),
+    ];
+    let mut report = TestReport::new(
+        "registry_runtime_cases",
+        "ComposedNotebookRuntime as the registry runtime (src/adapters/runtimes/composed.rs) + run_mode (src/domain/ports/runtime.rs)",
+    );
+    for (title, check) in &test_data {
+        let title = new_test_title!(title.clone());
+        report.begin_case(title.clone());
+        match check() {
+            None => report.pass(title.clone()),
+            Some(reason) => report.fail_case(reason),
         }
     }
     report.finish();

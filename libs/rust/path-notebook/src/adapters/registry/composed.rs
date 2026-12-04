@@ -3,22 +3,20 @@
 //! `ComposedNotebookRuntime`, wired to the ref/polyglot adapters by default.
 
 use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::FN_ID;
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{EntityMap, NotebookRuntime};
 use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
 
-use crate::adapters::locators::cell_ref::{CELL_REF_ID, CellRefLocator};
-use crate::adapters::polyglot::{PolyglotKernelDispatcher, PolyglotLocator};
+use crate::adapters::locators::cell_ref::CellRefLocator;
 use crate::domain::PathNotebookRegistry;
 
-/// A path-notebook registry + runtime, ready to serve references.
-///
-/// `new` takes any `Locator` + `KernelDispatcher`; `with_fn_kernel` wires the
-/// common in-program setup: a `PolyglotLocator` over `CellRefLocator`
-/// (serving `cell` and `fn` references) and a `PolyglotKernelDispatcher`
-/// defaulting to the given `FnKernel`.
+/// A path-notebook registry + the SHARED default runtime, ready to serve
+/// references. path-notebook owns only the path → reference registry and a
+/// handle to the runtime (ADR 0011 amendment 11): it registers NO router of
+/// its own — `new` takes any `Locator` + `KernelDispatcher` and registers
+/// them into the `ComposedNotebookRuntime` (the one and only runtime), which
+/// does the routing itself.
 pub struct ComposedPathNotebookRuntime {
     registry: ComposedPathRegistry<EntityMap>,
     runtime: ComposedNotebookRuntime,
@@ -26,6 +24,8 @@ pub struct ComposedPathNotebookRuntime {
 }
 
 impl ComposedPathNotebookRuntime {
+    /// Register `locator` + `dispatcher` into the shared default runtime
+    /// (both become its defaults) and wrap them with the path registry.
     pub fn new<
         L: dyn_rt_notebook_runtime::domain::Locator + 'static,
         D: dyn_rt_notebook_runtime::domain::KernelDispatcher + 'static,
@@ -35,7 +35,7 @@ impl ComposedPathNotebookRuntime {
     ) -> Self {
         ComposedPathNotebookRuntime {
             registry: ComposedPathRegistry::new(),
-            runtime: ComposedNotebookRuntime::new(locator, dispatcher),
+            runtime: ComposedNotebookRuntime::with(locator, dispatcher),
             default: None,
         }
     }
@@ -43,13 +43,7 @@ impl ComposedPathNotebookRuntime {
     /// The in-program default: `cell`/`fn` references located by
     /// `CellRefLocator`, cells executed by `fn_kernel` (fn slug registry).
     pub fn with_fn_kernel(fn_kernel: FnKernel) -> Self {
-        let locator = PolyglotLocator::new()
-            .register(CellRefLocator::new())
-            .with_default(CELL_REF_ID);
-        let dispatcher = PolyglotKernelDispatcher::new()
-            .register(fn_kernel)
-            .with_default(FN_ID);
-        Self::new(locator, dispatcher)
+        Self::new(CellRefLocator::new(), fn_kernel)
     }
 
     /// Register a locator reference at a JSONPath pattern
