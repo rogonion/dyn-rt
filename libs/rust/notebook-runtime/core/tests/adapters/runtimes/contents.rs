@@ -1,5 +1,5 @@
-//! Adapter suite for the `ContentsService` PORT + the composed runtime's
-//! contents router (`src/adapters/runtimes/composed.rs`, ADR 0011 amendment
+//! Adapter suite for the `ContentsService` PORT + the default runtime's
+//! contents router (`src/adapters/runtimes/dynrt_runtime.rs`, ADR 0011 amendment
 //! 18): the runtime's `contents()` is itself a `ContentsService` that routes
 //! fetch-by-reference through the registered contents services (hints →
 //! scheme → default), falling back to the source registry, and that exposes
@@ -7,7 +7,7 @@
 
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::{REF_CONTENT, REF_CONTENTS};
-use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
+use dyn_rt_notebook_runtime::adapters::runtimes::DynRtNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{
     MockContents, MockKernel, MockSource, handler,
 };
@@ -51,8 +51,8 @@ fn runtime_with(
     kernel: MockKernel,
     contents: Vec<MockContents>,
     default_contents: Option<&str>,
-) -> ComposedNotebookRuntime {
-    let runtime = ComposedNotebookRuntime::with(source, kernel);
+) -> DynRtNotebookRuntime {
+    let runtime = DynRtNotebookRuntime::with(source, kernel);
     for contents in contents {
         runtime
             .register_contents(Box::new(contents))
@@ -241,7 +241,7 @@ fn contents_router_cases() {
                     .to_string(),
             ),
             run: Box::new(|| {
-                let runtime = ComposedNotebookRuntime::new();
+                let runtime = DynRtNotebookRuntime::new();
                 runtime
                     .register_contents(Box::new(MockContents::new()))
                     .expect("register");
@@ -268,7 +268,7 @@ fn contents_router_cases() {
                 "unregister_contents removes it and clears it as default; unknown id errors".to_string(),
             ),
             run: Box::new(|| {
-                let runtime = ComposedNotebookRuntime::new();
+                let runtime = DynRtNotebookRuntime::new();
                 runtime
                     .register_contents(Box::new(MockContents::new()))
                     .expect("register");
@@ -330,7 +330,7 @@ fn contents_router_cases() {
                     "c1".to_string(),
                     cell_with_dynrt("from-hint", entity_map! {}),
                 );
-                let runtime = ComposedNotebookRuntime::new();
+                let runtime = DynRtNotebookRuntime::new();
                 runtime.register_contents(Box::new(contents)).expect("register");
                 // unknown hints are skipped; the first REGISTERED hint wins
                 let reference = entity_map! {
@@ -550,7 +550,7 @@ fn contents_router_cases() {
 
     let mut report = TestReport::new(
         "contents_router_cases",
-        "Adapter suite for the ContentsService port + ComposedNotebookRuntime contents router (src/adapters/runtimes/composed.rs)",
+        "Adapter suite for the ContentsService port + DynRtNotebookRuntime contents router (src/adapters/runtimes/dynrt_runtime.rs)",
     );
     for case in test_data {
         let title = new_test_title!(case.test_title.clone());

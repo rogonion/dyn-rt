@@ -9,7 +9,7 @@
 //!   ([`application::register_path`]); imports domain only
 //! - `adapters/`: `regex_tokenizer` (the only place `regex` is imported),
 //!   `lineage_trie` (the default `LineageIndex`: segment trie + descent
-//!   index) and `composed_registry` (the default `PathRegistry`: entries vec
+//!   index) and `jsonpath_registry` (the default `PathRegistry`: entries vec
 //!   + lineage index wired through the hooks)
 
 mod macros;
@@ -18,6 +18,6 @@ pub mod adapters;
 pub mod application;
 pub mod domain;
 
-pub use adapters::{ComposedPathRegistry, RegexPathTokenizer, TrieLineageIndex};
+pub use adapters::{JsonPathRegistry, RegexPathTokenizer, TrieLineageIndex};
 pub use application::{parse::*, registry::*};
 pub use domain::*;

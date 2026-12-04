@@ -1,7 +1,7 @@
 //! Application suite for `src/application/registry.rs`: register_path —
 //! parse-time registration into a PathRegistry (ADR 0004/0009).
 
-use dyn_rt_jsonpath::adapters::ComposedPathRegistry;
+use dyn_rt_jsonpath::adapters::JsonPathRegistry;
 use dyn_rt_jsonpath::domain::{PathRegistry, SetMode};
 use dyn_rt_jsonpath::{RegexPathTokenizer, register_path};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -26,7 +26,7 @@ fn register_path_cases() {
         RegisterCase {
             test_title: Some("register_path parses and stores the canonical pattern".to_string()),
             run: || {
-                let mut registry: ComposedPathRegistry<i32> = ComposedPathRegistry::new();
+                let mut registry: JsonPathRegistry<i32> = JsonPathRegistry::new();
                 let outcome = register_path(
                     &RegexPathTokenizer,
                     &mut registry,
@@ -50,7 +50,7 @@ fn register_path_cases() {
                 "equivalent spellings share one canonical path (alias is an error)".to_string(),
             ),
             run: || {
-                let mut registry: ComposedPathRegistry<i32> = ComposedPathRegistry::new();
+                let mut registry: JsonPathRegistry<i32> = JsonPathRegistry::new();
                 register_path(
                     &RegexPathTokenizer,
                     &mut registry,
@@ -81,7 +81,7 @@ fn register_path_cases() {
         RegisterCase {
             test_title: Some("a path without a root is invalid at registration".to_string()),
             run: || {
-                let mut registry: ComposedPathRegistry<i32> = ComposedPathRegistry::new();
+                let mut registry: JsonPathRegistry<i32> = JsonPathRegistry::new();
                 let outcome = register_path(
                     &RegexPathTokenizer,
                     &mut registry,
@@ -105,7 +105,7 @@ fn register_path_cases() {
                 "filter selectors are unsupported and rejected at registration".to_string(),
             ),
             run: || {
-                let mut registry: ComposedPathRegistry<i32> = ComposedPathRegistry::new();
+                let mut registry: JsonPathRegistry<i32> = JsonPathRegistry::new();
                 let outcome = register_path(
                     &RegexPathTokenizer,
                     &mut registry,

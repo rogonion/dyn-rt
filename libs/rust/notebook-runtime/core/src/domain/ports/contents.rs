@@ -70,7 +70,7 @@ fn not_implemented(op: &str) -> ContentsError {
 }
 
 /// A managed, curated store of content that proxies fetch-by-reference to the
-/// sources. The default `ComposedNotebookRuntime` implements this port as the
+/// sources. The default `DynRtNotebookRuntime` implements this port as the
 /// router over the registered contents services (with fallback to sources).
 #[async_trait(?Send)]
 pub trait ContentsService {

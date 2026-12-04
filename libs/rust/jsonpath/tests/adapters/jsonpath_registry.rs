@@ -1,16 +1,16 @@
-//! Adapter suite for `src/adapters/composed_registry.rs`: the default
+//! Adapter suite for `src/adapters/jsonpath_registry.rs`: the default
 //! PathRegistry port implementation (entries vec + TrieLineageIndex wired
 //! through the hooks) — entry behavior AND lineage through the port
 //! (ADR 0004/0009).
 
 use crate::common::{p_a, p_a_b, p_a_b_c, p_a_x, p_a_z, p_root};
-use dyn_rt_jsonpath::adapters::ComposedPathRegistry;
+use dyn_rt_jsonpath::adapters::JsonPathRegistry;
 use dyn_rt_jsonpath::domain::{Direction, FindConfig, PathRegistry, SetMode};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// The standard fixture registry: $, $.a, $.a.b, $.a.b.c, $.a.x (insertion order).
-fn fixture_registry() -> ComposedPathRegistry<i32> {
-    let mut registry = ComposedPathRegistry::new();
+fn fixture_registry() -> JsonPathRegistry<i32> {
+    let mut registry = JsonPathRegistry::new();
     registry
         .set("root", p_root(), 0, SetMode::FailIfExists)
         .unwrap();
@@ -60,7 +60,7 @@ struct RegistryCase {
 }
 
 #[test]
-fn composed_registry_cases() {
+fn jsonpath_registry_cases() {
     let test_data: Vec<RegistryCase> = vec![
         RegistryCase {
             test_title: Some("set/get roundtrip keeps insertion order".to_string()),
@@ -187,8 +187,8 @@ fn composed_registry_cases() {
     ];
 
     let mut report = TestReport::new(
-        "composed_registry_cases",
-        "Adapter suite for src/adapters/composed_registry.rs: ComposedPathRegistry port behavior + lineage via the port",
+        "jsonpath_registry_cases",
+        "Adapter suite for src/adapters/jsonpath_registry.rs: JsonPathRegistry port behavior + lineage via the port",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

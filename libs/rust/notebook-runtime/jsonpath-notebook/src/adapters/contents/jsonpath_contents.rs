@@ -1,7 +1,7 @@
-//! `ComposedPathContentsService`: the ready-made [`PathContentsService`]
-//! adapter — a `ComposedPathRegistry<EntityMap>` of references (the curated
+//! `JsonPathContentsService`: the ready-made [`PathContentsService`]
+//! adapter — a `JsonPathRegistry<EntityMap>` of references (the curated
 //! contents, behind a `RefCell` so the core port's `&self` CRUD works) plus a
-//! `ComposedNotebookRuntime` (the one default runtime, which routes itself).
+//! `DynRtNotebookRuntime` (the one default runtime, which routes itself).
 //!
 //! It also implements the CORE `ContentsService` port (ADR 0011 amendment 18),
 //! so it can be registered into any runtime as a contents overrider:
@@ -14,10 +14,8 @@ use std::rc::Rc;
 
 use async_trait::async_trait;
 use dyn_rt_jsonpath::adapters::regex_tokenizer::RegexPathTokenizer;
-use dyn_rt_jsonpath::{
-    ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path,
-};
-use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
+use dyn_rt_jsonpath::{JsonPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
+use dyn_rt_notebook_runtime::adapters::runtimes::DynRtNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{
     ContentsError, ContentsService as CoreContentsService, EntityMap, Kernel, NotebookRuntime,
     SourceService,
@@ -34,29 +32,29 @@ pub const JSONPATH_CONTENTS_ID: &str = "jsonpath";
 /// 11/19): it knows NOTHING about sources or kernels in code — `new` takes
 /// ANY `SourceService` + `Kernel` (e.g. the rust-fn crate's `FnSource` +
 /// `FnKernel`, or a remote source + remote-execution kernel) and registers
-/// them into the `ComposedNotebookRuntime` (the one and only runtime), which
+/// them into the `DynRtNotebookRuntime` (the one and only runtime), which
 /// does the routing itself.
-pub struct ComposedPathContentsService {
-    registry: RefCell<ComposedPathRegistry<EntityMap>>,
-    runtime: Rc<ComposedNotebookRuntime>,
+pub struct JsonPathContentsService {
+    registry: RefCell<JsonPathRegistry<EntityMap>>,
+    runtime: Rc<DynRtNotebookRuntime>,
     default: Option<EntityMap>,
 }
 
-impl ComposedPathContentsService {
+impl JsonPathContentsService {
     /// Register `source` + `kernel` into the shared default runtime (both
     /// become its defaults) and wrap them with the path store.
     pub fn new<S: SourceService + 'static, K: Kernel + 'static>(source: S, kernel: K) -> Self {
-        Self::with_shared_runtime(Rc::new(ComposedNotebookRuntime::with(source, kernel)))
+        Self::with_shared_runtime(Rc::new(DynRtNotebookRuntime::with(source, kernel)))
     }
 
     /// An EMPTY path store adopting an EXISTING (shared) default runtime —
     /// this is how several consumers (e.g. schema's validator + converter
-    /// registries) share ONE `ComposedNotebookRuntime` instance (ADR 0011
+    /// registries) share ONE `DynRtNotebookRuntime` instance (ADR 0011
     /// amendment 20). Ports are managed through `runtime()` (the registry-like
     /// methods take `&self`).
-    pub fn with_shared_runtime(runtime: Rc<ComposedNotebookRuntime>) -> Self {
-        ComposedPathContentsService {
-            registry: RefCell::new(ComposedPathRegistry::new()),
+    pub fn with_shared_runtime(runtime: Rc<DynRtNotebookRuntime>) -> Self {
+        JsonPathContentsService {
+            registry: RefCell::new(JsonPathRegistry::new()),
             runtime,
             default: None,
         }
@@ -94,7 +92,7 @@ impl ComposedPathContentsService {
     }
 
     /// Mutable access to the underlying store (direct `set`/`remove`/…).
-    pub fn registry_mut(&mut self) -> &mut ComposedPathRegistry<EntityMap> {
+    pub fn registry_mut(&mut self) -> &mut JsonPathRegistry<EntityMap> {
         self.registry.get_mut()
     }
 
@@ -102,13 +100,13 @@ impl ComposedPathContentsService {
     /// via `Rc` when built with `with_shared_runtime`). Manage ports through
     /// its registry-like methods (`register_source` / `register_contents` /
     /// `register_kernel` / `set_default_*`, all `&self`).
-    pub fn runtime_rc(&self) -> &Rc<ComposedNotebookRuntime> {
+    pub fn runtime_rc(&self) -> &Rc<DynRtNotebookRuntime> {
         &self.runtime
     }
 }
 
 #[async_trait(?Send)]
-impl CoreContentsService for ComposedPathContentsService {
+impl CoreContentsService for JsonPathContentsService {
     fn id(&self) -> &str {
         JSONPATH_CONTENTS_ID
     }
@@ -204,7 +202,7 @@ impl CoreContentsService for ComposedPathContentsService {
     }
 }
 
-impl PathContentsService for ComposedPathContentsService {
+impl PathContentsService for JsonPathContentsService {
     fn with_registry(&self, f: &mut dyn FnMut(&dyn PathRegistry<EntityMap>)) {
         f(&*self.registry.borrow())
     }

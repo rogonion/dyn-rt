@@ -4,7 +4,7 @@
 //! separate public fields so a registry runtime can mix them with other
 //! sources/kernels and route on their `id()`s. It is NOT a `NotebookRuntime`
 //! itself: `into_runtime()` builds the one shared default runtime
-//! (`ComposedNotebookRuntime`) with these two ports registered as defaults.
+//! (`DynRtNotebookRuntime`) with these two ports registered as defaults.
 //!
 //! Usage: `FnBackend::new().register("add", &["a", "b"], handler(…))
 //! .with_capability("app.name", "…").into_runtime()` → a `NotebookRuntime`
@@ -15,7 +15,7 @@ use dyn_rt_reflect::Reflect;
 use crate::kernel::FnKernel;
 use crate::source::{FN_ID, FnSource};
 use dyn_rt_notebook_runtime::adapters::runtimes::Handler;
-use dyn_rt_notebook_runtime::adapters::runtimes::composed::ComposedNotebookRuntime;
+use dyn_rt_notebook_runtime::adapters::runtimes::dynrt_runtime::DynRtNotebookRuntime;
 
 pub use crate::registry::{FnEntry, FnError, FnRegistry};
 pub use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
@@ -57,9 +57,9 @@ impl FnBackend {
     /// the default source and the default contents service (the slug registry
     /// is content too — `contents().save/delete/list` manage it; clones share
     /// the one registry) and the fn kernel as the default kernel.
-    pub fn into_runtime(self) -> ComposedNotebookRuntime {
+    pub fn into_runtime(self) -> DynRtNotebookRuntime {
         let contents = self.source.clone();
-        ComposedNotebookRuntime::with_contents(self.source, contents, self.kernel)
+        DynRtNotebookRuntime::with_contents(self.source, contents, self.kernel)
     }
 }
 

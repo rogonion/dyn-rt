@@ -11,7 +11,7 @@ use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_DISPATCHER_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
 };
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
+use dyn_rt_notebook_runtime::adapters::runtimes::DynRtNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockSource, recording_handler};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
@@ -325,7 +325,7 @@ fn fn_runtime_cases() {
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
                 let kernel = FnBackend::new().kernel;
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));
@@ -563,7 +563,7 @@ fn fn_runtime_cases() {
                 let kernel = FnBackend::new()
                     .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
                     .kernel;
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
                 let outcome = block_on(runtime.run(&reference));

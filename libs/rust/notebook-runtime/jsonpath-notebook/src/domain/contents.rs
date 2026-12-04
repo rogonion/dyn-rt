@@ -9,7 +9,7 @@
 //! in `adapters/registry/`.
 //!
 //! The contents service supports CRUD on its store: `save`/`delete` entries
-//! (the core port's methods, or `register_ref` on the composed adapter),
+//! (the core port's methods, or `register_ref` on the `JsonPathContentsService` adapter),
 //! read them via `references_at`/`reference_at`/`cell_at`, and execute via
 //! `run_at`/`run_at_events`.
 

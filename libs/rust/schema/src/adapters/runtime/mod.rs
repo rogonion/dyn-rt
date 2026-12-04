@@ -1,5 +1,5 @@
 //! `SchemaProvider` / `SchemaRuntime`-port adapters.
 
-pub mod composed;
+pub mod dynrt_runtime;
 
-pub use composed::*;
+pub use dynrt_runtime::*;

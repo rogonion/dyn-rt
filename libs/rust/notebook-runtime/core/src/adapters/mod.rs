@@ -3,7 +3,7 @@
 //! source is in `dyn-rt-rust-fn`), `contents/` (ContentsService impls + the default
 //! `ContentsRegistry`/`ProxyContents`), `dispatchers/` (the default `KernelRegistry`
 //! — the KernelDispatcher proxy), `contexts/` (Context impls), `runtimes/` (the
-//! default `ComposedNotebookRuntime` composing the three registries + testkit
+//! default `DynRtNotebookRuntime` composing the three registries + testkit
 //! mocks), `sinks/` (EventSink impls — the streaming channel);
 //! the rest stays flat here — `nbformat` is the general-purpose
 //! official-schema validation + JSON↔reflect bridge (behind `file-store`),

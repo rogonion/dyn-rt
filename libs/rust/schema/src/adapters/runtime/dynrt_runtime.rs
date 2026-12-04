@@ -1,17 +1,17 @@
-//! `ComposedSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
+//! `DynRtSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
 //! a `SchemaProvider` holding the two jsonpath-notebook registries (validators,
-//! converters), each a `ComposedPathContentsService`. Schema never overrides
+//! converters), each a `JsonPathContentsService`. Schema never overrides
 //! `NotebookRuntime`: `with_fn` wires the common in-process setup — both
 //! registries share ONE fn registry (the `FnSource`'s, shared via clone), ONE
-//! `FnKernel` (via `SharedKernel`), and ONE default `ComposedNotebookRuntime`
+//! `FnKernel` (via `SharedKernel`), and ONE default `DynRtNotebookRuntime`
 //! instance (ADR 0011 amendment 20).
 
 use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 
 #[cfg(feature = "rust-fn")]
-use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::adapters::JsonPathContentsService;
 #[cfg(feature = "rust-fn")]
-use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, SharedKernel};
+use dyn_rt_notebook_runtime::adapters::runtimes::{DynRtNotebookRuntime, SharedKernel};
 #[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::domain::Kernel;
 #[cfg(feature = "rust-fn")]
@@ -22,24 +22,24 @@ use std::rc::Rc;
 use crate::domain::{SchemaProvider, SchemaRuntime};
 
 /// The reference `SchemaProvider`: two jsonpath-notebook registries.
-pub struct ComposedSchemaProvider {
+pub struct DynRtSchemaProvider {
     validators: Box<dyn PathContentsService>,
     converters: Box<dyn PathContentsService>,
 }
 
-impl ComposedSchemaProvider {
+impl DynRtSchemaProvider {
     pub fn new(
         validators: Box<dyn PathContentsService>,
         converters: Box<dyn PathContentsService>,
     ) -> Self {
-        ComposedSchemaProvider {
+        DynRtSchemaProvider {
             validators,
             converters,
         }
     }
 }
 
-impl SchemaProvider for ComposedSchemaProvider {
+impl SchemaProvider for DynRtSchemaProvider {
     fn validators(&self) -> &dyn PathContentsService {
         &*self.validators
     }
@@ -61,18 +61,18 @@ impl SchemaProvider for ComposedSchemaProvider {
 /// the port. `set_provider` swaps the whole provider (e.g. the metadatamodel's).
 /// It holds NO notebook runtime of its own — execution delegates through the
 /// provider's two jsonpath-notebook registries, each of which holds the one
-/// shared runtime implementation (`ComposedNotebookRuntime`).
-pub struct ComposedSchemaRuntime {
+/// shared runtime implementation (`DynRtNotebookRuntime`).
+pub struct DynRtSchemaRuntime {
     provider: Box<dyn SchemaProvider>,
 }
 
-impl ComposedSchemaRuntime {
+impl DynRtSchemaRuntime {
     pub fn new(
         validators: Box<dyn PathContentsService>,
         converters: Box<dyn PathContentsService>,
     ) -> Self {
-        ComposedSchemaRuntime {
-            provider: Box::new(ComposedSchemaProvider::new(validators, converters)),
+        DynRtSchemaRuntime {
+            provider: Box::new(DynRtSchemaProvider::new(validators, converters)),
         }
     }
 
@@ -87,7 +87,7 @@ impl ComposedSchemaRuntime {
     /// The in-process default: both registries resolve `{scheme: "fn", fn: slug,
     /// args}` references through ONE shared fn registry (the `FnSource`'s —
     /// clones share it) and execute the cell-carried pointer with ONE shared
-    /// `FnKernel` — all on ONE shared default `ComposedNotebookRuntime`
+    /// `FnKernel` — all on ONE shared default `DynRtNotebookRuntime`
     /// (ADR 0011 amendment 20).
     #[cfg(feature = "rust-fn")]
     pub fn with_fn(fn_source: FnSource) -> Self {
@@ -100,22 +100,21 @@ impl ComposedSchemaRuntime {
     #[cfg(feature = "rust-fn")]
     pub fn with_fn_ports(fn_source: FnSource, kernel: FnKernel) -> Self {
         let kernel: Rc<dyn Kernel> = Rc::new(SharedKernel::new(Rc::new(kernel)));
-        let runtime = Rc::new(ComposedNotebookRuntime::with_contents(
+        let runtime = Rc::new(DynRtNotebookRuntime::with_contents(
             fn_source.clone(),
             fn_source,
             SharedKernel::new(kernel.clone()),
         ));
-        let make_registry =
-            |runtime: &Rc<ComposedNotebookRuntime>| -> Box<dyn PathContentsService> {
-                Box::new(ComposedPathContentsService::with_shared_runtime(
-                    runtime.clone(),
-                ))
-            };
+        let make_registry = |runtime: &Rc<DynRtNotebookRuntime>| -> Box<dyn PathContentsService> {
+            Box::new(JsonPathContentsService::with_shared_runtime(
+                runtime.clone(),
+            ))
+        };
         Self::new(make_registry(&runtime), make_registry(&runtime))
     }
 }
 
-impl SchemaRuntime for ComposedSchemaRuntime {
+impl SchemaRuntime for DynRtSchemaRuntime {
     fn provider(&self) -> &dyn SchemaProvider {
         &*self.provider
     }

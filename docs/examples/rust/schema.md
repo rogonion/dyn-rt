@@ -24,9 +24,9 @@ use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::jsonpath::SetMode;
-use dyn_rt::jsonpath_notebook::ComposedPathContentsService;
+use dyn_rt::jsonpath_notebook::JsonPathContentsService;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-use dyn_rt::schema::ComposedSchemaRuntime;
+use dyn_rt::schema::DynRtSchemaRuntime;
 use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 
 // a converter entry at $.price: dollars -> cents
@@ -38,10 +38,10 @@ let kernel = FnSource::new().register(
         Ok(entity_map! { "value" => box_reflect((dollars * 100.0) as i64) })
     }),
 );
-let mut converters = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
+let mut converters = JsonPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
 converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
-let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+let validators = JsonPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
+let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.price");
 let converted = block_on(runtime.convert_at(&path, &box_reflect(1.5f64), &ConvertOptions::new()))?;
@@ -59,9 +59,9 @@ returns `{value: converted}` (or the whole entity), a validator returns
 # use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::jsonpath::SetMode;
-# use dyn_rt::jsonpath_notebook::ComposedPathContentsService;
+# use dyn_rt::jsonpath_notebook::JsonPathContentsService;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-# use dyn_rt::schema::ComposedSchemaRuntime;
+# use dyn_rt::schema::DynRtSchemaRuntime;
 # use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 # use dyn_rt::schema::SchemaError;
 # let double = handler(|_ctx, args: &dyn_rt::reflect::EntityMap| {
@@ -74,11 +74,11 @@ use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # });
 # let kernel = FnSource::new().register("double", &["value"], double).register("triple", &["value"], triple);
 // exact beats wildcard: $.a.b runs "double" (10), not "triple" (15)
-let mut converters = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
+let mut converters = JsonPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
 converters.register_ref("exact", "$.a.b", fn_ref("double", entity_map! {}), SetMode::FailIfExists)?;
 converters.register_ref("wild", "$.a.*", fn_ref("triple", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
-let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+let validators = JsonPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
+let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.a.b");
 let got = block_on(runtime.convert_at(&path, &box_reflect(5i64), &ConvertOptions::new()))?;
@@ -96,9 +96,9 @@ assert!(matches!(err, SchemaError::NoConverter { .. }));
 # use dyn_rt::rust_fn::FnSource;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::jsonpath::SetMode;
-# use dyn_rt::jsonpath_notebook::ComposedPathContentsService;
+# use dyn_rt::jsonpath_notebook::JsonPathContentsService;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-# use dyn_rt::schema::ComposedSchemaRuntime;
+# use dyn_rt::schema::DynRtSchemaRuntime;
 # use dyn_rt::schema::{validate_tree, ValidateOptions};
 # use dyn_rt::schema::SchemaRuntime;
 // a validator at $..b (descent): value must be >= 0
@@ -110,10 +110,10 @@ let kernel = FnSource::new().register(
         Ok(entity_map! { "valid" => box_reflect(v >= 0) })
     }),
 );
-let mut validators = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
+let mut validators = JsonPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
 validators.register_ref("b", "$..b", fn_ref("non_negative", entity_map! {}), SetMode::FailIfExists)?;
-let converters = ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
-let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+let converters = JsonPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
+let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 // the static walk over collection kinds dispatches the registry at each
 // concrete path: {a: {b: -1}} -> one error at $.a.b

@@ -21,7 +21,7 @@ byte-for-byte).
   `find_canonical`, `remove`, `len`, `iter`, `names`, and `lineage()`. Iteration
   (`iter`/`names`) follows **insertion order** — the defined ordering so Rust
   and TS output is byte-identical (NOT a BTreeMap). The default adapter is
-  `adapters::composed_registry::ComposedPathRegistry<V, L>` — entries and index
+  `adapters::composed_registry::JsonPathRegistry<V, L>` — entries and index
   as separate structures, `with_index` for a custom `LineageIndex`; a merged
   adapter (entries at index leaves) is equally valid, hence port-not-struct.
   Registration use case: `application::registry::register_path(tokenizer,

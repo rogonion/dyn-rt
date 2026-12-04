@@ -5,18 +5,18 @@ The dyn-rt **rust-fn** backend crate (ADR 0011 amendments 12/15/19): the in-prog
 - `FnRegistry` (`registry`) — the shared slug → handler registry (`Rc`-shared; registration is a `&self` operation).
 - `FnSource` (`source`) — a `SourceService` (leaf). OWNS the fn registry. Resolves `{scheme:"fn", fn, args}` references into callable cells: a slug is looked up in the registry (unknown slug → `SourceError::NotFound`) and the function POINTER is embedded at `metadata.dynrt.handler`; required args ride along at `metadata.dynrt.required_args`. `FnSource: Clone` clones share the registry.
 - `FnKernel` (`kernel`) — a `Kernel` (leaf executor, amendment 19). Pure execution: calls the pointer the cell carries (`metadata.dynrt.handler`; a cell without one is `NotFound`), checks required args at execute time (after `run_with_args` merged args), streams handler `outputs` via `execute_events`. Owns no registry.
-- `FnBackend` (`backend`) — the convenience bundle (`into_runtime()` → the shared `ComposedNotebookRuntime` with the fn source registered as BOTH default source and default contents, and the fn kernel as default kernel); `register(...)` delegates to the source, `with_capability(...)` to the kernel.
+- `FnBackend` (`backend`) — the convenience bundle (`into_runtime()` → the shared `DynRtNotebookRuntime` with the fn source registered as BOTH default source and default contents, and the fn kernel as default kernel); `register(...)` delegates to the source, `with_capability(...)` to the kernel.
 - `FnSource` as a `ContentsService` (`contents`, ADR 0011 amendment 18) — the slug registry is content: `save({fn: slug}, cell)` registers the cell-carried handler (`metadata.dynrt.handler` + `required_args`), `delete({fn: slug})` unregisters, `list()` enumerates `{fn: slug}` references, `retrieve` proxies to the `SourceService` impl. `FnRegistry` gained `remove(slug)` / `slugs()` for this.
 
-Register the leaf ports into the shared default runtime's registries (`ComposedNotebookRuntime::with(fn_source, fn_kernel)` or `with_contents(fn_source, source_clone, fn_kernel)`, or `register_source`/`register_contents`/`register_kernel`; `SharedSource`/`SharedKernel` share one instance across registries). The `Handler`/`fn_ref`/`fn_inline` cell-contract vocabulary lives in notebook-runtime and is re-exported here.
+Register the leaf ports into the shared default runtime's registries (`DynRtNotebookRuntime::with(fn_source, fn_kernel)` or `with_contents(fn_source, source_clone, fn_kernel)`, or `register_source`/`register_contents`/`register_kernel`; `SharedSource`/`SharedKernel` share one instance across registries). The `Handler`/`fn_ref`/`fn_inline` cell-contract vocabulary lives in notebook-runtime and is re-exported here.
 
 ## Example — the one default runtime coordinates
 
-rust-fn ships only the leaf adapters; the ONE default `ComposedNotebookRuntime` does the `retrieve → dispatch → execute` coordination. (`FnBackend::into_runtime()` is the shortcut for exactly this wiring.)
+rust-fn ships only the leaf adapters; the ONE default `DynRtNotebookRuntime` does the `retrieve → dispatch → execute` coordination. (`FnBackend::into_runtime()` is the shortcut for exactly this wiring.)
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref, handler};
+use dyn_rt_notebook_runtime::adapters::runtimes::{DynRtNotebookRuntime, fn_ref, handler};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 use dyn_rt_rust_fn::{FnKernel, FnSource};
 
@@ -24,7 +24,7 @@ let source = FnSource::new().register("add", &["a", "b"], handler(|_ctx, args| {
     Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
 }));
 // fn source as BOTH default contents and default source, fn kernel as default kernel
-let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
+let runtime = DynRtNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
 
 let result = block_on(runtime.run(&fn_ref("add", entity_map! { "a" => 1i64, "b" => 2i64 }))).unwrap();
 assert_eq!(result.get_i64("value"), Some(3));

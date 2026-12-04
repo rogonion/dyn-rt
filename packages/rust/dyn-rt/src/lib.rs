@@ -22,7 +22,7 @@
 //!   runtime for nbformat notebooks — the `NotebookRuntime` provider port
 //!   over `SourceService` / `KernelDispatcher` / `NotebookCellExecutor` plus
 //!   adapters (`FnBackend`, `NotebookFileStoreSource`, testkit,
-//!   `ComposedNotebookRuntime`); `notebook-runtime-file-store` adds the
+//!   `DynRtNotebookRuntime`); `notebook-runtime-file-store` adds the
 //!   `.ipynb` source + official nbformat v4 schema validation (ADR 0011).
 
 #[cfg(feature = "reflect")]
@@ -35,9 +35,7 @@ pub mod reflect {
 pub mod jsonpath {
     //! JSONPath over any reflected tree: AST (domain), parse use cases
     //! (application), regex tokenizer (adapters).
-    pub use dyn_rt_jsonpath::adapters::{
-        ComposedPathRegistry, RegexPathTokenizer, TrieLineageIndex,
-    };
+    pub use dyn_rt_jsonpath::adapters::{JsonPathRegistry, RegexPathTokenizer, TrieLineageIndex};
     pub use dyn_rt_jsonpath::application::{parse::*, registry::*};
     pub use dyn_rt_jsonpath::domain::*;
     // AST constructor macros (for writing path tables, e.g. in tests)
@@ -61,12 +59,12 @@ pub mod schema {
     //! The schema module (ADR 0014): converter/validator registries keyed by
     //! JSONPath (ports over jsonpath-notebook), a schema runtime that executes
     //! them (`validate_at`/`convert_at`), the default TypeInfo converter/
-    //! validator + tree walks (application), and the composed + deser
+    //! validator + tree walks (application), and the dynrt_runtime + deser
     //! adapters.
     #[cfg(feature = "deser")]
     pub use dyn_rt_schema::adapters::deser;
-    pub use dyn_rt_schema::adapters::runtime::composed::{
-        ComposedSchemaProvider, ComposedSchemaRuntime,
+    pub use dyn_rt_schema::adapters::runtime::dynrt_runtime::{
+        DynRtSchemaProvider, DynRtSchemaRuntime,
     };
     pub use dyn_rt_schema::application::*;
     pub use dyn_rt_schema::domain::*;
@@ -110,7 +108,7 @@ pub mod notebook_runtime {
     //! `sources/` (incl. the default searchable `SourceRegistry` and
     //! `CellRefSource`), `contents/` (the default `ContentsRegistry` /
     //! `ProxyContents`), `dispatchers/` (the default `KernelRegistry`),
-    //! `contexts/`, `runtimes/` (the one default runtime `ComposedNotebookRuntime`
+    //! `contexts/`, `runtimes/` (the one default runtime `DynRtNotebookRuntime`
     //! composing the three registries, plus the testkit), `sinks/` (streaming).
     pub use dyn_rt_notebook_runtime::*;
 }
@@ -123,7 +121,7 @@ pub mod rust_fn {
     //! `ContentsService` over the slug registry) and a leaf `Kernel`
     //! (`FnKernel`, executes the pointer) — everything else is the default.
     //! The `FnBackend` bundle registers them into the shared default
-    //! `ComposedNotebookRuntime`.
+    //! `DynRtNotebookRuntime`.
     pub use dyn_rt_rust_fn::*;
 }
 
@@ -134,8 +132,8 @@ pub mod jsonpath_notebook {
     //! (`{scheme, …props, sources?, contents?, kernels?}`) curated by the
     //! `PathContentsService` port (default `references_at`/`reference_at`/
     //! `cell_at`/`run_at` use cases + an explicit default slot) and the
-    //! `ComposedPathContentsService` adapter. It provides NO source/kernel of
+    //! `JsonPathContentsService` adapter. It provides NO source/kernel of
     //! its own: `new(source, kernel)` takes any ports and uses the default
-    //! `ComposedNotebookRuntime` for routing and execution.
+    //! `DynRtNotebookRuntime` for routing and execution.
     pub use dyn_rt_jsonpath_notebook::*;
 }

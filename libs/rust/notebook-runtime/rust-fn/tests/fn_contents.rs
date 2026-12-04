@@ -10,7 +10,7 @@ use std::rc::Rc;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::REF_FN;
 use dyn_rt_notebook_runtime::adapters::runtimes::{
-    ComposedNotebookRuntime, Handler, InlineHandler, handler,
+    DynRtNotebookRuntime, Handler, InlineHandler, handler,
 };
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_HANDLER, DYNRT_METADATA, DYNRT_REQUIRED_ARGS,
@@ -200,7 +200,7 @@ fn fn_contents_cases() {
                 let slugs = list_slugs(&source);
                 let reference = entity_map! { REF_FN => "add".to_string(), "args" => entity_map! { "a" => 1i64, "b" => 2i64 } };
                 // same registry shared between the contents service and the source
-                let runtime = ComposedNotebookRuntime::with_contents(
+                let runtime = DynRtNotebookRuntime::with_contents(
                     source.clone(),
                     source,
                     FnKernel::new(),

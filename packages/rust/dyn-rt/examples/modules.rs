@@ -9,7 +9,7 @@ use dyn_rt::metadatamodel::core;
 use dyn_rt::metadatamodel::flattener::Flattener;
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::reflect::{ReflectStruct, box_reflect, entity_map, kind_of};
-use dyn_rt::schema::{ComposedSchemaRuntime, ConvertOptions, SchemaRuntime};
+use dyn_rt::schema::{ConvertOptions, DynRtSchemaRuntime, SchemaRuntime};
 
 #[derive(ReflectStruct, Clone, Debug, Default, PartialEq)]
 #[reflect(new)]
@@ -39,12 +39,12 @@ fn main() {
     println!("reflect kind: {:?}", kind_of(&user));
 
     // -- schema: converter registry over jsonpath-notebook (ADR 0014) -----------
-    let runtime = ComposedSchemaRuntime::new(
-        Box::new(dyn_rt::jsonpath_notebook::ComposedPathContentsService::new(
+    let runtime = DynRtSchemaRuntime::new(
+        Box::new(dyn_rt::jsonpath_notebook::JsonPathContentsService::new(
             dyn_rt::rust_fn::FnSource::new(),
             dyn_rt::rust_fn::FnKernel::new(),
         )),
-        Box::new(dyn_rt::jsonpath_notebook::ComposedPathContentsService::new(
+        Box::new(dyn_rt::jsonpath_notebook::JsonPathContentsService::new(
             dyn_rt::rust_fn::FnSource::new(),
             dyn_rt::rust_fn::FnKernel::new(),
         )),

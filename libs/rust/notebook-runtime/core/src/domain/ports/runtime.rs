@@ -198,7 +198,7 @@ pub trait NotebookRuntime {
     //
     // OPTIONAL: the default body is a `NotImplemented` adapter error, so a
     // plain single-source/single-kernel runtime stays valid, while a
-    // registry runtime (the default `ComposedNotebookRuntime`) overrides them.
+    // registry runtime (the default `DynRtNotebookRuntime`) overrides them.
     // Standardization means consumers (jsonpath-notebook, hosts) can always TRY
     // to add a source/kernel and get a uniform error when the runtime is not
     // a registry — and can swap in a fully custom runtime (e.g. multi-threaded).

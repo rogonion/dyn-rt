@@ -11,11 +11,11 @@
 //!   `reference_at` / `cell_at` / `run_at`; no application layer — the defaults
 //!   live on the port)
 //! - `adapters/`, organized BY THE PORT THEY IMPLEMENT: `contents/`
-//!   (`ComposedPathContentsService` — the ready-made wiring). jsonpath-notebook
+//!   (`JsonPathContentsService` — the ready-made wiring). jsonpath-notebook
 //!   provides NO source, NO kernel, and NO router of its own: `new(source,
 //!   kernel)` takes ANY `SourceService` + `Kernel` (e.g. the rust-fn crate's
 //!   `FnSource` + `FnKernel`, or a remote source + remote kernel) and registers
-//!   them into notebook-runtime's one default runtime, `ComposedNotebookRuntime`,
+//!   them into notebook-runtime's one default runtime, `DynRtNotebookRuntime`,
 //!   which the contents adapter holds and exposes via
 //!   `PathContentsService::runtime()` (ADR 0011 amendments 11/19).
 //!
@@ -26,7 +26,7 @@
 pub mod adapters;
 pub mod domain;
 
-pub use adapters::ComposedPathContentsService;
+pub use adapters::JsonPathContentsService;
 pub use domain::{
     PathContentsService, REFERENCE_KERNELS, REFERENCE_SCHEME, REFERENCE_SOURCES, SCHEME_CELL,
     SCHEME_FN,

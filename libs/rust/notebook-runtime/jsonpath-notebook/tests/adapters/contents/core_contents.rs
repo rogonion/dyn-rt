@@ -1,18 +1,18 @@
 //! Adapter suite for the CORE `ContentsService` impl of
-//! `ComposedPathContentsService` (`src/adapters/contents/composed.rs`, ADR
+//! `JsonPathContentsService` (`src/adapters/contents/jsonpath_contents.rs`, ADR
 //! 0011 amendment 18 / ADR 0013 amendment 7): the path → reference store as a
 //! contents overrider — `save`/`delete`/`list` manage path entries,
 //! `retrieve({path})` scores the store and proxies the winning reference to
 //! the runtime's contents/sources, and it can be registered into any
-//! `ComposedNotebookRuntime` as a contents service.
+//! `DynRtNotebookRuntime` as a contents service.
 
 use dyn_rt_jsonpath::SetMode;
-use dyn_rt_jsonpath_notebook::adapters::composed::{
-    ComposedPathContentsService, JSONPATH_CONTENTS_ID,
+use dyn_rt_jsonpath_notebook::adapters::jsonpath_contents::{
+    JSONPATH_CONTENTS_ID, JsonPathContentsService,
 };
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::REF_CONTENT;
-use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
+use dyn_rt_notebook_runtime::adapters::runtimes::DynRtNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_HANDLER, DYNRT_METADATA,
@@ -155,7 +155,7 @@ fn check(report: &mut TestReport, probe: &Probe, expected: &Expected) {
     }
 }
 
-fn listed_paths(nb: &ComposedPathContentsService) -> Vec<String> {
+fn listed_paths(nb: &JsonPathContentsService) -> Vec<String> {
     block_on(ContentsService::list(nb))
         .expect("list")
         .iter()
@@ -172,7 +172,7 @@ fn path_contents_cases() {
                     .to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 block_on(ContentsService::save(
                     &nb,
                     &entity_map! { "path" => "$.price".to_string() },
@@ -210,7 +210,7 @@ fn path_contents_cases() {
                 "delete({path}) removes the entry; a later retrieve({path}) no longer resolves it".to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref(
                     "p",
                     "$.price",
@@ -244,7 +244,7 @@ fn path_contents_cases() {
                 "save without a 'path' prop is an unsupported reference".to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 let save_err = block_on(ContentsService::save(
                     &nb,
                     &entity_map! { "nope" => true },
@@ -264,11 +264,11 @@ fn path_contents_cases() {
         },
         Case {
             test_title: Some(
-                "registered into a ComposedNotebookRuntime, the jsonpath contents routes {path} lookups and CRUDs through the runtime's contents port"
+                "registered into a DynRtNotebookRuntime, the jsonpath contents routes {path} lookups and CRUDs through the runtime's contents port"
                     .to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref(
                     "p",
                     "$.price",
@@ -277,7 +277,7 @@ fn path_contents_cases() {
                 )
                 .expect("register");
                 let descriptor = ContentsService::descriptor(&nb);
-                let runtime = ComposedNotebookRuntime::new();
+                let runtime = DynRtNotebookRuntime::new();
                 runtime.register_contents(Box::new(nb)).expect("register contents");
                 runtime.set_default_contents(JSONPATH_CONTENTS_ID).expect("default contents");
                 // save a new entry THROUGH the runtime's contents router
@@ -344,7 +344,7 @@ fn path_contents_cases() {
 
     let mut report = TestReport::new(
         "path_contents_cases",
-        "Adapter suite for the core ContentsService impl of ComposedPathContentsService (src/adapters/contents/composed.rs)",
+        "Adapter suite for the core ContentsService impl of JsonPathContentsService (src/adapters/contents/jsonpath_contents.rs)",
     );
     for case in test_data {
         let title = new_test_title!(case.test_title.clone());

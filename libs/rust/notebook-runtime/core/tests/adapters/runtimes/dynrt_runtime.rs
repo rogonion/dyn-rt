@@ -1,5 +1,5 @@
-//! Adapter suite for `src/adapters/runtimes/composed.rs` (ADR 0004/0009):
-//! the reference `NotebookRuntime` provider (`ComposedNotebookRuntime`) —
+//! Adapter suite for `src/adapters/runtimes/dynrt_runtime.rs` (ADR 0004/0009):
+//! the reference `NotebookRuntime` provider (`DynRtNotebookRuntime`) —
 //! `run` = locate → cell_executor.execute_cell (one cell), `prepare` = the
 //! cheap executability check — over the testkit fakes (including a mock
 //! dispatcher driving hooks + a DAG flow itself).
@@ -11,7 +11,7 @@ use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_notebook_runtime::adapters::keys::{CTX_CELL, CTX_DISPATCHER_LAST_CELL, CTX_RUN};
 use dyn_rt_notebook_runtime::adapters::kind::ExecutionKind;
-use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
+use dyn_rt_notebook_runtime::adapters::runtimes::DynRtNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{
     Handler, MockKernel, MockSource, TestkitError, handler, recording_handler,
 };
@@ -312,7 +312,7 @@ fn runtime_cases() {
                 let kernel = MockKernel::new()
                     .with_script_outputs("c1", vec![stream_item("a"), stream_item("b")]);
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -341,7 +341,7 @@ fn runtime_cases() {
                 source.add("nb", "add", callable_cell("add", "add", entity_map! { "a" => 1i64, "b" => 2i64 }));
                 let kernel = MockKernel::new().with_handler("add", add);
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "add");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), args_log)
@@ -363,7 +363,7 @@ fn runtime_cases() {
                     handler(|_ctx, args| Ok(entity_map! { "x" => args.get_i64("x").unwrap_or(-1) })),
                 );
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "get");
                 let args = entity_map! { "x" => 9i64 };
                 let outcome = block_on(runtime.run_with_args(&reference, &args));
@@ -397,7 +397,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, hook_log, empty_log(), empty_log())
@@ -424,7 +424,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, hook_log, empty_log(), empty_log())
@@ -446,7 +446,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "main", callable_cell("main", "snoop", entity_map! {}));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "main");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), snoop_log, empty_log())
@@ -478,7 +478,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), snoop_log, empty_log())
@@ -503,7 +503,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -521,7 +521,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -538,7 +538,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "x", callable_cell("x", "nope", entity_map! {}));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "x");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -555,7 +555,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -571,7 +571,7 @@ fn runtime_cases() {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
                 let source = MockSource::new();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "missing");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -594,7 +594,7 @@ fn runtime_cases() {
                 let executions = kernel.executions.clone();
                 let mut source = MockSource::new();
                 source.add("nb", "c1", script_cell("c1"));
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let reference = reference("nb", "c1");
                 let outcome = block_on(runtime.run(&reference));
                 Probe::new(outcome, executions, empty_log(), empty_log(), empty_log())
@@ -610,7 +610,7 @@ fn runtime_cases() {
 
     let mut report = TestReport::new(
         "runtime_cases",
-        "Adapter suite for src/adapters/runtimes/composed.rs: the reference NotebookRuntime provider (ComposedNotebookRuntime) over testkit fakes",
+        "Adapter suite for src/adapters/runtimes/dynrt_runtime.rs: the reference NotebookRuntime provider (DynRtNotebookRuntime) over testkit fakes",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -653,7 +653,7 @@ fn prepare_cases() {
                 source.add("nb", "c1", script_cell("c1"));
                 let kernel = MockKernel::new().with_script_outputs("c1", vec![stream_item("a")]);
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -684,7 +684,7 @@ fn prepare_cases() {
                 source.add("nb", "c1", cell);
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "c1")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -714,7 +714,7 @@ fn prepare_cases() {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
                 let source = MockSource::new();
-                let runtime = ComposedNotebookRuntime::with(source, kernel);
+                let runtime = DynRtNotebookRuntime::with(source, kernel);
                 let outcome = block_on(runtime.prepare(&reference("nb", "missing")));
                 match outcome {
                     Ok(prepared) => PrepareProbe {
@@ -737,7 +737,7 @@ fn prepare_cases() {
 
     let mut report = TestReport::new(
         "prepare_cases",
-        "NotebookRuntime::prepare (default over ComposedNotebookRuntime): locate + prepare_cell only — the executability check",
+        "NotebookRuntime::prepare (default over DynRtNotebookRuntime): locate + prepare_cell only — the executability check",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -826,7 +826,7 @@ fn registry_runtime_cases() {
         (
             Some("register/list/unregister/set_default on sources and kernels".to_string()),
             || {
-                let rt = ComposedNotebookRuntime::new();
+                let rt = DynRtNotebookRuntime::new();
                 rt.register_source(Box::new(MockSource::new())).ok()?;
                 rt.register_kernel(Box::new(MockKernel::new())).ok()?;
                 if rt.list_sources().ok()?.len() != 1 || rt.list_kernels().ok()?.len() != 1 {
@@ -852,7 +852,7 @@ fn registry_runtime_cases() {
                     tags: vec!["special".to_string()],
                     inner: MockKernel::new(),
                 };
-                let rt = ComposedNotebookRuntime::with(MockSource::new(), MockKernel::new());
+                let rt = DynRtNotebookRuntime::with(MockSource::new(), MockKernel::new());
                 rt.register_kernel(Box::new(tagged)).ok()?;
                 let mut dynrt = EntityMap::new();
                 dynrt.insert(DYNRT_TAGS, box_reflect(vec!["special".to_string()]));
@@ -904,7 +904,7 @@ fn registry_runtime_cases() {
                 let mut source = MockSource::new();
                 source.add("nb", "ev", cell_with_mode(Some(MODE_EVENTS)));
                 source.add("nb", "plain", cell_with_mode(None));
-                let rt = ComposedNotebookRuntime::with(source, kernel);
+                let rt = DynRtNotebookRuntime::with(source, kernel);
                 // events mode + sink: stream + final result
                 let (sink, log) = CollectSink::new();
                 let out = block_on(rt.run_mode(&reference("nb", "ev"), None, Some(&sink))).ok()?;
@@ -928,7 +928,7 @@ fn registry_runtime_cases() {
     ];
     let mut report = TestReport::new(
         "registry_runtime_cases",
-        "ComposedNotebookRuntime as the registry runtime (src/adapters/runtimes/composed.rs) + run_mode (src/domain/ports/runtime.rs)",
+        "DynRtNotebookRuntime as the registry runtime (src/adapters/runtimes/dynrt_runtime.rs) + run_mode (src/domain/ports/runtime.rs)",
     );
     for (title, check) in &test_data {
         let title = new_test_title!(title.clone());

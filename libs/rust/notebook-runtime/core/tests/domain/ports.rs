@@ -98,7 +98,7 @@ fn port_default_cases() {
 #[test]
 fn streaming_default_cases() {
     use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockKernel, MockSource};
-    use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, handler};
+    use dyn_rt_notebook_runtime::adapters::runtimes::{DynRtNotebookRuntime, handler};
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_CONTRACT, DYNRT_FN};
     use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
@@ -125,7 +125,7 @@ fn streaming_default_cases() {
             );
             let kernel = MockKernel::new()
                 .with_handler("noop", handler(|_ctx, _args| Ok(entity_map! { "value" => 7i64 })));
-            let rt = ComposedNotebookRuntime::with(source, kernel);
+            let rt = DynRtNotebookRuntime::with(source, kernel);
             let (sink, log) = CollectSink::new();
             let out = block_on(rt.run_events(
                 &entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() },

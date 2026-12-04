@@ -1,6 +1,6 @@
 //! Suite for `src/adapters/deser.rs` (feature `deser`): the text-format
 //! adapters parse into reflected value trees. (Conversion of the parsed data
-//! goes through the registry use cases, covered in composed.rs.)
+//! goes through the registry use cases, covered in dynrt_runtime.rs.)
 
 #[path = "../common/mod.rs"]
 mod common;

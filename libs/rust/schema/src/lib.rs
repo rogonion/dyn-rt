@@ -19,8 +19,8 @@
 //!   fallback when no registry entry matches) and the tree walks
 //!   (`validate_tree` / `convert_tree`): a static recursive walk over
 //!   collection kinds that invokes the registry step at each concrete path.
-//! - `adapters/`, by the port they implement: `runtime/` — `composed`
-//!   (`ComposedSchemaProvider` / `ComposedSchemaRuntime`, incl. the in-process
+//! - `adapters/`, by the port they implement: `runtime/` — `dynrt_runtime`
+//!   (`DynRtSchemaProvider` / `DynRtSchemaRuntime`, incl. the in-process
 //!   `with_fn` wiring); `deser.rs` (feature `deser` — text formats, the
 //!   only place serde may be imported).
 

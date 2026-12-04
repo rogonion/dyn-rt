@@ -2,7 +2,7 @@
 //! hint props (`sources` / `contents` / `kernels` / `tags` / `capabilities` /
 //! `language`) into a `metadata.dynrt` map, so the hints travel with the
 //! resolved cell all the way to `execute`. Used by the sources
-//! (`FnSource`, `CellRefSource`, …) and by the composed runtime itself.
+//! (`FnSource`, `CellRefSource`, …) and by the default runtime itself.
 
 use dyn_rt_reflect::Reflect;
 

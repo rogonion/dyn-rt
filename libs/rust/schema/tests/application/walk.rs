@@ -1,6 +1,6 @@
 //! Suite for `src/application/walk.rs`: the tree walks over collection kinds
 //! (`validate_tree` / `convert_tree`) that invoke the registry step at each
-//! concrete path. Driven end-to-end through a `ComposedSchemaRuntime` whose
+//! concrete path. Driven end-to-end through a `DynRtSchemaRuntime` whose
 //! registries run fn handlers (the in-process wiring).
 
 #[path = "../common/mod.rs"]
@@ -9,13 +9,13 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::adapters::JsonPathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 use dyn_rt_rust_fn::FnSource;
-use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
+use dyn_rt_schema::adapters::runtime::dynrt_runtime::DynRtSchemaRuntime;
 use dyn_rt_schema::application::{convert_tree, validate_tree};
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -64,27 +64,25 @@ fn non_negative_kernel() -> FnSource {
 }
 
 /// A schema runtime whose converter registry maps `$.price` -> parse_int.
-fn price_runtime() -> ComposedSchemaRuntime {
+fn price_runtime() -> DynRtSchemaRuntime {
     let converters = fn_registry_with(
         parse_int_kernel(),
         &[("price", "$.price", "parse_int")],
         None,
     );
-    let validators =
-        ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
-    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
+    let validators = JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+    DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
 /// A schema runtime whose validator registry maps `$..b` -> non_negative.
-fn lineage_validator_runtime() -> ComposedSchemaRuntime {
+fn lineage_validator_runtime() -> DynRtSchemaRuntime {
     let validators = fn_registry_with(
         non_negative_kernel(),
         &[("b_non_negative", "$..b", "non_negative")],
         None,
     );
-    let converters =
-        ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
-    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
+    let converters = JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+    DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
 struct WalkCase {

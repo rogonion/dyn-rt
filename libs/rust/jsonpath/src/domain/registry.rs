@@ -8,7 +8,7 @@ use super::parse::*;
 // JSONPath patterns with a lineage index attached. The vocabulary (patterns,
 // entries, modes, errors) lives here in domain; implementations live in the
 // module's adapters — either as separate structures (entries vec + a
-// LineageIndex adapter, see `adapters::composed_registry`) or merged into one
+// LineageIndex adapter, see `adapters::jsonpath_registry`) or merged into one
 // efficient structure (e.g. values stored at trie leaves). The reactive
 // signal engine is a SEPARATE layer on top, not part of this registry.
 // ---------------------------------------------------------------------------
@@ -122,7 +122,7 @@ pub struct PathEntry<V> {
 /// lineage index in sync themselves (via the `LineageIndex` hooks on their
 /// own mutations); the port exposes it read-only through [`PathRegistry::lineage`].
 ///
-/// Implementations live in adapters: `adapters::composed_registry::ComposedPathRegistry`
+/// Implementations live in adapters: `adapters::jsonpath_registry::JsonPathRegistry`
 /// keeps the entries and the index as separate structures; a merged adapter
 /// (entries stored at index leaves) is equally possible.
 pub trait PathRegistry<V = ()> {

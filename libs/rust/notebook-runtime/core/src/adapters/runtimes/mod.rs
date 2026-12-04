@@ -7,11 +7,11 @@
 //! they stay here); the fn source/kernel/runtime live in the `dyn-rt-rust-fn` crate
 //! (ADR 0011 amendment 12).
 
-pub mod composed;
+pub mod dynrt_runtime;
 pub mod shared;
 pub mod testkit;
 
-pub use composed::ComposedNotebookRuntime;
+pub use dynrt_runtime::DynRtNotebookRuntime;
 pub use shared::{SharedDispatcher, SharedKernel};
 
 use std::any::Any;

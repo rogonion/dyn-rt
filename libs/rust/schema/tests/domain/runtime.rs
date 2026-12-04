@@ -1,12 +1,12 @@
 //! Cases for `src/domain/runtime.rs`: the `SchemaRuntime` PORT's default use
 //! cases (`has_*_at`, vacuous-valid `validate_at`, `NoConverter` `convert_at`)
-//! via `ComposedSchemaRuntime`.
+//! via `DynRtSchemaRuntime`.
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_reflect::box_reflect;
 use dyn_rt_rust_fn::FnSource;
-use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
+use dyn_rt_schema::adapters::runtime::dynrt_runtime::DynRtSchemaRuntime;
 use dyn_rt_schema::domain::SchemaError;
 use dyn_rt_schema::domain::runtime::SchemaRuntime;
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};
@@ -30,7 +30,7 @@ fn schema_runtime_port_cases() {
             check: || {
                 let v = fn_registry_with(FnSource::new(), &[("v", "$.a", "v")], Some("vd"));
                 let c = fn_registry_with(FnSource::new(), &[], None);
-                let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
+                let rt = DynRtSchemaRuntime::new(Box::new(v), Box::new(c));
                 let p = parse_path(&RegexPathTokenizer, "$.a");
                 if !rt.has_validator_at(&p, false) || rt.has_converter_at(&p, false) {
                     return Some("has_*_at mismatch".to_string());
@@ -48,7 +48,7 @@ fn schema_runtime_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let rt = ComposedSchemaRuntime::new(
+                let rt = DynRtSchemaRuntime::new(
                     Box::new(fn_registry_with(FnSource::new(), &[], None)),
                     Box::new(fn_registry_with(FnSource::new(), &[], None)),
                 );
@@ -115,7 +115,7 @@ fn schema_runtime_streaming_cases() {
                 );
                 let v = fn_registry_with(kernel, &[("v", "$.a", "check")], None);
                 let c = fn_registry_with(FnSource::new(), &[], None);
-                let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
+                let rt = DynRtSchemaRuntime::new(Box::new(v), Box::new(c));
                 let p = parse_path(&RegexPathTokenizer, "$.a");
                 let (sink, log) = CollectSink::new();
                 let outcome = block_on(rt.validate_at_events(
@@ -160,7 +160,7 @@ fn schema_runtime_streaming_cases() {
                 );
                 let v = fn_registry_with(FnSource::new(), &[], None);
                 let c = fn_registry_with(kernel, &[("c", "$.price", "to_cents")], None);
-                let rt = ComposedSchemaRuntime::new(Box::new(v), Box::new(c));
+                let rt = DynRtSchemaRuntime::new(Box::new(v), Box::new(c));
                 let p = parse_path(&RegexPathTokenizer, "$.price");
                 let (sink, log) = CollectSink::new();
                 let out = block_on(rt.convert_at_events(&p, &box_reflect(5i64), &ConvertOptions::new(), &sink)).ok()?;

@@ -1,4 +1,4 @@
-//! `ComposedNotebookRuntime` (ADR 0011, amendments 11/18/19): the ONE default
+//! `DynRtNotebookRuntime` (ADR 0011, amendments 11/18/19): the ONE default
 //! runtime — pure coordination (`locate → dispatch → execute/report`)
 //! COMPOSED OF the three default registries: `SourceRegistry` (returned by
 //! `source()`), `ContentsRegistry` (returned by `contents()`, with fallback to
@@ -37,7 +37,7 @@ use crate::domain::{
 
 /// The default runtime: the three default registries + an optional custom
 /// cell executor / dispatcher override.
-pub struct ComposedNotebookRuntime {
+pub struct DynRtNotebookRuntime {
     sources: Rc<SourceRegistry>,
     contents: Rc<ContentsRegistry>,
     kernels: Rc<KernelRegistry>,
@@ -45,12 +45,12 @@ pub struct ComposedNotebookRuntime {
     custom_dispatcher: Option<Box<dyn KernelDispatcher>>,
 }
 
-impl ComposedNotebookRuntime {
+impl DynRtNotebookRuntime {
     /// An empty runtime — register sources/contents/kernels via the port methods.
     pub fn new() -> Self {
         let sources = Rc::new(SourceRegistry::new());
         let contents = Rc::new(ContentsRegistry::new(sources.clone()));
-        ComposedNotebookRuntime {
+        DynRtNotebookRuntime {
             sources,
             contents,
             kernels: Rc::new(KernelRegistry::new()),
@@ -100,16 +100,16 @@ impl ComposedNotebookRuntime {
     }
 }
 
-impl Default for ComposedNotebookRuntime {
+impl Default for DynRtNotebookRuntime {
     fn default() -> Self {
         Self::new()
     }
 }
 
 #[async_trait(?Send)]
-impl NotebookRuntime for ComposedNotebookRuntime {
+impl NotebookRuntime for DynRtNotebookRuntime {
     fn id(&self) -> &str {
-        "composed"
+        "dynrt"
     }
 
     fn source(&self) -> &dyn SourceService {

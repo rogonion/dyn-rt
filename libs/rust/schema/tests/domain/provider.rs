@@ -1,9 +1,9 @@
 //! Cases for `src/domain/provider.rs`: the `SchemaProvider` PORT — registry
-//! getters and the `set_*` swaps — via `ComposedSchemaProvider`.
+//! getters and the `set_*` swaps — via `DynRtSchemaProvider`.
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_rust_fn::FnSource;
-use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaProvider;
+use dyn_rt_schema::adapters::runtime::dynrt_runtime::DynRtSchemaProvider;
 use dyn_rt_schema::domain::provider::SchemaProvider;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -24,7 +24,7 @@ fn schema_provider_port_cases() {
         check: || {
             let v = fn_registry_with(FnSource::new(), &[("v", "$.a", "v")], None);
             let c = fn_registry_with(FnSource::new(), &[("c", "$.b", "c")], None);
-            let mut provider = ComposedSchemaProvider::new(Box::new(v), Box::new(c));
+            let mut provider = DynRtSchemaProvider::new(Box::new(v), Box::new(c));
             let p = parse_path(&RegexPathTokenizer, "$.a");
             if provider.validators().reference_at(&p).is_none() {
                 return Some("validators() should resolve $.a".to_string());
@@ -49,7 +49,7 @@ fn schema_provider_port_cases() {
     }];
     let mut report = TestReport::new(
         "schema_provider_port_cases",
-        "SchemaProvider port via ComposedSchemaProvider (src/domain/provider.rs)",
+        "SchemaProvider port via DynRtSchemaProvider (src/domain/provider.rs)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

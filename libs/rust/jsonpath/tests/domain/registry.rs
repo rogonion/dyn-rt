@@ -1,7 +1,7 @@
 //! Domain suite for `src/domain/registry.rs`: the registry VOCABULARY —
 //! PathPattern validity/canonicalization, PathEntry, SetMode, errors. (The
 //! PathRegistry port's behavior is tested at the adapter:
-//! tests/adapters/composed_registry.rs. ADR 0004/0009.)
+//! tests/adapters/jsonpath_registry.rs. ADR 0004/0009.)
 
 use crate::common::{p_a_b, pattern};
 use dyn_rt_jsonpath::domain::{PathPattern, PathRegistryError};

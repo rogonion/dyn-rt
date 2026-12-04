@@ -73,9 +73,9 @@ registration. Registration goes through `register_path` (application), which
 parses + validates + sets in one step:
 
 ```rust
-use dyn_rt::jsonpath::{ComposedPathRegistry, PathRegistry, RegexPathTokenizer, SetMode, register_path};
+use dyn_rt::jsonpath::{JsonPathRegistry, PathRegistry, RegexPathTokenizer, SetMode, register_path};
 
-let mut registry = ComposedPathRegistry::new();
+let mut registry = JsonPathRegistry::new();
 register_path(&RegexPathTokenizer, &mut registry, "book", "$.store.book", 0, SetMode::FailIfExists).unwrap();
 register_path(&RegexPathTokenizer, &mut registry, "price", "$.store.book[*].price", 1, SetMode::FailIfExists).unwrap();
 register_path(&RegexPathTokenizer, &mut registry, "rootwild", "$[*]", 2, SetMode::FailIfExists).unwrap();
@@ -90,10 +90,10 @@ assert_eq!(registry.get("book").unwrap().value, 42);
 assert_eq!(registry.names(), vec!["book", "price", "rootwild"]);
 ```
 
-Implementations live in adapters: the default `ComposedPathRegistry`
-(`src/adapters/composed_registry.rs`) keeps the entries vec and a
+Implementations live in adapters: the default `JsonPathRegistry`
+(`src/adapters/jsonpath_registry.rs`) keeps the entries vec and a
 `LineageIndex` as **separate** structures, wiring the index's `on_set` /
-`on_remove` hooks on every mutation (`ComposedPathRegistry::with_index` plugs
+`on_remove` hooks on every mutation (`JsonPathRegistry::with_index` plugs
 in any custom `LineageIndex`); a **merged** adapter (entries stored at the
 index's trie leaves, one structure total) can implement the port directly —
 that is the point of making the registry itself a port.
@@ -112,9 +112,9 @@ and `$..book..price` join the lineage result at their effective depths.
 ### Lineage queries — nearest first
 
 ```rust
-use dyn_rt::jsonpath::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
+use dyn_rt::jsonpath::{JsonPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
 
-let mut registry = ComposedPathRegistry::new();
+let mut registry = JsonPathRegistry::new();
 for (name, p) in [("root", "$"), ("a", "$.a"), ("ab", "$.a.b"), ("abc", "$.a.b.c"), ("ax", "$.a.x")] {
     let pat = PathPattern::new(parse(p)).unwrap();
     registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
@@ -140,9 +140,9 @@ assert_eq!(near, vec!["ab", "a", "abc"]);
 Descent patterns join the lineage via the descent index:
 
 ```rust
-use dyn_rt::jsonpath::{ComposedPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
+use dyn_rt::jsonpath::{JsonPathRegistry, Direction, FindConfig, PathPattern, PathRegistry, SetMode, parse};
 
-let mut registry = ComposedPathRegistry::new();
+let mut registry = JsonPathRegistry::new();
 for (name, p) in [("root", "$"), ("book", "$.store.book"), ("descbook", "$..book"), ("descprice", "$..book..price")] {
     let pat = PathPattern::new(parse(p)).unwrap();
     registry.set(name, pat, (), SetMode::FailIfExists).unwrap();
@@ -171,9 +171,9 @@ explicitly designates (e.g. the default slot in [jsonpath-notebook.md](jsonpath-
 never inferred from `$` or `*`.
 
 ```rust
-use dyn_rt::jsonpath::{ComposedPathRegistry, PathPattern, PathRegistry, SetMode, parse};
+use dyn_rt::jsonpath::{JsonPathRegistry, PathPattern, PathRegistry, SetMode, parse};
 
-let mut registry = ComposedPathRegistry::new();
+let mut registry = JsonPathRegistry::new();
 for (name, p) in [("bexact", "$.b.c"), ("bwild", "$.b.*"), ("desc", "$..b"), ("rootwild", "$[*]")] {
     let pat = PathPattern::new(parse(p)).unwrap();
     registry.set(name, pat, (), SetMode::FailIfExists).unwrap();

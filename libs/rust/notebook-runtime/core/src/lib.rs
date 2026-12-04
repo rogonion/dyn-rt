@@ -7,7 +7,7 @@
 //! `NotebookRuntime` PROVIDER port (exposes/overrides references to the
 //! three ports; default `run` = `locate → cell_executor.execute_cell`).
 //! There is no application layer — the reference composition
-//! (`ComposedNotebookRuntime`) lives in `adapters::runtimes`. The
+//! (`DynRtNotebookRuntime`) lives in `adapters::runtimes`. The
 //! dispatcher-provided `Context` carries host capabilities, lineage
 //! (`dynrt:*` keys) and the hooks (`dynrt:hooks`), which the dispatcher
 //! adapters drive themselves. Script vs callable semantics live purely in

@@ -1,7 +1,7 @@
 //! Default [`PathRegistry`] adapter: the ordered entries vec and a
 //! [`LineageIndex`] kept as SEPARATE structures, wired together through the
 //! index's `on_set`/`on_remove` hooks on every mutation. Pass any
-//! `LineageIndex` implementation via [`ComposedPathRegistry::with_index`];
+//! `LineageIndex` implementation via [`JsonPathRegistry::with_index`];
 //! a merged single-structure adapter (entries at index leaves) can implement
 //! the port directly instead.
 
@@ -11,30 +11,30 @@ use crate::domain::registry::{PathEntry, PathPattern, PathRegistry, PathRegistry
 
 /// The default [`PathRegistry`] port implementation: an insertion-ordered
 /// entries vec plus a lineage index (the trie by default).
-pub struct ComposedPathRegistry<V = (), L: LineageIndex = TrieLineageIndex> {
+pub struct JsonPathRegistry<V = (), L: LineageIndex = TrieLineageIndex> {
     entries: Vec<PathEntry<V>>,
     index: L,
 }
 
-impl<V> ComposedPathRegistry<V, TrieLineageIndex> {
+impl<V> JsonPathRegistry<V, TrieLineageIndex> {
     pub fn new() -> Self {
-        ComposedPathRegistry {
+        JsonPathRegistry {
             entries: Vec::new(),
             index: TrieLineageIndex::new(),
         }
     }
 }
 
-impl<V> Default for ComposedPathRegistry<V, TrieLineageIndex> {
+impl<V> Default for JsonPathRegistry<V, TrieLineageIndex> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<V, L: LineageIndex> ComposedPathRegistry<V, L> {
+impl<V, L: LineageIndex> JsonPathRegistry<V, L> {
     /// A registry with a custom lineage index implementation.
     pub fn with_index(index: L) -> Self {
-        ComposedPathRegistry {
+        JsonPathRegistry {
             entries: Vec::new(),
             index,
         }
@@ -46,7 +46,7 @@ impl<V, L: LineageIndex> ComposedPathRegistry<V, L> {
     }
 }
 
-impl<V, L: LineageIndex> PathRegistry<V> for ComposedPathRegistry<V, L> {
+impl<V, L: LineageIndex> PathRegistry<V> for JsonPathRegistry<V, L> {
     fn set(
         &mut self,
         name: &str,

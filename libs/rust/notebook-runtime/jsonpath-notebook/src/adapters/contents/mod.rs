@@ -1,5 +1,5 @@
 //! `PathContentsService`-port adapters.
 
-pub mod composed;
+pub mod jsonpath_contents;
 
-pub use composed::*;
+pub use jsonpath_contents::*;

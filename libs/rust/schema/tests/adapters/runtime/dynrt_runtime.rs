@@ -1,4 +1,4 @@
-//! Suite for `src/adapters/composed.rs`: `ComposedSchemaRuntime` — the
+//! Suite for `src/adapters/runtime/dynrt_runtime.rs`: `DynRtSchemaRuntime` — the
 //! registry use cases (`convert_at` / `validate_at` / `has_*_at` / provider
 //! override) over jsonpath-notebook registries executed by the fn kernel.
 
@@ -8,14 +8,14 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::adapters::JsonPathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelError;
 use dyn_rt_reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt_rust_fn::FnSource;
 use dyn_rt_schema::SchemaError;
-use dyn_rt_schema::adapters::runtime::composed::{ComposedSchemaProvider, ComposedSchemaRuntime};
+use dyn_rt_schema::adapters::runtime::dynrt_runtime::{DynRtSchemaProvider, DynRtSchemaRuntime};
 use dyn_rt_schema::domain::{ConvertOptions, SchemaRuntime, ValidateOptions};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -75,14 +75,14 @@ fn expect_schema_err(
     }
 }
 
-struct ComposedCase {
+struct RuntimeCase {
     test_title: Option<String>,
     run: fn() -> Result<String, String>,
 }
 
-macro_rules! composed_case {
+macro_rules! runtime_case {
     ($run:expr $(, test_title = $title:expr)?) => {
-        ComposedCase {
+        RuntimeCase {
             test_title: None $(.or(Some($title.to_string())))?,
             run: $run,
         }
@@ -90,9 +90,9 @@ macro_rules! composed_case {
 }
 
 #[test]
-fn composed_runtime_cases() {
+fn dynrt_runtime_cases() {
     let test_data: Vec<_> = vec![
-        composed_case!(
+        runtime_case!(
             || {
                 // best match wins: $.a.b (exact) over $.a.* (wildcard)
                 let kernel = FnSource::new()
@@ -103,12 +103,9 @@ fn composed_runtime_cases() {
                     &[("exact", "$.a.b", "double"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                let runtime =
-                    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+                let validators =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
                     &path("$.a.b"),
                     &box_reflect(5_i64),
@@ -125,7 +122,7 @@ fn composed_runtime_cases() {
             },
             test_title = "convert_at runs the best-scored match first"
         ),
-        composed_case!(
+        runtime_case!(
             || {
                 // failing best match: try_all walks down to the wildcard entry
                 let kernel = FnSource::new()
@@ -136,12 +133,9 @@ fn composed_runtime_cases() {
                     &[("exact", "$.a.b", "fails"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                let runtime =
-                    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+                let validators =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let options = ConvertOptions::new().try_all(true);
                 let got =
                     block_on(runtime.convert_at(&path("$.a.b"), &box_reflect(5_i64), &options))
@@ -174,7 +168,7 @@ fn composed_runtime_cases() {
             test_title =
                 "convert_at try_all falls through; otherwise ConversionFailed aggregates attempts"
         ),
-        composed_case!(
+        runtime_case!(
             || {
                 // no pattern matches $.x: NoConverter without default
                 let converters = fn_registry_with(
@@ -182,12 +176,9 @@ fn composed_runtime_cases() {
                     &[("a", "$.a", "double")],
                     None,
                 );
-                let validators = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                let runtime =
-                    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+                let validators =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let err = expect_schema_err(
                     block_on(runtime.convert_at(
                         &path("$.x"),
@@ -203,7 +194,7 @@ fn composed_runtime_cases() {
             },
             test_title = "convert_at without any match (or default) is NoConverter"
         ),
-        composed_case!(
+        runtime_case!(
             || {
                 // include_default triggers the explicit default slot last
                 let mut converters = fn_registry_with(
@@ -215,12 +206,9 @@ fn composed_runtime_cases() {
                     "triple",
                     entity_map! {},
                 ));
-                let validators = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                let runtime =
-                    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+                let validators =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
                     &path("$.anything"),
                     &box_reflect(5_i64),
@@ -251,19 +239,16 @@ fn composed_runtime_cases() {
             },
             test_title = "the explicit default slot is opt-in via include_default"
         ),
-        composed_case!(
+        runtime_case!(
             || {
                 let validators = fn_registry_with(
                     FnSource::new().register("non_negative", &["value"], non_negative()),
                     &[("b", "$..b", "non_negative")],
                     None,
                 );
-                let converters = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                let runtime =
-                    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+                let converters =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let runtime = DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 // valid case
                 let outcome = block_on(runtime.validate_at(
                     &path("$.x.b"),
@@ -307,19 +292,15 @@ fn composed_runtime_cases() {
             },
             test_title = "validate_at outcomes and has_validator_at"
         ),
-        composed_case!(
+        runtime_case!(
             || {
                 // set_provider swaps the whole provider
-                let validators = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                let converters = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
+                let validators =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let converters =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
                 let mut runtime =
-                    ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
+                    DynRtSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 if runtime.has_converter_at(&path("$.a"), false) {
                     return Err("fresh runtime should have no converters".to_string());
                 }
@@ -328,11 +309,9 @@ fn composed_runtime_cases() {
                     &[("a", "$.a", "double")],
                     None,
                 );
-                let new_validators = ComposedPathContentsService::new(
-                    FnSource::new(),
-                    dyn_rt_rust_fn::FnKernel::new(),
-                );
-                runtime.set_provider(Box::new(ComposedSchemaProvider::new(
+                let new_validators =
+                    JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                runtime.set_provider(Box::new(DynRtSchemaProvider::new(
                     Box::new(new_validators),
                     Box::new(new_converters),
                 )));
@@ -355,11 +334,11 @@ fn composed_runtime_cases() {
             },
             test_title = "set_provider override is visible to the runtime use cases"
         ),
-        composed_case!(
+        runtime_case!(
             || {
                 // with_fn wires ONE shared default NotebookRuntime for BOTH
                 // registries (schema overrides the contents port, never the runtime)
-                let runtime = ComposedSchemaRuntime::with_fn(FnSource::new().register(
+                let runtime = DynRtSchemaRuntime::with_fn(FnSource::new().register(
                     "double",
                     &["value"],
                     double(),
@@ -371,11 +350,11 @@ fn composed_runtime_cases() {
                 }
                 if !std::ptr::eq(via_validators, runtime.runtime() as *const _) {
                     return Err(
-                        "ComposedSchemaRuntime::runtime() should be that same runtime".to_string(),
+                        "DynRtSchemaRuntime::runtime() should be that same runtime".to_string()
                     );
                 }
                 Ok(
-                    "with_fn shares one default ComposedNotebookRuntime across both registries"
+                    "with_fn shares one default DynRtNotebookRuntime across both registries"
                         .to_string(),
                 )
             },
@@ -384,8 +363,8 @@ fn composed_runtime_cases() {
     ];
 
     let mut report = TestReport::new(
-        "composed_runtime_cases",
-        "Suite for src/adapters/composed.rs: ComposedSchemaRuntime registry use cases.",
+        "dynrt_runtime_cases",
+        "Suite for src/adapters/runtime/dynrt_runtime.rs: DynRtSchemaRuntime registry use cases.",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

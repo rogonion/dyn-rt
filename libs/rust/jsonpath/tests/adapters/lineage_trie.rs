@@ -1,20 +1,20 @@
 //! Adapter suite for `src/adapters/lineage_trie.rs`: the default
 //! `LineageIndex` — segment trie (exact lineage, nearest first) plus the
 //! recursive-descent index (subsequence matching), score matching, and the
-//! tree/linear snapshots — driven through a ComposedPathRegistry (ADR 0004/0009).
+//! tree/linear snapshots — driven through a JsonPathRegistry (ADR 0004/0009).
 
 use crate::common::{
     c_b_c, c_store_book_0_price, p_a, p_a_b, p_a_b_c, p_a_x, p_b_c, p_b_wild, p_desc_b,
     p_desc_book, p_desc_book_price, p_root, p_root_wild, p_store_book,
 };
-use dyn_rt_jsonpath::adapters::ComposedPathRegistry;
+use dyn_rt_jsonpath::adapters::JsonPathRegistry;
 use dyn_rt_jsonpath::domain::{Direction, FindConfig, PathPattern, PathRegistry, SetMode};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// Fixture: registry + index kept in sync by the adapter itself.
 /// Entries: $, $.a, $.a.b, $.a.b.c, $.a.x (insertion order).
-fn fixture() -> ComposedPathRegistry<()> {
-    let mut registry = ComposedPathRegistry::new();
+fn fixture() -> JsonPathRegistry<()> {
+    let mut registry = JsonPathRegistry::new();
     for (name, pat) in [
         ("root", p_root()),
         ("a", p_a()),
@@ -134,7 +134,7 @@ fn trie_lineage_cases() {
         LineageCase {
             test_title: Some("descent index: $..book and $..book..price join the lineage of $.store.book[0].price".to_string()),
             run: || {
-                let mut registry = ComposedPathRegistry::new();
+                let mut registry = JsonPathRegistry::new();
                 for (name, pat) in [
                     ("root", p_root()),
                     ("book", p_store_book()),
@@ -171,7 +171,7 @@ fn trie_lineage_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut registry = ComposedPathRegistry::new();
+                let mut registry = JsonPathRegistry::new();
                 for (name, pat) in [
                     ("bexact", p_b_c()),
                     ("bwild", p_b_wild()),

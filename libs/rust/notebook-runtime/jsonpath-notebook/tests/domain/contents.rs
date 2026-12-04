@@ -1,11 +1,11 @@
 //! Cases for `src/domain/registry.rs` — the `PathContentsService` PORT's
 //! default use cases (`references_at` score order, `reference_at` best match,
-//! `run_at` NotFound vs the explicit default) over a `ComposedPathContentsService`
+//! `run_at` NotFound vs the explicit default) over a `JsonPathContentsService`
 //! with an fn kernel (no fns registered — only lookup behavior is exercised
 //! here; execution is covered by the adapter suites).
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_jsonpath_notebook::adapters::contents::composed::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::adapters::contents::jsonpath_contents::JsonPathContentsService;
 use dyn_rt_jsonpath_notebook::domain::contents::PathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
@@ -28,7 +28,7 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let nb = ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("root", "$", fn_ref("r", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.register_ref("wild", "$.store.book[*]", fn_ref("w", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.register_ref("exact", "$.store.book[0].price", fn_ref("e", entity_map! {}), SetMode::FailIfExists).ok()?;
@@ -56,7 +56,7 @@ fn registry_port_cases() {
                     &[],
                     handler(|_ctx, _args| Ok(dyn_rt_reflect::entity_map! { "value" => 700i64 })),
                 );
-                let mut nb = ComposedPathContentsService::new(source, dyn_rt_rust_fn::FnKernel::new());
+                let mut nb = JsonPathContentsService::new(source, dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("price", "$.store.book[*].price", fn_ref("p", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.set_default(fn_ref("fallback", entity_map! {}));
                 let path = parse_path(&RegexPathTokenizer, "$.cart.total");
@@ -85,7 +85,7 @@ fn registry_port_cases() {
                     &[],
                     handler(|_ctx, _args| Ok(entity_map! { "value" => 1i64 })),
                 );
-                let nb = ComposedPathContentsService::new(source, dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(source, dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("price", "$.price", fn_ref("echo", entity_map! {}), SetMode::FailIfExists).ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.price");
                 let cell = block_on(nb.cell_at(&path, false)).ok()?;
@@ -106,7 +106,7 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let nb = ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("root", "$", fn_ref("r", entity_map! {}), SetMode::FailIfExists).ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.a.b");
                 if nb.reference_at(&path).is_none() {
@@ -165,7 +165,7 @@ fn run_at_events_cases() {
                         })
                     }),
                 );
-                let nb = ComposedPathContentsService::new(kernel, dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(kernel, dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("price", "$.price", fn_ref("report", entity_map! {}), SetMode::FailIfExists)
                     .ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.price");
@@ -191,7 +191,7 @@ fn run_at_events_cases() {
         (
             Some("run_at_events on an unmatched path without the flag → same NotFound as run_at".to_string()),
             || {
-                let nb = ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
                 let path = parse_path(&RegexPathTokenizer, "$.nope");
                 let (sink, log) = CollectSink::new();
                 match block_on(nb.run_at_events(&path, None, false, &sink)) {

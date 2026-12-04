@@ -1,17 +1,17 @@
-//! Adapter suite for `src/adapters/composed.rs` (ADR 0004/0009): the
-//! `ComposedPathContentsService` end-to-end — register references at JSONPath
+//! Adapter suite for `src/adapters/contents/jsonpath_contents.rs` (ADR 0004/0009): the
+//! `JsonPathContentsService` end-to-end — register references at JSONPath
 //! patterns, query them score-ordered via the `PathContentsService` default
 //! methods, and `run_at` the best match through the runtime (fn kernel).
 
 use std::rc::Rc;
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_jsonpath_notebook::adapters::composed::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::adapters::jsonpath_contents::JsonPathContentsService;
 use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::REF_SCHEME;
 use dyn_rt_notebook_runtime::adapters::runtimes::{
-    ComposedNotebookRuntime, fn_inline, fn_ref, handler,
+    DynRtNotebookRuntime, fn_inline, fn_ref, handler,
 };
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map, kernel_id_of};
 use dyn_rt_rust_fn::{FN_ID, FnSource};
@@ -30,9 +30,8 @@ fn normalize_kernel() -> FnSource {
 /// A registry with a book-price entry and an EXPLICIT default reference
 /// (set via `set_default`, not via a `$` pattern — `$` is the root object,
 /// not a "default" marker).
-fn fixture_registry() -> ComposedPathContentsService {
-    let mut nb =
-        ComposedPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
+fn fixture_registry() -> JsonPathContentsService {
+    let mut nb = JsonPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
     nb.register_ref(
         "book-price",
         "$.store.book[*].price",
@@ -124,16 +123,16 @@ fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
     }
 }
 
-struct ComposedCase {
+struct ContentsCase {
     test_title: Option<String>,
     run: fn() -> Probe,
     expected: ProbeExpect,
 }
 
 #[test]
-fn composed_path_notebook_cases() {
-    let test_data: Vec<ComposedCase> = vec![
-        ComposedCase {
+fn jsonpath_contents_cases() {
+    let test_data: Vec<ContentsCase> = vec![
+        ContentsCase {
             test_title: Some(
                 "references_at returns ALL pattern matches score-ordered (the explicit default is NOT among them)"
                     .to_string(),
@@ -152,7 +151,7 @@ fn composed_path_notebook_cases() {
                 ..ProbeExpect::default()
             },
         },
-        ComposedCase {
+        ContentsCase {
             test_title: Some(
                 "reference_at is the best pattern match; the explicit default_reference() slot is separate from any `$` pattern"
                     .to_string(),
@@ -174,7 +173,7 @@ fn composed_path_notebook_cases() {
                 ..ProbeExpect::default()
             },
         },
-        ComposedCase {
+        ContentsCase {
             test_title: Some(
                 "run_at executes the best-matching reference through the runtime, with args embedded"
                     .to_string(),
@@ -198,7 +197,7 @@ fn composed_path_notebook_cases() {
                 ..ProbeExpect::default()
             },
         },
-        ComposedCase {
+        ContentsCase {
             test_title: Some(
                 "run_at with include_default=true triggers the explicit default when no pattern matches"
                     .to_string(),
@@ -222,7 +221,7 @@ fn composed_path_notebook_cases() {
                 ..ProbeExpect::default()
             },
         },
-        ComposedCase {
+        ContentsCase {
             test_title: Some(
                 "run_at with include_default=false and no pattern match is a SourceError::NotFound (no implicit default from `$`)"
                     .to_string(),
@@ -240,13 +239,13 @@ fn composed_path_notebook_cases() {
                 ..ProbeExpect::default()
             },
         },
-        ComposedCase {
+        ContentsCase {
             test_title: Some(
                 "an inline handler reference (handler embedded in the fn prop) runs end-to-end without a registry entry"
                     .to_string(),
             ),
             run: || {
-                let nb = ComposedPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref(
                     "inline",
                     "$.inline.x",
@@ -274,13 +273,13 @@ fn composed_path_notebook_cases() {
                 ..ProbeExpect::default()
             },
         },
-        ComposedCase {
+        ContentsCase {
             test_title: Some(
                 "register_ref canonicalizes the path and a second name on the same canonical path is an error; Override replaces in place"
                     .to_string(),
             ),
             run: || {
-                let nb = ComposedPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
+                let nb = JsonPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("a", "$['store']", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists)
                     .expect("register a");
                 let dup = nb.register_ref("b", "$.store", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists);
@@ -305,8 +304,8 @@ fn composed_path_notebook_cases() {
     ];
 
     let mut report = TestReport::new(
-        "composed_path_notebook_cases",
-        "Adapter suite for src/adapters/composed.rs: ComposedPathContentsService end-to-end",
+        "jsonpath_contents_cases",
+        "Adapter suite for src/adapters/contents/jsonpath_contents.rs: JsonPathContentsService end-to-end",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -325,7 +324,7 @@ struct IntegrationCase {
 }
 
 /// Integration with the ONE default runtime (ADR 0011 amendments 19/20): the
-/// path contents service SHARES the `ComposedNotebookRuntime` (via
+/// path contents service SHARES the `DynRtNotebookRuntime` (via
 /// `with_shared_runtime`) and can also be REGISTERED into it as a contents
 /// service, so the runtime's own `run`/`prepare` pipeline resolves
 /// `{scheme: "path", path: …}` references through the path store.
@@ -338,11 +337,11 @@ fn default_runtime_integration_cases() {
                     .to_string(),
             ),
             run: || {
-                let runtime = Rc::new(ComposedNotebookRuntime::with(
+                let runtime = Rc::new(DynRtNotebookRuntime::with(
                     normalize_kernel(),
                     dyn_rt_rust_fn::FnKernel::new(),
                 ));
-                let nb = ComposedPathContentsService::with_shared_runtime(runtime.clone());
+                let nb = JsonPathContentsService::with_shared_runtime(runtime.clone());
                 nb.register_ref(
                     "book-price",
                     "$.store.book[*].price",
@@ -398,7 +397,7 @@ fn default_runtime_integration_cases() {
                     .to_string(),
             ),
             run: || {
-                let runtime = ComposedNotebookRuntime::with(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
+                let runtime = DynRtNotebookRuntime::with(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
                 let outcome = block_on(runtime.run(&fn_ref("normalize", entity_map! { "value" => 3i64 })));
                 match outcome {
                     Ok(result) => Probe {
@@ -422,11 +421,11 @@ fn default_runtime_integration_cases() {
                     .to_string(),
             ),
             run: || {
-                let runtime = Rc::new(ComposedNotebookRuntime::with(
+                let runtime = Rc::new(DynRtNotebookRuntime::with(
                     normalize_kernel(),
                     dyn_rt_rust_fn::FnKernel::new(),
                 ));
-                let nb = ComposedPathContentsService::with_shared_runtime(runtime.clone());
+                let nb = JsonPathContentsService::with_shared_runtime(runtime.clone());
                 nb.register_ref(
                     "book-price",
                     "$.store.book[*].price",
@@ -462,7 +461,7 @@ fn default_runtime_integration_cases() {
 
     let mut report = TestReport::new(
         "default_runtime_integration_cases",
-        "Integration with the default ComposedNotebookRuntime: shared runtime + {scheme:path} routing (ADR 0011 amd 19/20)",
+        "Integration with the default DynRtNotebookRuntime: shared runtime + {scheme:path} routing (ADR 0011 amd 19/20)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

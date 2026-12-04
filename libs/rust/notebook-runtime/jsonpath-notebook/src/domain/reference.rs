@@ -4,7 +4,7 @@
 //! key registry): `scheme` (how to resolve), scheme-specific props (`fn`,
 //! `args`, `cell`, `uri`, …), and the OPTIONAL ordered routing hints `sources`
 //! / `kernels` (arrays of port `id()`s) which the default runtime
-//! (`ComposedNotebookRuntime`) routes on and which are stamped into the cell
+//! (`DynRtNotebookRuntime`) routes on and which are stamped into the cell
 //! (`metadata.dynrt.sources`/`kernels`) so they track all the way to
 //! `execute`.
 

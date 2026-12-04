@@ -2,7 +2,7 @@
 //! Rust fn EXECUTION, split out of notebook-runtime so the core crate stays pure
 //! coordination (`locate → dispatch → execute/report`). This crate provides the
 //! fn PORT IMPLEMENTATIONS only — register them into the shared default runtime
-//! (`ComposedNotebookRuntime::with` / `register_source` / `register_kernel`):
+//! (`DynRtNotebookRuntime::with` / `register_source` / `register_kernel`):
 //!
 //! - `registry` — `FnRegistry`: the shared slug → handler registry
 //! - `source` — `FnSource`: OWNS the fn registry; resolves

@@ -4,7 +4,7 @@
 //! plus a default, with the routing `pick` logic: ordered `sources` id hints,
 //! then `scheme` (descriptor `schemes`), then `language`, then ordered `tags`,
 //! then ordered `capabilities`, then the default. It implements
-//! `SourceService` itself as the router, so `ComposedNotebookRuntime::source()`
+//! `SourceService` itself as the router, so `DynRtNotebookRuntime::source()`
 //! returns it directly. Registration is a `&self` operation (interior
 //! mutability) so the contents registry's fallback can share the same `Rc`.
 
