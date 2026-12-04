@@ -37,8 +37,15 @@ runtime.kernels().register_default(Rc::new(FnKernel::new()));
 let result = block_on(runtime.run(&fn_ref("add", entity_map! { "a" => 1i64, "b" => 2i64 }))).unwrap();
 assert_eq!(result.get_i64("value"), Some(3));
 
-// the handle is still yours — register more functions later:
-// source.register("sub", &["a", "b"], handler(...));
+// the runtime holds only handle clones, so the kept Rc still registers into the
+// SAME shared registry — a function can be added AFTER the source is in the runtime:
+source.registry().register("mul", &["a", "b"], handler(|_ctx, args| {
+    Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) * args.get_i64("b").unwrap_or(0) })
+}));
+let result = block_on(runtime.run(&fn_ref("mul", entity_map! { "a" => 3i64, "b" => 4i64 }))).unwrap();
+assert_eq!(result.get_i64("value"), Some(12));
+// (equivalently through the contents port: runtime.contents().save({fn: "sub"}, cell)
+//  registers the cell-carried handler; delete({fn: …}) unregisters; list() enumerates)
 ```
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

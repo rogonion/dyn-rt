@@ -11,9 +11,13 @@ use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::REF_SCHEME;
 use dyn_rt_notebook_runtime::adapters::runtimes::{
-    DynRtNotebookRuntime, fn_inline, fn_ref, handler,
+    DynRtNotebookRuntime, InlineHandler, fn_inline, fn_ref, handler,
 };
-use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map, kernel_id_of};
+use dyn_rt_notebook_runtime::adapters::sources::CellRefSource;
+use dyn_rt_notebook_runtime::domain::nbformat::{
+    CELL_METADATA, DYNRT_CONTRACT, DYNRT_HANDLER, DYNRT_METADATA,
+};
+use dyn_rt_notebook_runtime::{NotebookRuntime, box_reflect, entity_map, kernel_id_of};
 use dyn_rt_rust_fn::{FN_ID, FnSource};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -454,6 +458,52 @@ fn default_runtime_integration_cases() {
             },
             expected: ProbeExpect {
                 match_names: Some(vec![format!("kernel={FN_ID}")]),
+                ..ProbeExpect::default()
+            },
+        },
+        IntegrationCase {
+            test_title: Some(
+                "a source registered AFTER the runtime is set up serves references (cell-ref source added post-hoc via the &self port method)"
+                    .to_string(),
+            ),
+            run: || {
+                let runtime = Rc::new(DynRtNotebookRuntime::with(
+                    normalize_kernel(),
+                    dyn_rt_rust_fn::FnKernel::new(),
+                ));
+                let nb = JsonPathContentsService::with_shared_runtime(runtime.clone());
+                runtime.contents_registry().register(Rc::new(nb));
+                // add a NEW source after full setup — the registry-like port methods take &self
+                runtime
+                    .register_source(Box::new(CellRefSource::new()))
+                    .expect("register cell-ref");
+                let cell = entity_map! {
+                    CELL_METADATA => entity_map! {
+                        DYNRT_METADATA => entity_map! {
+                            DYNRT_CONTRACT => "fn".to_string(),
+                            DYNRT_HANDLER => box_reflect(InlineHandler(Rc::from(handler(|_ctx, args| {
+                                Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) * 10 })
+                            })))),
+                        }
+                    }
+                };
+                let outcome = block_on(runtime.run_with_args(
+                    &entity_map! { REF_SCHEME => "cell".to_string(), "cell" => cell },
+                    &entity_map! { "n" => 7i64 },
+                ));
+                match outcome {
+                    Ok(result) => Probe {
+                        value: result.get_i64("value"),
+                        ..empty_probe()
+                    },
+                    Err(err) => Probe {
+                        error: Some(err.to_string()),
+                        ..empty_probe()
+                    },
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(70),
                 ..ProbeExpect::default()
             },
         },

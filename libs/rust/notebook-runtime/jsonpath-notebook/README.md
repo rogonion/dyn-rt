@@ -20,8 +20,9 @@ use std::rc::Rc;
 use dyn_rt_rust_fn::{FnKernel, FnSource};
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::REF_SCHEME;
-use dyn_rt_notebook_runtime::adapters::runtimes::{DynRtNotebookRuntime, fn_ref, handler};
-use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
+use dyn_rt_notebook_runtime::adapters::runtimes::{DynRtNotebookRuntime, InlineHandler, fn_ref, handler};
+use dyn_rt_notebook_runtime::adapters::sources::CellRefSource;
+use dyn_rt_notebook_runtime::{NotebookRuntime, box_reflect, entity_map};
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_jsonpath_notebook::{JsonPathContentsService, PathContentsService};
 
@@ -55,6 +56,26 @@ assert_eq!(out.get_i64("value"), Some(200));
 // plain fn references still run on the same runtime (source fallback)
 let out = block_on(runtime.run(&fn_ref("normalize_price", entity_map! { "value" => 3 }))).unwrap();
 assert_eq!(out.get_i64("value"), Some(300));
+
+// sources can be added to the shared runtime AFTER setup — the registry-like port
+// methods take &self, so no rebuild; here the core inline-cell source:
+runtime.register_source(Box::new(CellRefSource::new())).unwrap();
+let cell = entity_map! {
+    "metadata" => entity_map! {
+        "dynrt" => entity_map! {
+            "contract" => "fn".to_string(),
+            "handler" => box_reflect(InlineHandler(Rc::from(handler(|_ctx, args| {
+                Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) * 10 })
+            })))),
+        }
+    }
+};
+// a {scheme:"cell", cell:…} reference now resolves through the newly added source
+let out = block_on(runtime.run_with_args(
+    &entity_map! { REF_SCHEME => "cell".to_string(), "cell" => cell },
+    &entity_map! { "n" => 7 },
+)).unwrap();
+assert_eq!(out.get_i64("value"), Some(70));
 
 // a path with no pattern match falls back to the explicit default only when asked
 let other = parse_path(&RegexPathTokenizer, "$.cart.total");
