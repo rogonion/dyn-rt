@@ -140,9 +140,15 @@ assert!(validate_by_type_info(&box_reflect(1i64), type_info::<i64>(), "$.a").is_
 ## Text deserialization (feature `deser`)
 
 ```rust
-use dyn_rt::schema::deser::from_json_str; // also from_yaml_str, from_toml_str
+use dyn_rt::schema::deser::{from_json_str, from_toml_str, from_yaml_str};
 
 let parsed = from_json_str(r#"{"a": 1, "b": "x"}"#).unwrap(); // Box<dyn Reflect>
+// yaml/toml take a `native` flag: false (default) normalizes into
+// serde_json::Value so all formats share one tree; true keeps the format's
+// own tree (serde_yaml::Value / toml::Value), e.g. a TOML datetime stays a
+// real datetime instead of toml's opaque marker map in the json tree:
+let yaml = from_yaml_str("a: 1\n", false).unwrap(); // serde_json::Value tree
+let toml_native = from_toml_str("d = 1979-05-27\n", true).unwrap(); // toml::Value tree
 // convert/validate the parsed value via the registry use cases above
 ```
 

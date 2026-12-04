@@ -11,13 +11,17 @@ readme = "README.md"
 [features]
 # Text deserialization adapters (serde formats). The serde crates are
 # imported ONLY in src/adapters/deser.rs (ADR 0002), and only when the
-# consumer opts in (ADR 0003). All formats parse into serde_json::Value,
-# which participates in reflection via dyn-rt-reflect's serde-json adapter.
+# consumer opts in (ADR 0003). By default all formats parse into
+# serde_json::Value (dyn-rt-reflect's serde-json adapter); the `native`
+# flag keeps serde_yaml::Value / toml::Value instead (serde-yaml /
+# serde-toml reflect adapters).
 deser = [
     "dep:serde_json",
     "dep:serde_yaml",
     "dep:toml",
     "dyn-rt-reflect/serde-json",
+    "dyn-rt-reflect/serde-yaml",
+    "dyn-rt-reflect/serde-toml",
 ]
 # The in-process fn wiring for the composed adapter (ComposedSchemaRuntime::with_fn)
 rust-fn = ["dep:dyn-rt-rust-fn"]
@@ -41,9 +45,11 @@ toml = { version = "0.8", optional = true }
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }
 dyn-rt-rust-fn = { path = "../notebook-runtime/rust-fn" }
-# tests drive reflected JSON data through serde_json::Value (dyn-rt-reflect's
-# serde-json adapter implements Reflect for it)
-dyn-rt-reflect = { path = "../reflect", features = ["serde-json"] }
+# tests drive reflected data through serde_json::Value / serde_yaml::Value /
+# toml::Value (dyn-rt-reflect's serde adapters implement Reflect for them)
+dyn-rt-reflect = { path = "../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+toml = { version = "0.8", features = ["preserve_order"] }
 # enable the adapters under test when running this crate's own tests
 dyn-rt-schema = { path = ".", features = ["deser", "rust-fn"] }

@@ -82,12 +82,13 @@ fn main() {
     ];
 
     for (format, text) in texts {
-        // step 1: text -> reflect-able serde value (serde_json::Value under
-        // the hood, via the serde-json adapter in dyn-rt-reflect)
+        // step 1: text -> reflect-able value. native = false normalizes every
+        // format into serde_json::Value (via the serde-json adapter in
+        // dyn-rt-reflect) so all formats share one tree shape
         let parsed: Box<dyn Reflect> = match format {
             "json" => from_json_str(text),
-            "yaml" => from_yaml_str(text),
-            "toml" => from_toml_str(text),
+            "yaml" => from_yaml_str(text, false),
+            "toml" => from_toml_str(text, false),
             _ => unreachable!(),
         }
         .expect("parse");
@@ -118,4 +119,18 @@ fn main() {
         );
     }
     println!("all formats deserialized and converted into User");
+
+    // native = true keeps the format's own tree (here toml::Value via the
+    // serde-toml adapter), so a TOML datetime stays a real datetime instead
+    // of toml's opaque marker map in the normalized json tree
+    let native = from_toml_str("when = 1979-05-27\n", true).expect("parse native");
+    let when = dyn_rt::reflect::as_map(native.as_ref())
+        .and_then(|map| map.reflect_get(&box_reflect("when".to_string())))
+        .expect("key when")
+        .reflect_clone();
+    println!(
+        "toml native tree: 'when' parses as '{}'",
+        when.reflect_type_name()
+    );
+    assert_eq!(when.reflect_type_name(), "datetime");
 }
