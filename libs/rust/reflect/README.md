@@ -1,6 +1,6 @@
 # dyn-rt-reflect (+ dyn-rt-reflect-derive)
 
-General-purpose runtime reflection over Rust's own types — the go-`reflect` analogue. `Reflect` is the root trait; shape traits (`ReflectStruct`, `ReflectEnum`, `ReflectSequence`, `ReflectMap`, `ReflectTuple`, `ReflectIndirection`, `ReflectScalar`) are implemented for all primitives, `String`, `Vec`/slices, `HashMap`/`BTreeMap`, `Box<T>`, `Option<T>`, tuples up to 16, and `serde_json::Value` (feature `serde-json`). Derive macros (`ReflectStruct`, `ReflectEnum`, `Reflect`) for user types. Usable independently; facade: `dyn_rt::reflect`.
+General-purpose runtime reflection over Rust's own types — the go-`reflect` analogue. `Reflect` is the root trait; shape traits (`ReflectStruct`, `ReflectEnum`, `ReflectSequence`, `ReflectMap`, `ReflectTuple`, `ReflectIndirection`, `ReflectScalar`) are implemented for all primitives, `String`, `Vec`/slices, `HashMap`/`BTreeMap`, `Box<T>`, `Option<T>`, tuples up to 16, and the serde value types `serde_json::Value` (feature `serde-json`), `serde_yaml::Value` (feature `serde-yaml`), and `toml::Value` (feature `serde-toml`). Derive macros (`ReflectStruct`, `ReflectEnum`, `Reflect`) for user types. Usable independently; facade: `dyn_rt::reflect`.
 
 ```rust
 use dyn_rt::reflect::{ReflectStruct, kind_of};

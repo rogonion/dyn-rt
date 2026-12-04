@@ -23,6 +23,8 @@ reflect = ["dep:dyn-rt-reflect"]
 # serde_json::Value as a reflected JSON value (the JSON representation in
 # the Rust ports; serde stays in adapters per ADR 0002)
 serde-json = ["reflect", "dyn-rt-reflect/serde-json", "dep:serde_json"]
+serde-yaml = ["reflect", "dyn-rt-reflect/serde-yaml"]
+serde-toml = ["reflect", "dyn-rt-reflect/serde-toml"]
 metadatamodel = ["dep:dyn-rt-metadatamodel", "manipulation"]
 # the notebook-runtime module (ADR 0011): NotebookRuntime provider port over
 # Locator/KernelDispatcher/NotebookCellExecutor + adapters (FnRuntime,

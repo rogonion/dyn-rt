@@ -13,5 +13,9 @@ mod scalar;
 mod sequence;
 #[cfg(feature = "serde-json")]
 mod serde_json;
+#[cfg(feature = "serde-toml")]
+mod serde_toml;
+#[cfg(feature = "serde-yaml")]
+mod serde_yaml;
 mod tuple;
 mod unknown;

@@ -1,9 +1,11 @@
 //! Reflect adapters: `impl Reflect` for std types and — behind the
-//! `serde-json` feature — `serde_json::Value` (the crate's JSON value
-//! representation). One file per [`crate::domain::ReflectKind`] (ADR 0008),
-//! so the folder listing shows which built-in types are covered. External
-//! crates are imported only here, and only when the consumer opts in
-//! (ADR 0002/0003): `serde_json` in `serde_json.rs`.
+//! `serde-json` / `serde-yaml` / `serde-toml` features — the serde `Value`
+//! types of those formats (the crate's JSON/YAML/TOML value representations).
+//! One file per [`crate::domain::ReflectKind`] (ADR 0008), so the folder
+//! listing shows which built-in types are covered. External crates are
+//! imported only here, and only when the consumer opts in (ADR 0002/0003):
+//! `serde_json` in `serde_json.rs`, `serde_yaml` in `serde_yaml.rs`, `toml` in
+//! `serde_toml.rs`.
 
 pub mod entity;
 pub mod enum_shape;
@@ -13,6 +15,10 @@ pub mod scalar;
 pub mod sequence;
 #[cfg(feature = "serde-json")]
 pub mod serde_json;
+#[cfg(feature = "serde-toml")]
+pub mod serde_toml;
+#[cfg(feature = "serde-yaml")]
+pub mod serde_yaml;
 pub mod tuple;
 pub mod unknown;
 

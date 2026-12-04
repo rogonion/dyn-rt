@@ -7,11 +7,11 @@
 //!   and the six shape traits)
 //! - `application.rs`: thin semantic helpers (`kind_of`, `children`, one
 //!   `as_*` downcast pair per kind, `reflect_with_inner*`)
-//! - `adapters/`: `impl Reflect` for std types and, behind the `serde-json`
-//!   feature, `serde_json::Value` (the JSON value representation), one file
-//!   per `ReflectKind` so the folder listing shows which built-in types are
-//!   covered — the only place importing external crates (`serde_json`,
-//!   feature-gated)
+//! - `adapters/`: `impl Reflect` for std types and, behind the `serde-json` /
+//!   `serde-yaml` / `serde-toml` features, the serde `Value` types of those
+//!   formats (`serde_json::Value` / `serde_yaml::Value` / `toml::Value`), one
+//!   file per `ReflectKind` so the folder listing shows which built-in types
+//!   are covered — the only place importing external crates (feature-gated)
 
 pub mod adapters;
 pub mod application;

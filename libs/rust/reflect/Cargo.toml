@@ -12,17 +12,26 @@ readme = "README.md"
 # External-type adapters: the only place their crates may be imported
 # (src/adapters/), and only when the consumer opts in (ADR 0002/0003).
 serde-json = ["dep:serde_json"]
+serde-yaml = ["dep:serde_yaml"]
+serde-toml = ["dep:toml"]
 
 [dependencies]
 # derive macros, re-exported at the crate root (serde-style)
 dyn-rt-reflect-derive = { path = "../reflect-derive", version = "2.0.0" }
 # imported ONLY in src/adapters/serde_json.rs behind the serde-json feature
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
+# imported ONLY in src/adapters/serde_yaml.rs behind the serde-yaml feature
+serde_yaml = { version = "0.9", optional = true }
+# imported ONLY in src/adapters/serde_toml.rs behind the serde-toml feature
+# (preserve_order keeps table key order = insertion order)
+toml = { version = "0.8", features = ["preserve_order"], optional = true }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }
-# enable the adapter under test when running this crate's own tests
-dyn-rt-reflect = { path = ".", features = ["serde-json"] }
-# tests drive reflected JSON data through serde_json::Value (the JSON
-# representation now that the shared::Value adapters are gone)
+# enable the adapters under test when running this crate's own tests
+dyn-rt-reflect = { path = ".", features = ["serde-json", "serde-yaml", "serde-toml"] }
+# tests drive reflected data through the serde Value types (the JSON/YAML/TOML
+# representations now that the shared::Value adapters are gone)
 serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml = "0.9"
+toml = { version = "0.8", features = ["preserve_order"] }
