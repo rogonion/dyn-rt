@@ -10,23 +10,23 @@
 //!   function pointer (`metadata.dynrt = {contract:"fn", fn, handler, args}`)
 //! - `kernel` — `FnKernel`: pure execution — calls the pointer the cell carries
 //!   (streams handler `outputs` via `execute_events`)
-//! - `runtime` — `FnRuntime`: the convenience bundle (FnLocator + FnKernel)
-//!   with `into_runtime()`
+//! - `backend` — `FnBackend`: the convenience BUNDLE (FnLocator + FnKernel) whose
+//!   `into_runtime()` builds the one shared runtime — not a runtime itself
 //!
 //! The `Handler` trait / `handler()` / `fn_ref` / `fn_inline` cell-contract
 //! vocabulary stays in notebook-runtime (`adapters::runtimes`), since the
 //! `dynrt.handler` / `dynrt.fn` keys are part of the extended nbformat
 //! contract. Re-exported here for one-import convenience.
 
+pub mod backend;
 pub mod kernel;
 pub mod locator;
 pub mod registry;
-pub mod runtime;
 
+pub use backend::FnBackend;
 pub use kernel::FnKernel;
 pub use locator::{FN_ID, FnLocator};
 pub use registry::{FnEntry, FnError, FnRegistry};
-pub use runtime::FnRuntime;
 
 pub use dyn_rt_notebook_runtime::adapters::runtimes::{
     Handler, InlineHandler, fn_inline, fn_ref, handler,

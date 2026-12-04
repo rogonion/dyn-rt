@@ -41,7 +41,7 @@ Implement the ports, then either compose them with the reference adapter or impl
 
 ## The fn backend (in-program Rust functions, crate `dyn-rt-rust-fn`)
 
-The `dyn-rt-rust-fn` crate (ADR 0011 amendment 12) ships `FnRuntime`, which bundles a standalone `FnLocator` + `FnKernel` (both public fields, so the default registry runtime can mix them with other ports). Features:
+The `dyn-rt-rust-fn` crate (ADR 0011 amendment 12) ships `FnBackend`, which bundles a standalone `FnLocator` + `FnKernel` (both public fields, so the default registry runtime can mix them with other ports). Features:
 
 - a registry of callable handlers under one constant signature — `Handler::call(ctx, args) -> Result<EntityMap, KernelDispatcherError>`; `handler(closure)` wraps sync closures, custom structs `impl Handler` for async context lookups
 - `register(slug, required_args, handler)`; references `{fn: slug, args: {...}}` resolve to callable cells; missing required arg → `FnError::MissingArg`; unknown slug → `NotFound`; script cells → explicit `unsupported_signature`, never a fallback
@@ -51,12 +51,12 @@ The `dyn-rt-rust-fn` crate (ADR 0011 amendment 12) ships `FnRuntime`, which bund
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::FnRuntime;
+use dyn_rt_rust_fn::FnBackend;
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
-let runtime = FnRuntime::new()
+let runtime = FnBackend::new()
     .register("add", &["a", "b"], handler(|_ctx, args| {
         Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
     }))
@@ -86,4 +86,4 @@ The one-cell pipeline returns a single result entity, and streaming layers on to
 
 ## The fn backend is its own crate
 
-The in-program Rust fn runtime lives in `dyn-rt-rust-fn` (`libs/rust/notebook-runtime/rust-fn`, facade feature `rust-fn` as `dyn_rt::rust_fn`): `FnLocator`, `FnKernel`, `FnRuntime`. This crate keeps only coordination — the ports, the default registry runtime `ComposedNotebookRuntime`, the testkit mocks, the sinks — plus the callable-cell contract vocabulary (`Handler`, `fn_ref`, `fn_inline`, `REF_FN`/`REF_ARGS`). Register the fn ports into the shared runtime via `ComposedNotebookRuntime::with(fn_locator, fn_kernel)` or `register_locator`/`register_kernel`.
+The in-program Rust fn runtime lives in `dyn-rt-rust-fn` (`libs/rust/notebook-runtime/rust-fn`, facade feature `rust-fn` as `dyn_rt::rust_fn`): `FnLocator`, `FnKernel`, `FnBackend`. This crate keeps only coordination — the ports, the default registry runtime `ComposedNotebookRuntime`, the testkit mocks, the sinks — plus the callable-cell contract vocabulary (`Handler`, `fn_ref`, `fn_inline`, `REF_FN`/`REF_ARGS`). Register the fn ports into the shared runtime via `ComposedNotebookRuntime::with(fn_locator, fn_kernel)` or `register_locator`/`register_kernel`.

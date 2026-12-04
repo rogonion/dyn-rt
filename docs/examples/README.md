@@ -13,7 +13,7 @@ single/array cardinality for the metadatamodel).
 | `schema` (validate / convert)                                                                                                        | [rust/schema.md](rust/schema.md)                       | [typescript/schema.md](typescript/schema.md)               |
 | `manipulation` (`DynObject` get/set/delete/forEach)                                                                                  | [rust/manipulation.md](rust/manipulation.md)           | [typescript/manipulation.md](typescript/manipulation.md)   |
 | `metadatamodel` (core, fieldcolumns, database, iter, filter, flattener, unflattener, groupindex)                                     | [rust/metadatamodel.md](rust/metadatamodel.md)         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
-| `notebook-runtime` (`NotebookRuntime` over `Locator`/`KernelDispatcher`; `FnRuntime`, `NotebookFileStoreLocator`)                    | [rust/notebook-runtime.md](rust/notebook-runtime.md)   | — (TS port planned)                                        |
+| `notebook-runtime` (`NotebookRuntime` over `Locator`/`KernelDispatcher`; `FnBackend`, `NotebookFileStoreLocator`)                    | [rust/notebook-runtime.md](rust/notebook-runtime.md)   | — (TS port planned)                                        |
 | `jsonpath-notebook` (JSONPath-keyed locator references over a `NotebookRuntime`; `PathNotebookRegistry`, cell-ref/composed adapters) | [rust/jsonpath-notebook.md](rust/jsonpath-notebook.md) | — (TS port planned)                                        |
 
 Runnable code:

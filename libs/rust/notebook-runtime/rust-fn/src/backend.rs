@@ -1,10 +1,12 @@
-//! `FnRuntime` (ADR 0011): the in-program Rust FUNCTION runtime as a ready
-//! composition — a bundle of the standalone [`FnLocator`] (which OWNS the fn
-//! registry; amendment 15) and [`FnKernel`] (pure execution of the cell-carried
-//! pointer), kept as separate public fields so a registry runtime can mix them
-//! with other locators/kernels and route on their `id()`s.
+//! `FnBackend` (ADR 0011): the in-program Rust fn BACKEND as a ready-made
+//! bundle — the standalone [`FnLocator`] (which OWNS the fn registry; amendment
+//! 15) and [`FnKernel`] (pure execution of the cell-carried pointer), kept as
+//! separate public fields so a registry runtime can mix them with other
+//! locators/kernels and route on their `id()`s. It is NOT a `NotebookRuntime`
+//! itself: `into_runtime()` builds the one shared default runtime
+//! (`ComposedNotebookRuntime`) with these two ports registered as defaults.
 //!
-//! Usage: `FnRuntime::new().register("add", &["a", "b"], handler(…))
+//! Usage: `FnBackend::new().register("add", &["a", "b"], handler(…))
 //! .with_capability("app.name", "…").into_runtime()` → a `NotebookRuntime`
 //! whose `run({fn: "add", args: {…}})` executes the registered function.
 
@@ -18,14 +20,14 @@ use dyn_rt_notebook_runtime::adapters::runtimes::composed::ComposedNotebookRunti
 pub use crate::registry::{FnEntry, FnError, FnRegistry};
 pub use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 
-pub struct FnRuntime {
+pub struct FnBackend {
     pub locator: FnLocator,
     pub kernel: FnKernel,
 }
 
-impl FnRuntime {
+impl FnBackend {
     pub fn new() -> Self {
-        FnRuntime {
+        FnBackend {
             locator: FnLocator::new(),
             kernel: FnKernel::new(),
         }
@@ -56,7 +58,7 @@ impl FnRuntime {
     }
 }
 
-impl Default for FnRuntime {
+impl Default for FnBackend {
     fn default() -> Self {
         Self::new()
     }

@@ -135,17 +135,17 @@ fn main() {
 
 Adapter-owned errors extend the base enums mechanically — define your own error enum and box it into `KernelDispatcherError::Adapter(Box<dyn Error>)`; callers downcast via `std::error::Error::source()`.
 
-## FnRuntime: register and call a function
+## FnBackend: register and call a function
 
-The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnRuntime` (the registry lives in the `FnLocator`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
+The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnBackend` (the registry lives in the `FnLocator`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnBackend, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
-let runtime = FnRuntime::new()
+let runtime = FnBackend::new()
     .register("add", &["a", "b"], handler(|_ctx, args| {
         Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
     }))
@@ -159,13 +159,13 @@ let result = block_on(runtime.run(&entity_map! {
 assert_eq!(result.get_i64("value"), Some(3));
 ```
 
-## FnRuntime: host capabilities through the context
+## FnBackend: host capabilities through the context
 
 `with_capability(key, value)` exposes host capabilities; handlers read them via `ctx.get(key, args)` — an explicit lookup, a miss is an error. For async lookups implement `Handler` on your own struct with `#[async_trait(?Send)]` (re-exported at the crate root):
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnRuntime, Handler};
+use dyn_rt_rust_fn::{FnBackend, Handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{Context, EntityMap, KernelDispatcherError, NotebookRuntime, async_trait, entity_map};
 use dyn_rt_reflect::Reflect;
@@ -181,7 +181,7 @@ impl Handler for WhoAmI {
     }
 }
 
-let runtime = FnRuntime::new()
+let runtime = FnBackend::new()
     .with_capability("app.name", "dyn-rt".to_string())
     .register("whoami", &[], Box::new(WhoAmI))
     .into_runtime();
@@ -194,18 +194,18 @@ let result = block_on(runtime.run(&entity_map! {
 assert_eq!(result.get_str("app"), Some("dyn-rt"));
 ```
 
-## FnRuntime: hooks around every call
+## FnBackend: hooks around every call
 
 Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`) into the capabilities and the fn dispatcher drives the hook cells around every handler call — `begin` (no input), `output` (input = the result; an empty returned entity keeps the original), `end` (no input). Each hook is itself a registered fn — its cell is LOCATED through the fn locator, so it carries the function pointer:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
-use dyn_rt_rust_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnBackend, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{Locator, NotebookRuntime, entity_map};
 
-let fnrt = FnRuntime::new()
+let fnrt = FnBackend::new()
     .register("log.begin", &[], handler(|_ctx, _args| {
         println!("begin");
         Ok(entity_map! {})
@@ -238,17 +238,17 @@ assert_eq!(result.get_i64("value"), Some(5));
 // prints: begin / output (input present: true) / end
 ```
 
-## FnRuntime: explicit errors
+## FnBackend: explicit errors
 
 Unserved kinds are never a silent fallback: an unknown slug is a `LocatorError::NotFound` AT LOCATE (the locator owns the registry — the kernel never sees it), a missing required arg is the adapter-owned `FnError::MissingArg` at execute (boxed into `KernelDispatcherError::Adapter`; args merged by `run_with_args` count), a script cell through the fn dispatcher is `unsupported_signature`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnBackend, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
-let runtime = FnRuntime::new()
+let runtime = FnBackend::new()
     .register("add", &["a", "b"], handler(|_ctx, _args| Ok(entity_map! {})))
     .into_runtime();
 
@@ -270,7 +270,7 @@ let err = block_on(runtime.run(&entity_map! {
 assert!(err.to_string().contains("missing required arg \"b\" for fn \"add\""));
 ```
 
-## FnRuntime: inline handler references (no registry entry)
+## FnBackend: inline handler references (no registry entry)
 
 A reference can carry the function itself instead of a slug —
 `fn_inline(handler, args)` builds `{scheme: "fn", fn: <InlineHandler>, args}`.
@@ -281,11 +281,11 @@ never JSON-representable, so such references cannot cross a wire boundary.
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnBackend, handler};
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_inline;
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
-let runtime = FnRuntime::new().into_runtime(); // empty registry — the handler rides in the reference
+let runtime = FnBackend::new().into_runtime(); // empty registry — the handler rides in the reference
 let result = block_on(runtime.run(&fn_inline(
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
     entity_map! { "n" => 41i64 },

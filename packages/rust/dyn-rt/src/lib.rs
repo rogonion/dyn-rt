@@ -21,7 +21,7 @@
 //! - `notebook-runtime` (feature `notebook-runtime`, opt-in): the execution
 //!   runtime for nbformat notebooks — the `NotebookRuntime` provider port
 //!   over `Locator` / `KernelDispatcher` / `NotebookCellExecutor` plus
-//!   adapters (`FnRuntime`, `NotebookFileStoreLocator`, testkit,
+//!   adapters (`FnBackend`, `NotebookFileStoreLocator`, testkit,
 //!   `ComposedNotebookRuntime`); `notebook-runtime-file-store` adds the
 //!   `.ipynb` locator + official nbformat v4 schema validation (ADR 0011).
 
@@ -116,7 +116,7 @@ pub mod rust_fn {
     //! The rust-fn backend crate (ADR 0011 amendment 12): the in-program Rust
     //! fn execution — `FnLocator` (owns the fn registry; resolves fn references
     //! to cells carrying the function pointer), `FnKernel` (executes the
-    //! pointer), `FnRuntime` bundle — registered into the shared default
+    //! pointer), `FnBackend` bundle — registered into the shared default
     //! `ComposedNotebookRuntime`.
     pub use dyn_rt_rust_fn::*;
 }

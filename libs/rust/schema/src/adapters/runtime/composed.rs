@@ -58,6 +58,9 @@ impl SchemaProvider for ComposedSchemaProvider {
 
 /// The reference `SchemaRuntime`: a provider, with the default use cases on
 /// the port. `set_provider` swaps the whole provider (e.g. the metadatamodel's).
+/// It holds NO notebook runtime of its own — execution delegates through the
+/// provider's two jsonpath-notebook registries, each of which holds the one
+/// shared runtime implementation (`ComposedNotebookRuntime`).
 pub struct ComposedSchemaRuntime {
     provider: Box<dyn SchemaProvider>,
 }

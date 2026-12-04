@@ -1,6 +1,6 @@
-//! Adapter suite for `src/adapters/runtimes/fn_runtime.rs` (ADR 0004/0009):
+//! Adapter suite for `src/adapters/runtimes/fn_backend.rs` (ADR 0004/0009):
 //! the in-program fn runtime — `FnLocator` + `FnKernel` (also bundled as
-//! `FnRuntime`), driving hooks itself, with the id/descriptor system.
+//! `FnBackend`), driving hooks itself, with the id/descriptor system.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,7 +24,7 @@ use dyn_rt_notebook_runtime::domain::{
 use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of, set_dynrt};
 use dyn_rt_reflect::Reflect;
 use dyn_rt_rust_fn::FN_ID;
-use dyn_rt_rust_fn::FnRuntime;
+use dyn_rt_rust_fn::FnBackend;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 fn reference_fn(slug: &str, args: EntityMap) -> EntityMap {
@@ -252,7 +252,7 @@ fn fn_runtime_cases() {
                     .to_string(),
             ),
             run: || {
-                let runtime = FnRuntime::new()
+                let runtime = FnBackend::new()
                     .register(
                         "add",
                         &["a", "b"],
@@ -277,7 +277,7 @@ fn fn_runtime_cases() {
                 "a missing required arg is the adapter-owned FnError::MissingArg".to_string(),
             ),
             run: || {
-                let runtime = FnRuntime::new()
+                let runtime = FnBackend::new()
                     .register(
                         "add",
                         &["a", "b"],
@@ -304,7 +304,7 @@ fn fn_runtime_cases() {
                     .to_string(),
             ),
             run: || {
-                let runtime = FnRuntime::new().into_runtime();
+                let runtime = FnBackend::new().into_runtime();
                 let reference = reference_fn("nope", entity_map! {});
                 let outcome = block_on(runtime.run(&reference));
                 Probe {
@@ -328,7 +328,7 @@ fn fn_runtime_cases() {
                 // drive the FnKernel directly with a script cell via a mock locator
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", script_cell("c1"));
-                let kernel = FnRuntime::new().kernel;
+                let kernel = FnBackend::new().kernel;
                 let runtime = ComposedNotebookRuntime::with(locator, kernel);
                 let reference =
                     entity_map! { "notebook" => "nb".to_string(), "cell" => "c1".to_string() };
@@ -352,7 +352,7 @@ fn fn_runtime_cases() {
             run: || {
                 // the locator resolves the slug through its registry and embeds
                 // the function POINTER (metadata.dynrt.handler) into the cell
-                let locator = FnRuntime::new()
+                let locator = FnBackend::new()
                     .register(
                         "charts.draw",
                         &["a"],
@@ -390,7 +390,7 @@ fn fn_runtime_cases() {
         FnCase {
             test_title: Some("handlers reach host capabilities through the context".to_string()),
             run: || {
-                let runtime = FnRuntime::new()
+                let runtime = FnBackend::new()
                     .with_capability("app.name", "dyn-rt".to_string())
                     .register("whoami", &[], Box::new(AppName))
                     .into_runtime();
@@ -416,7 +416,7 @@ fn fn_runtime_cases() {
             ),
             run: || {
                 let hook_log = Rc::new(RefCell::new(Vec::new()));
-                let fnrt = FnRuntime::new()
+                let fnrt = FnBackend::new()
                     .register(
                         "hook.begin",
                         &[],
@@ -481,7 +481,7 @@ fn fn_runtime_cases() {
             ),
             run: || {
                 let runtime =
-                    FnRuntime::new().register("x", &[], handler(|_ctx, _args| Ok(entity_map! {})));
+                    FnBackend::new().register("x", &[], handler(|_ctx, _args| Ok(entity_map! {})));
                 let kernel_id = runtime.kernel.id().to_string();
                 let locator_id = runtime.locator.id().to_string();
                 let ctx = block_on(runtime.kernel.context()).expect("context");
@@ -538,7 +538,7 @@ fn fn_runtime_cases() {
                     .to_string(),
             ),
             run: || {
-                let fnrt = FnRuntime::new().register(
+                let fnrt = FnBackend::new().register(
                     "add",
                     &["a", "b"],
                     handler(|_ctx, _args| Ok(entity_map! {})),
@@ -564,7 +564,7 @@ fn fn_runtime_cases() {
                 set_dynrt(&mut cell, DYNRT_KERNEL, box_reflect("python".to_string()));
                 let mut locator = MockLocator::new();
                 locator.add("nb", "c1", cell);
-                let kernel = FnRuntime::new()
+                let kernel = FnBackend::new()
                     .register("add", &[], handler(|_ctx, _args| Ok(entity_map! {})))
                     .kernel;
                 let runtime = ComposedNotebookRuntime::with(locator, kernel);
@@ -588,7 +588,7 @@ fn fn_runtime_cases() {
                 "an inline handler in the fn prop runs end-to-end without any registry entry".to_string(),
             ),
             run: || {
-                let runtime = FnRuntime::new().into_runtime();
+                let runtime = FnBackend::new().into_runtime();
                 let reference = dyn_rt_notebook_runtime::adapters::runtimes::fn_inline(
                     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
                     entity_map! { "n" => 41i64 },
@@ -610,7 +610,7 @@ fn fn_runtime_cases() {
                 "an inline handler takes precedence over a registered slug in the same cell".to_string(),
             ),
             run: || {
-                let fnrt = FnRuntime::new().register(
+                let fnrt = FnBackend::new().register(
                     "add",
                     &[],
                     handler(|_ctx, _args| Ok(entity_map! { "value" => 999i64 })),
@@ -644,7 +644,7 @@ fn fn_runtime_cases() {
 
     let mut report = TestReport::new(
         "fn_runtime_cases",
-        "Adapter suite for src/adapters/runtimes/fn_runtime.rs: the in-program fn runtime",
+        "Adapter suite for src/adapters/runtimes/fn_backend.rs: the in-program fn runtime",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
@@ -693,7 +693,7 @@ fn fn_kernel_streaming_events_cases() {
                 use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
                 use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
                 use dyn_rt_notebook_runtime::NotebookRuntime;
-                let rt = FnRuntime::new()
+                let rt = FnBackend::new()
                     .register(
                         "streamy",
                         &[],
@@ -739,7 +739,7 @@ fn fn_kernel_streaming_events_cases() {
                 use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
                 use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
                 use dyn_rt_notebook_runtime::NotebookRuntime;
-                let rt = FnRuntime::new()
+                let rt = FnBackend::new()
                     .register("plain", &[], handler(|_ctx, _args| Ok(entity_map! { "value" => 1i64 })))
                     .into_runtime();
                 let (sink, log) = CollectSink::new();
