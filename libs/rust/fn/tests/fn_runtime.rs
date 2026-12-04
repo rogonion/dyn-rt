@@ -5,14 +5,16 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use dyn_rt_fn::FN_ID;
+use dyn_rt_fn::FnRuntime;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_DISPATCHER_DESCRIPTOR, DESC_CONTRACTS, DESC_ID, DESC_KIND, DESC_LANGUAGES,
 };
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::{FN_ID, REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockLocator, recording_handler};
-use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, FnRuntime};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_KERNEL, DYNRT_METADATA,

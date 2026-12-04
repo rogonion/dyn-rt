@@ -42,12 +42,12 @@ fn main() {
     let runtime = ComposedSchemaRuntime::new(
         Box::new(
             dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+                dyn_rt::fn_backend::FnKernel::new(),
             ),
         ),
         Box::new(
             dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::notebook_runtime::adapters::runtimes::FnKernel::new(),
+                dyn_rt::fn_backend::FnKernel::new(),
             ),
         ),
     );

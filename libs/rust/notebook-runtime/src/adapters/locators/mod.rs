@@ -1,5 +1,5 @@
 //! Adapters implementing the `Locator` port, one file per locator.
+//! (The fn locator lives in the `dyn-rt-fn` crate — ADR 0011 amendment 12.)
 
-pub mod fn_locator;
 #[cfg(feature = "file-store")]
 pub mod notebook_file_store;

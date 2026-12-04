@@ -81,3 +81,7 @@ The one-cell pipeline returns a single result entity, and streaming layers on to
 ## The default registry runtime
 
 `ComposedNotebookRuntime` (ADR 0011 amendment 11) is the one default runtime: it owns the locator and kernel registries itself (`register_locator` / `register_kernel` / `unregister_*` / `list_*` / `set_default_*`, also on the `NotebookRuntime` port with `NotImplemented` defaults for non-registry runtimes) and routes by the nbformat hints — ordered `locators`/`kernels` id arrays, then `scheme`, `language`, ordered `tags`, ordered `capabilities` (new descriptor keys `tags`/`capabilities`), then the default. Resolved ids are stamped at `metadata.dynrt.locator` / `.kernel`; cells may also hint `metadata.dynrt.mode` (`execute` | `events`), and `NotebookRuntime::run_mode(reference, args, sink)` dispatches on it. Ports compose freely — a locator can delegate to another locator, a kernel to another kernel or a remote server.
+
+## The fn backend is its own crate
+
+The in-program Rust fn runtime lives in `dyn-rt-fn` (`libs/rust/fn`, facade feature `fn-backend` as `dyn_rt::fn_backend`): `FnLocator`, `FnKernel`, `FnRuntime`. This crate keeps only coordination — the ports, the default registry runtime `ComposedNotebookRuntime`, the testkit mocks, the sinks — plus the callable-cell contract vocabulary (`Handler`, `fn_ref`, `fn_inline`, `REF_FN`/`REF_ARGS`). Register the fn ports into the shared runtime via `ComposedNotebookRuntime::with(fn_locator, fn_kernel)` or `register_locator`/`register_kernel`.

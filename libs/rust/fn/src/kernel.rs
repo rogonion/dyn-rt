@@ -16,23 +16,23 @@ use std::fmt;
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
-use crate::adapters::contexts::map::MapContext;
-use crate::adapters::contexts::overlay::OverlayContext;
-use crate::adapters::hooks::{hook_cell, hook_cell_with_input, hooks_from};
-use crate::adapters::keys::{
+use crate::locator::FN_ID;
+use dyn_rt_notebook_runtime::adapters::contexts::map::MapContext;
+use dyn_rt_notebook_runtime::adapters::contexts::overlay::OverlayContext;
+use dyn_rt_notebook_runtime::adapters::hooks::{hook_cell, hook_cell_with_input, hooks_from};
+use dyn_rt_notebook_runtime::adapters::keys::{
     CTX_DISPATCHER_DESCRIPTOR, CTX_DISPATCHER_KERNELS, CTX_DYNRT, HOOK_BEGIN, HOOK_END, HOOK_OUTPUT,
 };
-use crate::adapters::kind::ExecutionKind;
-use crate::adapters::locators::fn_locator::FN_ID;
-use crate::adapters::runtimes::{Handler, InlineHandler};
-use crate::domain::nbformat::{
+use dyn_rt_notebook_runtime::adapters::kind::ExecutionKind;
+use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, InlineHandler};
+use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HANDLER, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
 };
-use crate::domain::{
+use dyn_rt_notebook_runtime::domain::{
     Context, EntityMap, KernelDispatcher, KernelDispatcherError, PreparedCell,
     UnsupportedSignature, box_reflect, kernel_id_of, set_dynrt,
 };
-use crate::entity_map;
+use dyn_rt_notebook_runtime::entity_map;
 
 /// The fn kernel's adapter-owned error enum, boxed into `KernelDispatcherError::Adapter`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -251,14 +251,18 @@ impl KernelDispatcher for FnKernel {
         &self,
         cell: &EntityMap,
         ctx: &dyn Context,
-        sink: &dyn crate::domain::ports::channel::EventSink,
+        sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
     ) -> Result<EntityMap, KernelDispatcherError> {
         // run the plain execution, then stream the result's `outputs` array
         // (nbformat cell outputs) as events BEFORE the final Result — the
         // iopub-then-reply order
         let out = self.execute(cell, ctx).await?;
         emit_output_events(&out, sink);
-        sink.emit(crate::domain::ports::channel::OutputEvent::Result { data: out.clone() });
+        sink.emit(
+            dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent::Result {
+                data: out.clone(),
+            },
+        );
         Ok(out)
     }
 }
@@ -266,9 +270,12 @@ impl KernelDispatcher for FnKernel {
 /// Emit one event per entry of the result entity's `outputs` array
 /// (`stream` → [`OutputEvent::Stream`], `error` → [`OutputEvent::Error`],
 /// `execute_result`/other → [`OutputEvent::Result`] with the `data` entity).
-fn emit_output_events(result: &EntityMap, sink: &dyn crate::domain::ports::channel::EventSink) {
-    use crate::domain::ports::channel::OutputEvent;
-    let Some(outputs) = result.get(crate::domain::nbformat::CELL_OUTPUTS) else {
+fn emit_output_events(
+    result: &EntityMap,
+    sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
+) {
+    use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
+    let Some(outputs) = result.get(dyn_rt_notebook_runtime::domain::nbformat::CELL_OUTPUTS) else {
         return;
     };
     if let dyn_rt_reflect::ReflectRef::Sequence(seq) = outputs.reflect_ref() {

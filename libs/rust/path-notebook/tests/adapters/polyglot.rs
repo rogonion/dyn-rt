@@ -7,10 +7,11 @@
 //! sub-dispatcher stamps the resolved `metadata.dynrt.kernel`) and `execute`
 //! reads that resolution.
 
+use dyn_rt_fn::FnKernel;
+use dyn_rt_fn::FnLocator;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS, REF_SCHEME};
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::FnLocator;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt_notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_METADATA, CELL_SOURCE, DYNRT_CONTRACT, DYNRT_KERNEL, DYNRT_LOCATOR, DYNRT_METADATA,
 };

@@ -102,10 +102,19 @@ pub mod notebook_runtime {
     //! The notebook-runtime module (ADR 0011): the execution runtime for
     //! nbformat notebooks over the dynamic layer. Domain ports (`Locator`,
     //! `KernelDispatcher`, `Context`, `NotebookCellExecutor`, and the
-    //! `NotebookRuntime` provider port) plus adapters organized by port
-    //! (`locators/`, `kernels/`, `contexts/`, `runtimes/` with
-    //! `ComposedNotebookRuntime`, the `FnRuntime` bundle and the testkit).
+    //! `NotebookRuntime` provider port with registry-like `register_*`
+    //! methods) plus adapters organized by port (`locators/`, `contexts/`,
+    //! `runtimes/` with the default registry runtime `ComposedNotebookRuntime`
+    //! and the testkit, `sinks/` for streaming).
     pub use dyn_rt_notebook_runtime::*;
+}
+
+#[cfg(feature = "fn-backend")]
+pub mod fn_backend {
+    //! The fn backend module (ADR 0011 amendment 12): the in-program Rust fn
+    //! runtime as its own crate — `FnLocator`, `FnKernel`, `FnRuntime` —
+    //! registered into the shared default `ComposedNotebookRuntime`.
+    pub use dyn_rt_fn::*;
 }
 
 #[cfg(feature = "path-notebook")]

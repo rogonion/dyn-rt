@@ -20,7 +20,7 @@ deser = [
     "dyn-rt-reflect/serde-json",
 ]
 # The in-process fn wiring for the composed adapter (ComposedSchemaRuntime::with_fn_kernel)
-fn = ["dep:dyn-rt-notebook-runtime"]
+fn = ["dep:dyn-rt-fn"]
 
 [dependencies]
 dyn-rt-path = { path = "../path", version = "2.0.0" }
@@ -29,8 +29,10 @@ dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
 # async_trait(?Send) desugars async fns in traits into boxed futures — a
 # std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
 async-trait = "0.1"
-# used ONLY in src/adapters/composed.rs behind the fn feature
-dyn-rt-notebook-runtime = { path = "../notebook-runtime", version = "2.0.0", optional = true }
+# used by the runtime port (EventSink in the _events methods) and by the composed adapter
+dyn-rt-notebook-runtime = { path = "../notebook-runtime", version = "2.0.0" }
+# the fn backend, only for the composed adapter's with_fn_kernel (fn feature)
+dyn-rt-fn = { path = "../fn", version = "2.0.0", optional = true }
 # imported ONLY in src/adapters/deser.rs behind the deser feature
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 serde_yaml = { version = "0.9", optional = true }
@@ -38,7 +40,7 @@ toml = { version = "0.8", optional = true }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }
-dyn-rt-notebook-runtime = { path = "../notebook-runtime" }
+dyn-rt-fn = { path = "../fn" }
 # tests drive reflected JSON data through serde_json::Value (dyn-rt-reflect's
 # serde-json adapter implements Reflect for it)
 dyn-rt-reflect = { path = "../reflect", features = ["serde-json"] }

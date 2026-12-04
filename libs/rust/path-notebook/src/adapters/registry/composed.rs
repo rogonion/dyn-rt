@@ -2,7 +2,7 @@
 //! adapter — a `ComposedPathRegistry<EntityMap>` of references plus a
 //! `ComposedNotebookRuntime`, wired to the ref/polyglot adapters by default.
 
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+use dyn_rt_fn::FnKernel;
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{EntityMap, NotebookRuntime};
 use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;

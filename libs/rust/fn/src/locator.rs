@@ -9,19 +9,14 @@
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
-use crate::adapters::keys::{REF_KERNELS, REF_LOCATORS};
-use crate::adapters::runtimes::InlineHandler;
-use crate::domain::nbformat::{
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN, REF_KERNELS, REF_LOCATORS};
+use dyn_rt_notebook_runtime::adapters::runtimes::InlineHandler;
+use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
     DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_LOCATORS, DYNRT_METADATA,
 };
-use crate::domain::{EntityMap, Locator, LocatorError, box_reflect};
-use crate::entity_map;
-
-/// Reference key: the fn slug to call.
-pub const REF_FN: &str = "fn";
-/// Reference key: the args entity for the call.
-pub const REF_ARGS: &str = "args";
+use dyn_rt_notebook_runtime::domain::{EntityMap, Locator, LocatorError, box_reflect};
+use dyn_rt_notebook_runtime::entity_map;
 
 /// The `id()` of the fn locator (and fn kernel).
 pub const FN_ID: &str = "fn";

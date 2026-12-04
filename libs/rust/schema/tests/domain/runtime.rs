@@ -2,8 +2,8 @@
 //! cases (`has_*_at`, vacuous-valid `validate_at`, `NoConverter` `convert_at`)
 //! via `ComposedSchemaRuntime`.
 
+use dyn_rt_fn::FnKernel;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::FnKernel;
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::box_reflect;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
@@ -89,7 +89,7 @@ fn schema_runtime_port_cases() {
 
 #[test]
 fn schema_runtime_streaming_cases() {
-    use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+    use dyn_rt_fn::FnKernel;
     use dyn_rt_notebook_runtime::adapters::runtimes::handler;
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;

@@ -4,7 +4,8 @@ The schema module as **converter and validator registries keyed by JSONPath** (A
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on; // tests; or your own executor
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
 use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};

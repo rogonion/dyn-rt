@@ -5,8 +5,8 @@
 //! stamped into the resolved cell's `metadata.dynrt`.
 
 use async_trait::async_trait;
+use dyn_rt_fn::locator::{FnLocator, stamp_reference_hints};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_SCHEME, SCHEME_CELL, SCHEME_FN};
-use dyn_rt_notebook_runtime::adapters::locators::fn_locator::{FnLocator, stamp_reference_hints};
 use dyn_rt_notebook_runtime::domain::nbformat::{CELL_METADATA, DYNRT_METADATA};
 use dyn_rt_notebook_runtime::domain::{EntityMap, Locator, LocatorError, box_reflect};
 use dyn_rt_notebook_runtime::entity_map;

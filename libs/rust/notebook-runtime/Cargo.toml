@@ -30,3 +30,6 @@ serde_json = { version = "1", features = ["preserve_order"], optional = true }
 dyn-rt-test-support = { path = "../test-support" }
 # enable the adapters under test when running this crate's own tests
 dyn-rt-notebook-runtime = { path = ".", features = ["file-store"] }
+# dev-only: the fn backend crate's tests moved here; notebook-runtime's own
+# tests use dyn-rt-fn for the fn kernel (dev-dependency cycle is allowed)
+dyn-rt-fn = { path = "../fn" }

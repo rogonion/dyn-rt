@@ -141,7 +141,8 @@ The in-program Rust function runtime: `register(slug, required_args, handler)` o
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
+use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new()
@@ -164,7 +165,8 @@ assert_eq!(result.get_i64("value"), Some(3));
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, Handler, REF_ARGS, REF_FN};
+use dyn_rt_fn::{FnRuntime, Handler};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{Context, EntityMap, KernelDispatcherError, NotebookRuntime, async_trait, entity_map};
 use dyn_rt_reflect::Reflect;
 
@@ -199,7 +201,8 @@ Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`)
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
+use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA,
 };
@@ -259,7 +262,8 @@ Unserved kinds are never a silent fallback: an unknown slug is `NotFound`, a mis
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
+use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new()

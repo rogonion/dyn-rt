@@ -5,8 +5,9 @@
 //!
 //! Run: cargo run -p dyn-rt --example schema_deser --features deser,schema-fn,path-notebook
 
+use dyn_rt::fn_backend::FnKernel;
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
 use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};

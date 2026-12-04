@@ -7,8 +7,8 @@
 mod common;
 
 use common::fn_registry_with;
+use dyn_rt_fn::FnKernel;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_path::RegexPathTokenizer;

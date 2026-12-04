@@ -1,7 +1,7 @@
 //! Cases for `src/domain/provider.rs`: the `SchemaProvider` PORT — registry
 //! getters and the `set_*` swaps — via `ComposedSchemaProvider`.
 
-use dyn_rt_notebook_runtime::adapters::runtimes::FnKernel;
+use dyn_rt_fn::FnKernel;
 use dyn_rt_path::{RegexPathTokenizer, parse_path};
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaProvider;
 use dyn_rt_schema::domain::provider::SchemaProvider;

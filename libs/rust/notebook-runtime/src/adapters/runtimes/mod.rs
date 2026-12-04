@@ -1,17 +1,15 @@
-//! Complete notebook-runtime compositions (all ports wired in one place),
-//! one file per composition. `composed` is the reference `NotebookRuntime`
-//! provider adapter; `testkit` is the in-memory mock; `fn_runtime` is the
-//! in-program Rust function runtime (`FnLocator` + `FnKernel`, also usable
-//! standalone inside a polyglot runtime).
+//! Runtime compositions and the callable-cell contract vocabulary: `composed`
+//! is the DEFAULT runtime provider adapter (the registry runtime, ADR 0011
+//! amendment 11); `testkit` is the in-memory mock. The `Handler` trait +
+//! `handler`/`fn_ref`/`fn_inline` helpers below are the callable-cell contract
+//! (`dynrt.fn` / `dynrt.handler` are part of the extended nbformat vocabulary, so
+//! they stay here); the fn locator/kernel/runtime live in the `dyn-rt-fn` crate
+//! (ADR 0011 amendment 12).
 
 pub mod composed;
-pub mod fn_runtime;
 pub mod testkit;
 
-pub use crate::adapters::kernels::fn_kernel::{FnEntry, FnError, FnKernel};
-pub use crate::adapters::locators::fn_locator::{FN_ID, FnLocator, REF_ARGS, REF_FN};
 pub use composed::ComposedNotebookRuntime;
-pub use fn_runtime::FnRuntime;
 
 use std::any::Any;
 use std::fmt;
@@ -21,7 +19,7 @@ use async_trait::async_trait;
 use dyn_rt_reflect::error::ReflectError;
 use dyn_rt_reflect::{Reflect, ReflectKind, ReflectRef, ReflectRefMut};
 
-use crate::adapters::keys::REF_SCHEME;
+use crate::adapters::keys::{REF_ARGS, REF_FN, REF_SCHEME};
 use crate::domain::{Context, EntityMap, KernelDispatcherError};
 use crate::entity_map;
 

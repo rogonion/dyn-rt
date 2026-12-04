@@ -4,8 +4,9 @@
 //! with an fn kernel (no fns registered — only lookup behavior is exercised
 //! here; execution is covered by the adapter suites).
 
+use dyn_rt_fn::FnKernel;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnKernel, fn_ref};
+use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
 use dyn_rt_notebook_runtime::domain::{LocatorError, NotebookRuntimeError};
 use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
@@ -107,7 +108,7 @@ fn registry_port_cases() {
 
 #[test]
 fn run_at_events_cases() {
-    use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+    use dyn_rt_fn::FnKernel;
     use dyn_rt_notebook_runtime::adapters::runtimes::handler;
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;

@@ -3,8 +3,9 @@
 //! patterns, query them score-ordered via the `PathNotebookRegistry` default
 //! methods, and `run_at` the best match through the runtime (fn kernel).
 
+use dyn_rt_fn::FnKernel;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnKernel, fn_inline, fn_ref, handler};
+use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
 use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_path_notebook::adapters::composed::ComposedPathNotebookRuntime;

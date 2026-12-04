@@ -825,7 +825,7 @@ impl dyn_rt_notebook_runtime::domain::KernelDispatcher for TaggedKernel {
 
 #[test]
 fn registry_runtime_cases() {
-    use dyn_rt_notebook_runtime::adapters::kernels::fn_kernel::FnKernel;
+    use dyn_rt_fn::FnKernel;
     use dyn_rt_notebook_runtime::adapters::runtimes::handler;
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_MODE, DYNRT_TAGS, MODE_EVENTS};

@@ -102,3 +102,9 @@ pub const DESC_TAGS: &str = "tags";
 /// Descriptor key: the capabilities a locator/dispatcher declares (e.g.
 /// `["registry"]` for a locator that owns a fn registry).
 pub const DESC_CAPABILITIES: &str = "capabilities";
+
+/// Reference key: the fn slug to call (`{scheme:"fn", fn:"slug", args}`).
+pub const REF_FN: &str = "fn";
+
+/// Reference key: the args entity for the call.
+pub const REF_ARGS: &str = "args";

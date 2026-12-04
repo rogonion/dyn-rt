@@ -9,13 +9,13 @@
 
 use dyn_rt_reflect::Reflect;
 
-use crate::adapters::kernels::fn_kernel::FnKernel;
-use crate::adapters::locators::fn_locator::{FN_ID, FnLocator};
-use crate::adapters::runtimes::Handler;
-use crate::adapters::runtimes::composed::ComposedNotebookRuntime;
+use crate::kernel::FnKernel;
+use crate::locator::{FN_ID, FnLocator};
+use dyn_rt_notebook_runtime::adapters::runtimes::Handler;
+use dyn_rt_notebook_runtime::adapters::runtimes::composed::ComposedNotebookRuntime;
 
-pub use crate::adapters::kernels::fn_kernel::{FnEntry, FnError};
-pub use crate::adapters::locators::fn_locator::{REF_ARGS, REF_FN};
+pub use crate::kernel::{FnEntry, FnError};
+pub use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 
 pub struct FnRuntime {
     pub locator: FnLocator,
