@@ -6,16 +6,16 @@ use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathNotebook
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
 use dyn_rt_path::domain::SetMode;
 use dyn_rt_reflect::entity_map;
-use dyn_rt_rust_fn::FnKernel;
+use dyn_rt_rust_fn::FnLocator;
 
 /// Build a registry backed by an fn kernel that runs the given slug for each (name, path) ref.
 #[allow(dead_code)]
 pub fn fn_registry_with(
-    kernel: FnKernel,
+    kernel: FnLocator,
     refs: &[(&str, &str, &str)],
     default: Option<&str>,
 ) -> ComposedPathNotebookRuntime {
-    let mut runtime = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+    let mut runtime = ComposedPathNotebookRuntime::with_fn(kernel);
     for (name, path, slug) in refs {
         runtime
             .register_ref(

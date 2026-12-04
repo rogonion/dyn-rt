@@ -1,19 +1,26 @@
-//! `FnLocator` (ADR 0011): the `Locator` of the in-program fn runtime.
-//! Standalone (usable in a polyglot runtime) — references are
+//! `FnLocator` (ADR 0011, amendment 15): the `Locator` of the in-program fn
+//! runtime — and the OWNER of the fn registry ([`FnRegistry`], shared via
+//! `Rc`; `FnLocator: Clone` clones share the same registry). References are
 //! `{scheme:"fn", fn: "slug" | <InlineHandler>, args: {…}}`
-//! ([`REF_FN`]/[`REF_ARGS`]) and resolve to callable cells
-//! (`metadata.dynrt = {contract: "fn", fn | handler, args}`). Routing hints
-//! (`locators`/`kernels` props) are copied into the cell's `metadata.dynrt`
-//! so they track all the way to `execute`.
+//! ([`REF_FN`]/[`REF_ARGS`]); `locate` resolves a slug through the registry
+//! (unknown slug → `NotFound`, missing required arg → `FnError::MissingArg`)
+//! and embeds the function POINTER into the resolved cell
+//! (`metadata.dynrt.handler`), so the kernel only executes what the cell
+//! carries. The cell keeps `metadata.dynrt = {contract: "fn", fn: slug,
+//! handler, args}`; routing hints (`locators`/`kernels` props) are copied into
+//! the cell's `metadata.dynrt` so they track all the way to `execute`.
+
+use std::rc::Rc;
 
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
+use crate::registry::FnRegistry;
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN, REF_KERNELS, REF_LOCATORS};
-use dyn_rt_notebook_runtime::adapters::runtimes::InlineHandler;
+use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, InlineHandler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
-    DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_LOCATORS, DYNRT_METADATA,
+    DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_LOCATORS, DYNRT_METADATA, DYNRT_REQUIRED_ARGS,
 };
 use dyn_rt_notebook_runtime::domain::{EntityMap, Locator, LocatorError, box_reflect};
 use dyn_rt_notebook_runtime::entity_map;
@@ -21,11 +28,37 @@ use dyn_rt_notebook_runtime::entity_map;
 /// The `id()` of the fn locator (and fn kernel).
 pub const FN_ID: &str = "fn";
 
-pub struct FnLocator;
+/// The fn locator: resolves fn references AND manages the fn registry.
+pub struct FnLocator {
+    registry: Rc<FnRegistry>,
+}
 
 impl FnLocator {
     pub fn new() -> Self {
-        FnLocator
+        FnLocator {
+            registry: Rc::new(FnRegistry::new()),
+        }
+    }
+
+    /// Builder: register a function under `slug` (shared registry — clones of
+    /// this locator see it too).
+    pub fn register(self, slug: &str, required_args: &[&str], handler: Box<dyn Handler>) -> Self {
+        self.registry.register(slug, required_args, handler);
+        self
+    }
+
+    /// The shared fn registry.
+    pub fn registry(&self) -> &Rc<FnRegistry> {
+        &self.registry
+    }
+}
+
+impl Clone for FnLocator {
+    /// Clone SHARES the registry (`Rc`), it does not copy it.
+    fn clone(&self) -> Self {
+        FnLocator {
+            registry: self.registry.clone(),
+        }
     }
 }
 
@@ -46,6 +79,7 @@ impl Locator for FnLocator {
             "id" => FN_ID.to_string(),
             "kind" => "locator".to_string(),
             "schemes" => vec!["fn".to_string()],
+            "tags" => vec!["registry".to_string()],
         }
     }
 
@@ -60,10 +94,26 @@ impl Locator for FnLocator {
             .unwrap_or_default();
         let mut dynrt = EntityMap::new();
         dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
-        // the fn prop is either a registry slug (wire-safe) or the handler
-        // itself (in-program only)
+        // the fn prop is either a registry slug (wire-safe — resolved HERE, so
+        // the cell carries the pointer) or the handler itself (in-program only)
         let slug = if let Some(slug) = reference.get_str(REF_FN) {
+            let (required_args, handler) = self.registry.get(slug).ok_or_else(|| {
+                LocatorError::NotFound(format!("no fn registered for slug {slug:?}"))
+            })?;
+            // resolve the slug to its POINTER now; the required-args check rides
+            // along in the cell and is enforced at execute time (after
+            // run_with_args merged the args)
             dynrt.insert(DYNRT_FN, box_reflect(slug.to_string()));
+            dynrt.insert(DYNRT_HANDLER, box_reflect(InlineHandler(handler)));
+            dynrt.insert(
+                DYNRT_REQUIRED_ARGS,
+                box_reflect(
+                    required_args
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect::<Vec<_>>(),
+                ),
+            );
             slug.to_string()
         } else if let Some(handler) = fn_prop.reflect_as_any().downcast_ref::<InlineHandler>() {
             dynrt.insert(DYNRT_HANDLER, box_reflect(handler.reflect_clone()));

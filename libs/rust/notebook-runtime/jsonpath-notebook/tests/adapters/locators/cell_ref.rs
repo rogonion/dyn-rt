@@ -13,6 +13,7 @@ use dyn_rt_notebook_runtime::domain::nbformat::{
 };
 use dyn_rt_notebook_runtime::domain::{EntityMap, Locator};
 use dyn_rt_notebook_runtime::entity_map;
+use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 /// Read a string out of `cell.metadata.dynrt.<key>`.
@@ -223,7 +224,15 @@ fn cell_ref_locator_cases() {
                     .to_string(),
             ),
             run: || {
-                let locator = CellRefLocator::new();
+                // the locator OWNS the registry: a registered slug resolves to a
+                // cell carrying the function pointer (metadata.dynrt.handler)
+                let locator = CellRefLocator::with_fn_locator(
+                    FnLocator::new().register(
+                        "add",
+                        &["a"],
+                        handler(|_ctx, _args| Ok(entity_map! { "value" => 0i64 })),
+                    ),
+                );
                 let reference = fn_ref("add", entity_map! { "a" => 1i64 });
                 let outcome = block_on(locator.locate(&reference));
                 match outcome {
@@ -240,6 +249,7 @@ fn cell_ref_locator_cases() {
                         Probe {
                             contract: dynrt_str(&cell, DYNRT_CONTRACT),
                             fn_slug: dynrt_str(&cell, DYNRT_FN),
+                            has_handler: dynrt_has_handler(&cell),
                             args_a: args.get_i64("a"),
                             ..empty_probe()
                         }
@@ -253,7 +263,27 @@ fn cell_ref_locator_cases() {
             expected: ProbeExpect {
                 contract: Some("fn".to_string()),
                 fn_slug: Some("add".to_string()),
+                has_handler: Some(true),
                 args_a: Some(1),
+                ..ProbeExpect::default()
+            },
+        },
+        CellRefCase {
+            test_title: Some(
+                "an UNREGISTERED slug is an explicit NotFound at locate (the kernel never sees the registry)"
+                    .to_string(),
+            ),
+            run: || {
+                let locator = CellRefLocator::new();
+                let reference = fn_ref("nope", entity_map! {});
+                let outcome = block_on(locator.locate(&reference));
+                Probe {
+                    error: outcome.err().map(|e| e.to_string()),
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                error_contains: Some("no fn registered for slug \"nope\"".to_string()),
                 ..ProbeExpect::default()
             },
         },

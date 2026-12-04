@@ -14,7 +14,7 @@ use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
-use dyn_rt_rust_fn::FnKernel;
+use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
 use dyn_rt_schema::application::{convert_tree, validate_tree};
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};
@@ -25,8 +25,8 @@ fn path(source: &str) -> dyn_rt_path::domain::RecursiveDescentSegments {
 }
 
 /// parse_int: {value: string} -> {value: i64}
-fn parse_int_kernel() -> FnKernel {
-    FnKernel::new().register(
+fn parse_int_kernel() -> FnLocator {
+    FnLocator::new().register(
         "parse_int",
         &["value"],
         handler(|_ctx, args| {
@@ -42,8 +42,8 @@ fn parse_int_kernel() -> FnKernel {
 }
 
 /// non_negative: {value: i64} -> {valid: bool, error?}
-fn non_negative_kernel() -> FnKernel {
-    FnKernel::new().register(
+fn non_negative_kernel() -> FnLocator {
+    FnLocator::new().register(
         "non_negative",
         &["value"],
         handler(|_ctx, args| {
@@ -70,7 +70,7 @@ fn price_runtime() -> ComposedSchemaRuntime {
         &[("price", "$.price", "parse_int")],
         None,
     );
-    let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+    let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
@@ -81,7 +81,7 @@ fn lineage_validator_runtime() -> ComposedSchemaRuntime {
         &[("b_non_negative", "$..b", "non_negative")],
         None,
     );
-    let converters = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+    let converters = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 

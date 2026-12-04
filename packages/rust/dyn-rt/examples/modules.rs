@@ -41,13 +41,13 @@ fn main() {
     // -- schema: converter registry over jsonpath-notebook (ADR 0014) -----------
     let runtime = ComposedSchemaRuntime::new(
         Box::new(
-            dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::rust_fn::FnKernel::new(),
+            dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime::with_fn(
+                dyn_rt::rust_fn::FnLocator::new(),
             ),
         ),
         Box::new(
-            dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::rust_fn::FnKernel::new(),
+            dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime::with_fn(
+                dyn_rt::rust_fn::FnLocator::new(),
             ),
         ),
     );

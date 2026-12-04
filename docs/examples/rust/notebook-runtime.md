@@ -137,7 +137,7 @@ Adapter-owned errors extend the base enums mechanically — define your own erro
 
 ## FnRuntime: register and call a function
 
-The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnRuntime`, then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
+The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnRuntime` (the registry lives in the `FnLocator`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
@@ -196,42 +196,16 @@ assert_eq!(result.get_str("app"), Some("dyn-rt"));
 
 ## FnRuntime: hooks around every call
 
-Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`) into the capabilities and the fn dispatcher drives the hook cells around every handler call — `begin` (no input), `output` (input = the result; an empty returned entity keeps the original), `end` (no input). Each hook is itself a registered callable cell:
+Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`) into the capabilities and the fn dispatcher drives the hook cells around every handler call — `begin` (no input), `output` (input = the result; an empty returned entity keeps the original), `end` (no input). Each hook is itself a registered fn — its cell is LOCATED through the fn locator, so it carries the function pointer:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
 use dyn_rt_rust_fn::{FnRuntime, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::domain::nbformat::{
-    CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA,
-};
-use dyn_rt_notebook_runtime::domain::box_reflect;
-use dyn_rt_notebook_runtime::{EntityMap, entity_map};
+use dyn_rt_notebook_runtime::{Locator, NotebookRuntime, entity_map};
 
-fn hook_cell(slug: &str) -> EntityMap {
-    let mut dynrt = EntityMap::new();
-    dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
-    dynrt.insert(DYNRT_FN, box_reflect(slug.to_string()));
-    let mut metadata = EntityMap::new();
-    metadata.insert(DYNRT_METADATA, box_reflect(dynrt));
-    entity_map! {
-        CELL_TYPE => "code".to_string(),
-        CELL_ID => slug.to_string(),
-        CELL_SOURCE => "".to_string(),
-        CELL_METADATA => metadata,
-    }
-}
-
-let runtime = FnRuntime::new()
-    .with_capability(
-        "dynrt:hooks",
-        hooks_entity(
-            Some(hook_cell("log.begin")),
-            Some(hook_cell("log.output")),
-            Some(hook_cell("log.end")),
-        ),
-    )
+let fnrt = FnRuntime::new()
     .register("log.begin", &[], handler(|_ctx, _args| {
         println!("begin");
         Ok(entity_map! {})
@@ -244,8 +218,16 @@ let runtime = FnRuntime::new()
         println!("end");
         Ok(entity_map! {})
     }))
-    .register("work", &[], handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })))
-    .into_runtime();
+    .register("work", &[], handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })));
+
+// hook cells are located through the fn locator (slug -> pointer in the cell)
+let hook_ref = |slug: &str| entity_map! { REF_FN => slug.to_string(), REF_ARGS => entity_map! {} };
+let hooks = hooks_entity(
+    Some(block_on(fnrt.locator.locate(&hook_ref("log.begin"))).unwrap()),
+    Some(block_on(fnrt.locator.locate(&hook_ref("log.output"))).unwrap()),
+    Some(block_on(fnrt.locator.locate(&hook_ref("log.end"))).unwrap()),
+);
+let runtime = fnrt.with_capability("dynrt:hooks", hooks).into_runtime();
 
 let result = block_on(runtime.run(&entity_map! {
     REF_FN => "work".to_string(),
@@ -258,7 +240,7 @@ assert_eq!(result.get_i64("value"), Some(5));
 
 ## FnRuntime: explicit errors
 
-Unserved kinds are never a silent fallback: an unknown slug is `NotFound`, a missing required arg is the adapter-owned `FnError::MissingArg` (boxed into `KernelDispatcherError::Adapter`), a script cell through the fn dispatcher is `unsupported_signature`:
+Unserved kinds are never a silent fallback: an unknown slug is a `LocatorError::NotFound` AT LOCATE (the locator owns the registry — the kernel never sees it), a missing required arg is the adapter-owned `FnError::MissingArg` at execute (boxed into `KernelDispatcherError::Adapter`; args merged by `run_with_args` count), a script cell through the fn dispatcher is `unsupported_signature`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
@@ -270,14 +252,14 @@ let runtime = FnRuntime::new()
     .register("add", &["a", "b"], handler(|_ctx, _args| Ok(entity_map! {})))
     .into_runtime();
 
-// unknown slug -> NotFound
+// unknown slug -> NotFound at locate (the locator owns the registry)
 let err = block_on(runtime.run(&entity_map! {
     REF_FN => "nope".to_string(),
     REF_ARGS => entity_map! {},
 }))
 .unwrap_err();
 assert!(err.to_string().contains("no fn registered for slug \"nope\""));
-// displays as: cell executor: dispatcher: no kernel found: no fn registered for slug "nope"
+// displays as: locator: reference not found: no fn registered for slug "nope"
 
 // missing required arg -> FnError::MissingArg
 let err = block_on(runtime.run(&entity_map! {
@@ -292,8 +274,9 @@ assert!(err.to_string().contains("missing required arg \"b\" for fn \"add\""));
 
 A reference can carry the function itself instead of a slug —
 `fn_inline(handler, args)` builds `{scheme: "fn", fn: <InlineHandler>, args}`.
-The `FnLocator` stamps it at `metadata.dynrt.handler` and the `FnKernel` gives
-it precedence over any slug. Inline handlers are in-program only: they are
+The `FnLocator` stamps it at `metadata.dynrt.handler` (a slug reference is
+likewise resolved into the pointer at locate time); the `FnKernel` just executes
+the pointer the cell carries. Inline handlers are in-program only: they are
 never JSON-representable, so such references cannot cross a wire boundary.
 
 ```rust

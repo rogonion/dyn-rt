@@ -1,6 +1,6 @@
 # dyn-rt-jsonpath-notebook
 
-The dyn-rt **path-notebook module**: the standard for **path-keyed locator references** — a `PathRegistry<EntityMap>` (from `dyn-rt-path`) whose values are _locator references_ (`{scheme, …props, locators?, kernels?}`), executed through a `NotebookRuntime` (ADR 0011). This is how the dyn-rt modules embed "notebook-backed hooks" at JSONPaths: schema validators/converters, metadatamodel field/group hooks, UI event handlers, custom chart/map drawers — anything that wants a path-keyed registry of executable references.
+The dyn-rt **jsonpath-notebook module**: the standard for **JSONPath-keyed locator references** — a `PathRegistry<EntityMap>` (from `dyn-rt-path`) whose values are _locator references_ (`{scheme, …props, locators?, kernels?}`), executed through a `NotebookRuntime` (ADR 0011). This is how the dyn-rt modules embed "notebook-backed hooks" at JSONPaths: schema validators/converters, metadatamodel field/group hooks, UI event handlers, custom chart/map drawers — anything that wants a path-keyed registry of executable references.
 
 ## The pieces
 
@@ -14,19 +14,19 @@ Matching is the path module's lineage scoring: exact paths first, then wildcards
 ## Example
 
 ```rust
-use dyn_rt_rust_fn::FnKernel;
+use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
 use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_jsonpath_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
 
-let kernel = FnKernel::new().register(
+let kernel = FnLocator::new().register(
     "normalize_price",
     &["value"],
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("value").unwrap_or(0) * 100 })),
 );
-let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+let mut nb = ComposedPathNotebookRuntime::with_fn(kernel);
 nb.register_ref("book-price", "$.store.book[*].price", fn_ref("normalize_price", entity_map! {}), SetMode::FailIfExists).unwrap();
 nb.set_default(fn_ref("normalize_price", entity_map! {})); // the EXPLICIT default
 
@@ -43,4 +43,4 @@ assert_eq!(out.get_i64("value"), Some(200));
 
 ## Custom setups
 
-Each consumer defines its own rules for its path-notebook (a validator registry might mix callables and remotely-fetched scripts; a UI hook registry might want DOM capabilities from the `Context`). Pass your own `Locator`/`KernelDispatcher` to `ComposedPathNotebookRuntime::new`, or register extra ports on the shared runtime afterwards (`nb.runtime_mut().register_locator(...)` / `register_kernel(...)`) — the port only requires `registry()` + `runtime()`.
+Each consumer defines its own rules for its jsonpath-notebook (a validator registry might mix callables and remotely-fetched scripts; a UI hook registry might want DOM capabilities from the `Context`). Pass your own `Locator`/`KernelDispatcher` to `ComposedPathNotebookRuntime::new`, or register extra ports on the shared runtime afterwards (`nb.runtime_mut().register_locator(...)` / `register_kernel(...)`) — the port only requires `registry()` + `runtime()`.

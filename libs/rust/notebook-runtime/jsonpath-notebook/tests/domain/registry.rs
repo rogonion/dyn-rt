@@ -11,7 +11,7 @@ use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
 use dyn_rt_notebook_runtime::domain::{LocatorError, NotebookRuntimeError};
 use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_reflect::entity_map;
-use dyn_rt_rust_fn::FnKernel;
+use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
@@ -28,7 +28,7 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let mut nb = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
                 nb.register_ref("root", "$", fn_ref("r", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.register_ref("wild", "$.store.book[*]", fn_ref("w", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.register_ref("exact", "$.store.book[0].price", fn_ref("e", entity_map! {}), SetMode::FailIfExists).ok()?;
@@ -50,7 +50,13 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                use dyn_rt_notebook_runtime::adapters::runtimes::handler;
+                let locator = FnLocator::new().register(
+                    "fallback",
+                    &[],
+                    handler(|_ctx, _args| Ok(dyn_rt_reflect::entity_map! { "value" => 700i64 })),
+                );
+                let mut nb = ComposedPathNotebookRuntime::with_fn(locator);
                 nb.register_ref("price", "$.store.book[*].price", fn_ref("p", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.set_default(fn_ref("fallback", entity_map! {}));
                 let path = parse_path(&RegexPathTokenizer, "$.cart.total");
@@ -59,11 +65,10 @@ fn registry_port_cases() {
                     other => return Some(format!("expected NotFound, got {other:?}")),
                 }
                 // the default reference IS executed when include_default=true —
-                // the fallback slug is not registered, so execution fails with a
-                // dispatcher error (proving the default slot was triggered)
+                // the registered fallback runs and returns its value
                 match block_on(nb.run_at(&path, None, true)) {
-                    Err(NotebookRuntimeError::CellExecutor(_)) => None,
-                    other => Some(format!("expected dispatcher error from the default, got {other:?}")),
+                    Ok(out) if out.get_i64("value") == Some(700) => None,
+                    other => Some(format!("expected the default to run (value 700), got {other:?}")),
                 }
             },
         },
@@ -73,7 +78,7 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let mut nb = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
                 nb.register_ref("root", "$", fn_ref("r", entity_map! {}), SetMode::FailIfExists).ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.a.b");
                 if nb.reference_at(&path).is_none() {
@@ -112,7 +117,7 @@ fn run_at_events_cases() {
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
     use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
     use dyn_rt_reflect::entity_map;
-    use dyn_rt_rust_fn::FnKernel;
+    use dyn_rt_rust_fn::FnLocator;
 
     type Case = (Option<String>, fn() -> Option<String>);
     let test_data: Vec<Case> = vec![
@@ -122,7 +127,7 @@ fn run_at_events_cases() {
                     .to_string(),
             ),
             || {
-                let kernel = FnKernel::new().register(
+                let kernel = FnLocator::new().register(
                     "report",
                     &[],
                     handler(|_ctx, args| {
@@ -132,7 +137,7 @@ fn run_at_events_cases() {
                         })
                     }),
                 );
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+                let mut nb = ComposedPathNotebookRuntime::with_fn(kernel);
                 nb.register_ref("price", "$.price", fn_ref("report", entity_map! {}), SetMode::FailIfExists)
                     .ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.price");
@@ -158,7 +163,7 @@ fn run_at_events_cases() {
         (
             Some("run_at_events on an unmatched path without the flag → same NotFound as run_at".to_string()),
             || {
-                let nb = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+                let nb = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
                 let path = parse_path(&RegexPathTokenizer, "$.nope");
                 let (sink, log) = CollectSink::new();
                 match block_on(nb.run_at_events(&path, None, false, &sink)) {

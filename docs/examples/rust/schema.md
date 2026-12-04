@@ -17,11 +17,11 @@ All examples below drive the async use cases with notebook-runtime's std-only
 test `block_on` (`dyn_rt::notebook_runtime::adapters::block_on::block_on`); in a
 real app you would use your own executor.
 
-## Converter registry over the fn kernel
+## Converter registry over the rust-fn backend
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::rust_fn::FnKernel;
+use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
 use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
@@ -30,7 +30,7 @@ use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 
 // a converter entry at $.price: dollars -> cents
-let kernel = FnKernel::new().register(
+let kernel = FnLocator::new().register(
     "to_cents",
     &["value"],
     handler(|_ctx, args| {
@@ -38,9 +38,9 @@ let kernel = FnKernel::new().register(
         Ok(entity_map! { "value" => box_reflect((dollars * 100.0) as i64) })
     }),
 );
-let mut converters = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+let mut converters = ComposedPathNotebookRuntime::with_fn(kernel);
 converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::path::parse("$.price");
@@ -56,7 +56,7 @@ returns `{value: converted}` (or the whole entity), a validator returns
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::rust_fn::FnKernel;
+# use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::path::SetMode;
 # use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
@@ -72,12 +72,12 @@ use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 #     let v = args.get("value").unwrap().reflect_scalar_i64().unwrap();
 #     Ok(entity_map! { "value" => box_reflect(v * 3) })
 # });
-# let kernel = FnKernel::new().register("double", &["value"], double).register("triple", &["value"], triple);
+# let kernel = FnLocator::new().register("double", &["value"], double).register("triple", &["value"], triple);
 // exact beats wildcard: $.a.b runs "double" (10), not "triple" (15)
-let mut converters = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+let mut converters = ComposedPathNotebookRuntime::with_fn(kernel);
 converters.register_ref("exact", "$.a.b", fn_ref("double", entity_map! {}), SetMode::FailIfExists)?;
 converters.register_ref("wild", "$.a.*", fn_ref("triple", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+let validators = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::path::parse("$.a.b");
@@ -93,7 +93,7 @@ assert!(matches!(err, SchemaError::NoConverter { .. }));
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::rust_fn::FnKernel;
+# use dyn_rt::rust_fn::FnLocator;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::path::SetMode;
 # use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
@@ -102,7 +102,7 @@ use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::schema::{validate_tree, ValidateOptions};
 # use dyn_rt::schema::SchemaRuntime;
 // a validator at $..b (descent): value must be >= 0
-let kernel = FnKernel::new().register(
+let kernel = FnLocator::new().register(
     "non_negative",
     &["value"],
     handler(|_ctx, args| {
@@ -110,9 +110,9 @@ let kernel = FnKernel::new().register(
         Ok(entity_map! { "valid" => box_reflect(v >= 0) })
     }),
 );
-let mut validators = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+let mut validators = ComposedPathNotebookRuntime::with_fn(kernel);
 validators.register_ref("b", "$..b", fn_ref("non_negative", entity_map! {}), SetMode::FailIfExists)?;
-let converters = ComposedPathNotebookRuntime::with_fn_kernel(FnKernel::new());
+let converters = ComposedPathNotebookRuntime::with_fn(FnLocator::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 // the static walk over collection kinds dispatches the registry at each

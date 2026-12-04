@@ -15,7 +15,8 @@ use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::runtimes::testkit::{MockLocator, recording_handler};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, handler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
-    CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_KERNEL, DYNRT_METADATA,
+    CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN, DYNRT_HANDLER, DYNRT_KERNEL,
+    DYNRT_METADATA,
 };
 use dyn_rt_notebook_runtime::domain::{
     Context, EntityMap, KernelDispatcher, KernelDispatcherError, Locator, box_reflect,
@@ -90,6 +91,7 @@ struct Probe {
     hook_log: Vec<String>,
     cell_contract: Option<String>,
     cell_fn: Option<String>,
+    cell_has_handler: Option<bool>,
     cell_args_a: Option<i64>,
     kernel_id: Option<String>,
     locator_id: Option<String>,
@@ -114,6 +116,7 @@ struct ProbeExpect {
     hook_log: Option<Vec<String>>,
     cell_contract: Option<String>,
     cell_fn: Option<String>,
+    cell_has_handler: Option<bool>,
     cell_args_a: Option<i64>,
     kernel_id: Option<String>,
     locator_id: Option<String>,
@@ -171,6 +174,14 @@ fn check(report: &mut TestReport, probe: &Probe, want: &ProbeExpect) {
             report.fail_case(format!(
                 "cell args.a: expected {w}, got {:?}",
                 probe.cell_args_a
+            ));
+        }
+    }
+    if let Some(w) = want.cell_has_handler {
+        if probe.cell_has_handler != Some(w) {
+            report.fail_case(format!(
+                "cell handler pointer: expected {w}, got {:?}",
+                probe.cell_has_handler
             ));
         }
     }
@@ -288,7 +299,10 @@ fn fn_runtime_cases() {
             },
         },
         FnCase {
-            test_title: Some("an unknown fn slug is KernelDispatcherError::NotFound".to_string()),
+            test_title: Some(
+                "an unknown fn slug is a LocatorError::NotFound at LOCATE (the locator owns the registry; the kernel never sees it)"
+                    .to_string(),
+            ),
             run: || {
                 let runtime = FnRuntime::new().into_runtime();
                 let reference = reference_fn("nope", entity_map! {});
@@ -299,7 +313,9 @@ fn fn_runtime_cases() {
                 }
             },
             expected: ProbeExpect {
-                error_contains: Some("cell executor: dispatcher: no kernel found".to_string()),
+                error_contains: Some(
+                    "locator: reference not found: no fn registered for slug \"nope\"".to_string(),
+                ),
                 ..ProbeExpect::default()
             },
         },
@@ -334,7 +350,15 @@ fn fn_runtime_cases() {
                 "the locator turns a {fn, args} reference into a callable cell".to_string(),
             ),
             run: || {
-                let locator = FnRuntime::new().locator;
+                // the locator resolves the slug through its registry and embeds
+                // the function POINTER (metadata.dynrt.handler) into the cell
+                let locator = FnRuntime::new()
+                    .register(
+                        "charts.draw",
+                        &["a"],
+                        handler(|_ctx, _args| Ok(entity_map! { "value" => 0i64 })),
+                    )
+                    .locator;
                 let reference = reference_fn("charts.draw", entity_map! { "a" => 7i64 });
                 let cell = block_on(locator.locate(&reference)).expect("locate");
                 let dynrt = cell
@@ -347,6 +371,7 @@ fn fn_runtime_cases() {
                 Probe {
                     cell_contract: dynrt.get_str(DYNRT_CONTRACT).map(|s| s.to_string()),
                     cell_fn: dynrt.get_str(DYNRT_FN).map(|s| s.to_string()),
+                    cell_has_handler: Some(dynrt.get(DYNRT_HANDLER).is_some()),
                     cell_args_a: dynrt
                         .get(DYNRT_ARGS)
                         .and_then(|a| a.reflect_as_any().downcast_ref::<EntityMap>())
@@ -357,6 +382,7 @@ fn fn_runtime_cases() {
             expected: ProbeExpect {
                 cell_contract: Some("fn".to_string()),
                 cell_fn: Some("charts.draw".to_string()),
+                cell_has_handler: Some(true),
                 cell_args_a: Some(7),
                 ..ProbeExpect::default()
             },
@@ -390,15 +416,7 @@ fn fn_runtime_cases() {
             ),
             run: || {
                 let hook_log = Rc::new(RefCell::new(Vec::new()));
-                let runtime = FnRuntime::new()
-                    .with_capability(
-                        "dynrt:hooks",
-                        hooks_entity(
-                            Some(callable_cell("hook.begin")),
-                            Some(callable_cell("hook.output")),
-                            Some(callable_cell("hook.end")),
-                        ),
-                    )
+                let fnrt = FnRuntime::new()
                     .register(
                         "hook.begin",
                         &[],
@@ -422,6 +440,16 @@ fn fn_runtime_cases() {
                         "work",
                         &[],
                         handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })),
+                    );
+                // hook cells are LOCATED through the fn locator, so they carry
+                // the function pointer (metadata.dynrt.handler)
+                let begin_cell = block_on(fnrt.locator.locate(&reference_fn("hook.begin", entity_map! {}))).expect("locate begin");
+                let output_cell = block_on(fnrt.locator.locate(&reference_fn("hook.output", entity_map! {}))).expect("locate output");
+                let end_cell = block_on(fnrt.locator.locate(&reference_fn("hook.end", entity_map! {}))).expect("locate end");
+                let runtime = fnrt
+                    .with_capability(
+                        "dynrt:hooks",
+                        hooks_entity(Some(begin_cell), Some(output_cell), Some(end_cell)),
                     )
                     .into_runtime();
                 let reference = reference_fn("work", entity_map! {});
@@ -635,6 +663,7 @@ fn empty_probe() -> Probe {
         hook_log: Vec::new(),
         cell_contract: None,
         cell_fn: None,
+        cell_has_handler: None,
         cell_args_a: None,
         kernel_id: None,
         locator_id: None,

@@ -9,11 +9,11 @@ use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
 use dyn_rt_path::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_rust_fn::FnKernel;
+use dyn_rt_rust_fn::FnLocator;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-fn normalize_kernel() -> FnKernel {
-    FnKernel::new().register(
+fn normalize_kernel() -> FnLocator {
+    FnLocator::new().register(
         "normalize",
         &["value"],
         handler(|_ctx, args| {
@@ -26,7 +26,7 @@ fn normalize_kernel() -> FnKernel {
 /// (set via `set_default`, not via a `$` pattern — `$` is the root object,
 /// not a "default" marker).
 fn fixture_registry() -> ComposedPathNotebookRuntime {
-    let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(normalize_kernel());
+    let mut nb = ComposedPathNotebookRuntime::with_fn(normalize_kernel());
     nb.register_ref(
         "book-price",
         "$.store.book[*].price",
@@ -240,7 +240,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(normalize_kernel());
+                let mut nb = ComposedPathNotebookRuntime::with_fn(normalize_kernel());
                 nb.register_ref(
                     "inline",
                     "$.inline.x",
@@ -274,7 +274,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(normalize_kernel());
+                let mut nb = ComposedPathNotebookRuntime::with_fn(normalize_kernel());
                 nb.register_ref("a", "$['store']", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists)
                     .expect("register a");
                 let dup = nb.register_ref("b", "$.store", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists);

@@ -1,22 +1,22 @@
-//! `FnKernel` (ADR 0011): the `KernelDispatcher` of the in-program fn
-//! runtime. Standalone (usable in a polyglot runtime) — the registry mapping
-//! `metadata.dynrt.fn` slugs to [`Handler`]s, the constant function signature
-//! every in-program function must have: `(ctx, args) → result entity`.
-//! Serves the callable kind only: script cells get an explicit
-//! `unsupported_signature`, never a fallback. `prepare` is the resolution
-//! step: it records the resolved kernel id (`fn`) at `metadata.dynrt.kernel`
-//! and fails with [`KernelDispatcherError::NotFound`] when the cell hints at another
-//! kernel. Missing required args → [`FnError::MissingArg`]; unknown slug →
-//! [`KernelDispatcherError::NotFound`]. Hooks (`dynrt:hooks` in the context) are driven
-//! by the dispatcher around the handler call, like any dispatcher adapter.
-
-use std::collections::HashMap;
-use std::fmt;
+//! `FnKernel` (ADR 0011, amendment 15): the `KernelDispatcher` of the in-program
+//! fn runtime — pure EXECUTION. It owns NO registry: the fn registry lives in
+//! the locator ([`FnLocator`](crate::locator::FnLocator)), which resolves a
+//! slug to its handler at `locate` time and embeds the function pointer in the
+//! cell (`metadata.dynrt.handler`). The kernel just calls the pointer the cell
+//! carries — the constant function signature every in-program function must
+//! have: `(ctx, args) → result entity`. Serves the callable kind only: script
+//! cells get an explicit `unsupported_signature`, never a fallback; a callable
+//! cell without a pointer is a [`KernelDispatcherError::NotFound`]. `prepare`
+//! records the resolved kernel id (`fn`) at `metadata.dynrt.kernel` and fails
+//! with `NotFound` when the cell hints at another kernel. Hooks (`dynrt:hooks`
+//! in the context) are driven by the dispatcher around the handler call, like
+//! any dispatcher adapter.
 
 use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
 use crate::locator::FN_ID;
+use crate::registry::FnError;
 use dyn_rt_notebook_runtime::adapters::contexts::map::MapContext;
 use dyn_rt_notebook_runtime::adapters::contexts::overlay::OverlayContext;
 use dyn_rt_notebook_runtime::adapters::hooks::{hook_cell, hook_cell_with_input, hooks_from};
@@ -27,6 +27,7 @@ use dyn_rt_notebook_runtime::adapters::kind::ExecutionKind;
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, InlineHandler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HANDLER, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
+    DYNRT_REQUIRED_ARGS,
 };
 use dyn_rt_notebook_runtime::domain::{
     Context, EntityMap, KernelDispatcher, KernelDispatcherError, PreparedCell,
@@ -34,32 +35,7 @@ use dyn_rt_notebook_runtime::domain::{
 };
 use dyn_rt_notebook_runtime::entity_map;
 
-/// The fn kernel's adapter-owned error enum, boxed into `KernelDispatcherError::Adapter`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FnError {
-    MissingArg { slug: String, arg: String },
-}
-
-impl fmt::Display for FnError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            FnError::MissingArg { slug, arg } => {
-                write!(f, "missing required arg {arg:?} for fn {slug:?}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for FnError {}
-
-/// One registered function: its required arg keys + the handler.
-pub struct FnEntry {
-    pub required_args: Vec<String>,
-    pub handler: Box<dyn Handler>,
-}
-
 pub struct FnKernel {
-    pub registry: HashMap<String, FnEntry>,
     /// Host capabilities exposed through the kernel's contexts.
     pub capabilities: EntityMap,
 }
@@ -67,25 +43,8 @@ pub struct FnKernel {
 impl FnKernel {
     pub fn new() -> Self {
         FnKernel {
-            registry: HashMap::new(),
             capabilities: EntityMap::new(),
         }
-    }
-
-    pub fn register(
-        mut self,
-        slug: &str,
-        required_args: &[&str],
-        handler: Box<dyn Handler>,
-    ) -> Self {
-        self.registry.insert(
-            slug.to_string(),
-            FnEntry {
-                required_args: required_args.iter().map(|s| s.to_string()).collect(),
-                handler,
-            },
-        );
-        self
     }
 
     pub fn with_capability<T: Reflect + 'static>(mut self, key: &str, value: T) -> Self {
@@ -184,34 +143,34 @@ impl KernelDispatcher for FnKernel {
         }
         let dynrt = Self::dynrt_of(cell);
         let args = Self::args_of(cell);
-        // an inline handler payload rides in the cell itself and takes
-        // precedence over the registry slug
-        let inline = dynrt
+        // the cell carries the function pointer (the locator resolved the slug
+        // into metadata.dynrt.handler at locate time) — the kernel just calls it
+        let handler: &dyn Handler = dynrt
             .and_then(|d| d.get(DYNRT_HANDLER))
-            .and_then(|h| h.reflect_as_any().downcast_ref::<InlineHandler>());
-        let handler: &dyn Handler = if let Some(inline) = inline {
-            &*inline.0
-        } else {
-            let slug = dynrt.and_then(|d| d.get_str(DYNRT_FN)).ok_or_else(|| {
+            .and_then(|h| h.reflect_as_any().downcast_ref::<InlineHandler>())
+            .map(|inline| &*inline.0 as &dyn Handler)
+            .ok_or_else(|| {
                 KernelDispatcherError::NotFound(
-                    "callable cell has no metadata.dynrt.fn".to_string(),
+                    "callable cell carries no function pointer at metadata.dynrt.handler (the fn locator resolves slugs into it)".to_string(),
                 )
             })?;
-            let entry = self.registry.get(slug).ok_or_else(|| {
-                KernelDispatcherError::NotFound(format!("no fn registered for slug {slug:?}"))
-            })?;
-            for required in &entry.required_args {
-                if !args.contains_key(required) {
-                    return Err(KernelDispatcherError::Adapter(Box::new(
-                        FnError::MissingArg {
-                            slug: slug.to_string(),
-                            arg: required.clone(),
-                        },
-                    )));
+        // required args ride in the cell (metadata.dynrt.required_args) and are
+        // checked HERE, after run_with_args merged the cell's args
+        if let Some(required) = dynrt.and_then(|d| d.get(DYNRT_REQUIRED_ARGS)) {
+            if let Some(keys) = required.reflect_as_any().downcast_ref::<Vec<String>>() {
+                let slug = dynrt.and_then(|d| d.get_str(DYNRT_FN)).unwrap_or("inline");
+                for key in keys {
+                    if !args.contains_key(key) {
+                        return Err(KernelDispatcherError::Adapter(Box::new(
+                            FnError::MissingArg {
+                                slug: slug.to_string(),
+                                arg: key.clone(),
+                            },
+                        )));
+                    }
                 }
             }
-            &*entry.handler
-        };
+        }
         // hooks are this adapter's policy: begin before, output/end after —
         // but never for hook cells themselves (they carry metadata.dynrt.hook)
         let is_hook = Self::dynrt_of(cell).is_some_and(|d| d.contains_key(DYNRT_HOOK));

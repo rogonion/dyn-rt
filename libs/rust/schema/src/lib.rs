@@ -21,7 +21,7 @@
 //!   collection kinds that invokes the registry step at each concrete path.
 //! - `adapters/`, by the port they implement: `runtime/` — `composed`
 //!   (`ComposedSchemaProvider` / `ComposedSchemaRuntime`, incl. the in-process
-//!   `with_fn_kernel` wiring); `deser.rs` (feature `deser` — text formats, the
+//!   `with_fn` wiring); `deser.rs` (feature `deser` — text formats, the
 //!   only place serde may be imported).
 
 pub mod adapters;

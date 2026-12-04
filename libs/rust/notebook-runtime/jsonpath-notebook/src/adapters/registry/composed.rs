@@ -7,7 +7,7 @@ use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{EntityMap, NotebookRuntime};
 use dyn_rt_path::adapters::regex_tokenizer::RegexPathTokenizer;
 use dyn_rt_path::{ComposedPathRegistry, PathRegistry, PathRegistryError, SetMode, register_path};
-use dyn_rt_rust_fn::FnKernel;
+use dyn_rt_rust_fn::{FnKernel, FnLocator};
 
 use crate::adapters::locators::cell_ref::CellRefLocator;
 use crate::domain::PathNotebookRegistry;
@@ -42,9 +42,21 @@ impl ComposedPathNotebookRuntime {
     }
 
     /// The in-program default: `cell`/`fn` references located by
-    /// `CellRefLocator`, cells executed by `fn_kernel` (fn slug registry).
-    pub fn with_fn_kernel(fn_kernel: FnKernel) -> Self {
-        Self::new(CellRefLocator::new(), fn_kernel)
+    /// `CellRefLocator` (whose `fn_locator` OWNS the fn registry — register
+    /// functions on it), cells executed by a plain `FnKernel` (which only
+    /// executes the pointer the cell carries; ADR 0011 amendment 15).
+    pub fn with_fn(fn_locator: FnLocator) -> Self {
+        Self::with_fn_ports(fn_locator, FnKernel::new())
+    }
+
+    /// The in-program setup with a custom dispatcher (e.g. an `FnKernel` with
+    /// capabilities, or a `SharedDispatcher` sharing one kernel across
+    /// registries): same fn registry in the locator, your dispatcher executing.
+    pub fn with_fn_ports<D: dyn_rt_notebook_runtime::domain::KernelDispatcher + 'static>(
+        fn_locator: FnLocator,
+        dispatcher: D,
+    ) -> Self {
+        Self::new(CellRefLocator::with_fn_locator(fn_locator), dispatcher)
     }
 
     /// Register a locator reference at a JSONPath pattern

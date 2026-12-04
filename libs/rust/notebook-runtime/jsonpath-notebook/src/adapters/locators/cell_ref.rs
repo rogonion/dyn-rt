@@ -18,7 +18,9 @@ pub const CELL_REF_ID: &str = "cell-ref";
 pub const REF_CELL_INLINE: &str = "cell";
 
 pub struct CellRefLocator {
-    fn_locator: FnLocator,
+    /// The fn locator this delegates `fn`-scheme references to — it OWNS the
+    /// fn registry (ADR 0011 amendment 15), so register functions on it.
+    pub fn_locator: FnLocator,
 }
 
 impl CellRefLocator {
@@ -26,6 +28,12 @@ impl CellRefLocator {
         CellRefLocator {
             fn_locator: FnLocator::new(),
         }
+    }
+
+    /// With a specific fn locator (e.g. one with functions registered, or a
+    /// clone sharing another locator's registry).
+    pub fn with_fn_locator(fn_locator: FnLocator) -> Self {
+        CellRefLocator { fn_locator }
     }
 }
 

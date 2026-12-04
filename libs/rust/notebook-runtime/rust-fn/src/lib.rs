@@ -1,15 +1,15 @@
-//! dyn-rt **rust-fn** backend crate (ADR 0011 amendment 12): the in-program Rust
-//! fn runtime, split out of notebook-runtime so the core crate stays pure
-//! coordination (`locate → dispatch → execute/report`). This crate provides
-//! the fn PORT IMPLEMENTATIONS only — register them into the shared default
-//! runtime (`ComposedNotebookRuntime::with` / `register_locator` /
-//! `register_kernel`):
+//! dyn-rt **rust-fn** backend crate (ADR 0011 amendments 12/15): the in-program
+//! Rust fn EXECUTION, split out of notebook-runtime so the core crate stays pure
+//! coordination (`locate → dispatch → execute/report`). This crate provides the
+//! fn PORT IMPLEMENTATIONS only — register them into the shared default runtime
+//! (`ComposedNotebookRuntime::with` / `register_locator` / `register_kernel`):
 //!
-//! - `locator` — `FnLocator`: resolves `{scheme:"fn", fn, args}` references
-//!   into callable cells (`metadata.dynrt = {contract:"fn", fn|handler, args}`)
-//! - `kernel` — `FnKernel`: the `KernelDispatcher` serving the `callable`
-//!   kind from an fn slug registry (streams handler `outputs` via
-//!   `execute_events`)
+//! - `registry` — `FnRegistry`: the shared slug → handler registry
+//! - `locator` — `FnLocator`: OWNS the fn registry; resolves
+//!   `{scheme:"fn", fn, args}` references into callable cells carrying the
+//!   function pointer (`metadata.dynrt = {contract:"fn", fn, handler, args}`)
+//! - `kernel` — `FnKernel`: pure execution — calls the pointer the cell carries
+//!   (streams handler `outputs` via `execute_events`)
 //! - `runtime` — `FnRuntime`: the convenience bundle (FnLocator + FnKernel)
 //!   with `into_runtime()`
 //!
@@ -20,10 +20,12 @@
 
 pub mod kernel;
 pub mod locator;
+pub mod registry;
 pub mod runtime;
 
-pub use kernel::{FnEntry, FnError, FnKernel};
+pub use kernel::FnKernel;
 pub use locator::{FN_ID, FnLocator};
+pub use registry::{FnEntry, FnError, FnRegistry};
 pub use runtime::FnRuntime;
 
 pub use dyn_rt_notebook_runtime::adapters::runtimes::{

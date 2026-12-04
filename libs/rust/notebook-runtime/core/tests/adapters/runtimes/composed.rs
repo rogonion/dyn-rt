@@ -825,9 +825,11 @@ impl dyn_rt_notebook_runtime::domain::KernelDispatcher for TaggedKernel {
 
 #[test]
 fn registry_runtime_cases() {
-    use dyn_rt_notebook_runtime::adapters::runtimes::handler;
+    use dyn_rt_notebook_runtime::adapters::runtimes::{InlineHandler, handler};
     use dyn_rt_notebook_runtime::adapters::sinks::collect::CollectSink;
-    use dyn_rt_notebook_runtime::domain::nbformat::{DYNRT_MODE, DYNRT_TAGS, MODE_EVENTS};
+    use dyn_rt_notebook_runtime::domain::nbformat::{
+        DYNRT_HANDLER, DYNRT_MODE, DYNRT_TAGS, MODE_EVENTS,
+    };
     use dyn_rt_notebook_runtime::domain::ports::channel::OutputEvent;
     use dyn_rt_rust_fn::FnKernel;
 
@@ -891,20 +893,19 @@ fn registry_runtime_cases() {
         (
             Some("run_mode: cell hint mode=events + sink streams events; absent mode runs plain execute".to_string()),
             || {
-                let kernel = FnKernel::new().register(
-                    "report",
-                    &[],
-                    handler(|_ctx, _args| {
+                // the kernel is pure execution: the cell carries the pointer
+                let report: std::rc::Rc<dyn dyn_rt_notebook_runtime::adapters::runtimes::Handler> =
+                    std::rc::Rc::from(handler(|_ctx, _args| {
                         Ok(entity_map! {
                             "outputs" => vec![entity_map! { "output_type" => "stream".to_string(), "name" => "stdout".to_string(), "text" => "hi\n".to_string() }],
                             "value" => 1i64,
                         })
-                    }),
-                );
+                    }));
+                let kernel = FnKernel::new();
                 let cell_with_mode = |mode: Option<&str>| {
                     let mut dynrt = EntityMap::new();
                     dynrt.insert(DYNRT_CONTRACT, box_reflect("fn".to_string()));
-                    dynrt.insert(DYNRT_FN, box_reflect("report".to_string()));
+                    dynrt.insert(DYNRT_HANDLER, box_reflect(InlineHandler(report.clone())));
                     if let Some(m) = mode {
                         dynrt.insert(DYNRT_MODE, box_reflect(m.to_string()));
                     }
