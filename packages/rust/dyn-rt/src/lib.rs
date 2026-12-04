@@ -102,33 +102,40 @@ pub mod metadatamodel {
 #[cfg(feature = "notebook-runtime")]
 pub mod notebook_runtime {
     //! The notebook-runtime module (ADR 0011): the execution runtime for
-    //! nbformat notebooks over the dynamic layer. Domain ports (`SourceService`,
-    //! `KernelDispatcher`, `Context`, `NotebookCellExecutor`, and the
-    //! `NotebookRuntime` provider port with registry-like `register_*`
-    //! methods) plus adapters organized by port (`sources/`, `contexts/`,
-    //! `runtimes/` with the default registry runtime `ComposedNotebookRuntime`
-    //! and the testkit, `sinks/` for streaming).
+    //! nbformat notebooks over the dynamic layer. Domain ports (`SourceService`
+    //! and `ContentsService` on the retrieval side, `Kernel` and
+    //! `KernelDispatcher` on the execution side, `Context`,
+    //! `NotebookCellExecutor`, and the `NotebookRuntime` provider port with
+    //! registry-like `register_*` methods) plus adapters organized by port:
+    //! `sources/` (incl. the default searchable `SourceRegistry` and
+    //! `CellRefSource`), `contents/` (the default `ContentsRegistry` /
+    //! `ProxyContents`), `dispatchers/` (the default `KernelRegistry`),
+    //! `contexts/`, `runtimes/` (the one default runtime `ComposedNotebookRuntime`
+    //! composing the three registries, plus the testkit), `sinks/` (streaming).
     pub use dyn_rt_notebook_runtime::*;
 }
 
 #[cfg(feature = "rust-fn")]
 pub mod rust_fn {
     //! The rust-fn backend crate (ADR 0011 amendment 12): the in-program Rust
-    //! fn execution — `FnSource` (owns the fn registry; resolves fn references
-    //! to cells carrying the function pointer), `FnKernel` (executes the
-    //! pointer), `FnBackend` bundle — registered into the shared default
+    //! fn execution — ONLY a `SourceService` (`FnSource`, owns the fn registry;
+    //! resolves fn references to cells carrying the function pointer; also a
+    //! `ContentsService` over the slug registry) and a leaf `Kernel`
+    //! (`FnKernel`, executes the pointer) — everything else is the default.
+    //! The `FnBackend` bundle registers them into the shared default
     //! `ComposedNotebookRuntime`.
     pub use dyn_rt_rust_fn::*;
 }
 
 #[cfg(feature = "jsonpath-notebook")]
 pub mod jsonpath_notebook {
-    //! The jsonpath-notebook module (ADR 0013): the standard for JSONPath-keyed
-    //! source references — a `PathRegistry<EntityMap>` of references
-    //! (`{scheme, …props, sources?, kernels?}`) executed through a
-    //! `NotebookRuntime`, with the `PathContentsService` port (default
-    //! `references_at`/`reference_at`/`run_at` use cases + an explicit
-    //! default slot) and the `cell_ref`/`composed` adapters (routing lives in
-    //! notebook-runtime's default `ComposedNotebookRuntime`).
+    //! The jsonpath-notebook module (ADR 0013): the JSONPath-keyed
+    //! `ContentsService` — a `PathRegistry<EntityMap>` of references
+    //! (`{scheme, …props, sources?, contents?, kernels?}`) curated by the
+    //! `PathContentsService` port (default `references_at`/`reference_at`/
+    //! `cell_at`/`run_at` use cases + an explicit default slot) and the
+    //! `ComposedPathContentsService` adapter. It provides NO source/kernel of
+    //! its own: `new(source, kernel)` takes any ports and uses the default
+    //! `ComposedNotebookRuntime` for routing and execution.
     pub use dyn_rt_jsonpath_notebook::*;
 }

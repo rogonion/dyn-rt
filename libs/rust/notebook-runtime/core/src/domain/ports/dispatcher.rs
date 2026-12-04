@@ -1,8 +1,14 @@
-//! The [`KernelDispatcher`] PORT (find kernel + execute): the registry that
-//! resolves each cell to the concrete kernel which will execute it, then
-//! executes the resolved cell. Plus its base error enum
+//! The [`KernelDispatcher`] PORT (find kernel + delegate): the kernel-side
+//! PROXY/REGISTRY, split from the leaf [`Kernel`](super::kernel::Kernel) (ADR
+//! 0011 amendment 19) — mirroring the source side, where a
+//! [`SourceService`](super::source::SourceService) owns retrieval and a
+//! [`ContentsService`](super::contents::ContentsService) curates + proxies. The
+//! dispatcher resolves each cell to the concrete kernel which will execute it
+//! (recording the resolved id at `metadata.dynrt.kernel`) and delegates
+//! `execute` to it. The default searchable implementation is core's
+//! `KernelRegistry` adapter. Plus the base error enum
 //! [`KernelDispatcherError`] and the hook [`CallbackError`] (hooks are driven
-//! by adapters around the dispatcher's `execute`).
+//! by adapters around the dispatcher's `execute` call).
 
 use std::fmt;
 
@@ -46,6 +52,57 @@ impl std::error::Error for KernelDispatcherError {
     }
 }
 
+/// `Box<dyn KernelDispatcher>` is itself a dispatcher (delegating) — so it
+/// also gets the blanket `NotebookCellExecutor` impl, which is how a custom
+/// dispatcher override plugs into a runtime's executor slot.
+#[async_trait(?Send)]
+impl<D: KernelDispatcher + ?Sized> KernelDispatcher for Box<D> {
+    fn id(&self) -> &str {
+        (**self).id()
+    }
+
+    fn descriptor(&self) -> EntityMap {
+        (**self).descriptor()
+    }
+
+    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
+        (**self).context().await
+    }
+
+    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelDispatcherError> {
+        (**self).prepare(cell).await
+    }
+
+    async fn execute(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        (**self).execute(cell, ctx).await
+    }
+
+    async fn execute_events(
+        &self,
+        cell: &EntityMap,
+        ctx: &dyn Context,
+        sink: &dyn super::channel::EventSink,
+    ) -> Result<EntityMap, KernelDispatcherError> {
+        (**self).execute_events(cell, ctx, sink).await
+    }
+}
+
+/// A leaf-kernel failure surfaces as the same mechanical dispatcher variant
+/// (identical display strings — the stage is named by the caller).
+impl From<super::kernel::KernelError> for KernelDispatcherError {
+    fn from(err: super::kernel::KernelError) -> Self {
+        match err {
+            super::kernel::KernelError::NotFound(msg) => KernelDispatcherError::NotFound(msg),
+            super::kernel::KernelError::Execute(msg) => KernelDispatcherError::Execute(msg),
+            super::kernel::KernelError::Adapter(err) => KernelDispatcherError::Adapter(err),
+        }
+    }
+}
+
 /// Errors from hook cells executed by adapters around the dispatcher's `execute` call.
 #[non_exhaustive]
 #[derive(Debug)]
@@ -84,10 +141,10 @@ pub struct PreparedCell {
     pub context: Box<dyn Context>,
 }
 
-/// The kernel DISPATCHER — the port is not one concrete kernel but the thing
-/// that finds one: a registry that resolves each cell to the concrete kernel
-/// which will execute it, then executes the resolved cell. `NotebookRuntime`
-/// only ever calls `prepare` then `execute`:
+/// The kernel DISPATCHER — the proxy/registry, not one concrete kernel: it
+/// resolves each cell to the concrete [`Kernel`](super::kernel::Kernel) which
+/// will execute it, then delegates. `NotebookRuntime` only ever calls
+/// `prepare` then `execute` on it (via the cell executor):
 ///
 /// - `prepare` is the RESOLUTION step: find the concrete kernel for this
 ///   cell (itself, or an entry of its registry) and record its `id()` at

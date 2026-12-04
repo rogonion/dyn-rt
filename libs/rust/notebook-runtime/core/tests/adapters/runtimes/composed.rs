@@ -20,7 +20,7 @@ use dyn_rt_notebook_runtime::domain::nbformat::{
     DYNRT_KERNEL, DYNRT_METADATA,
 };
 use dyn_rt_notebook_runtime::{
-    Context, EntityMap, KernelDispatcherError, NotebookRuntime, NotebookRuntimeError, async_trait,
+    Context, EntityMap, KernelError, NotebookRuntime, NotebookRuntimeError, async_trait,
     box_reflect, entity_map, kernel_id_of, set_dynrt,
 };
 use dyn_rt_reflect::{Reflect, as_sequence};
@@ -90,11 +90,7 @@ struct SnoopLastCell {
 
 #[async_trait(?Send)]
 impl Handler for SnoopLastCell {
-    async fn call(
-        &self,
-        ctx: &dyn Context,
-        _args: &EntityMap,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
         let last = ctx
             .get(CTX_DISPATCHER_LAST_CELL, None)
             .await
@@ -119,11 +115,7 @@ struct CtxSnoop {
 
 #[async_trait(?Send)]
 impl Handler for CtxSnoop {
-    async fn call(
-        &self,
-        ctx: &dyn Context,
-        _args: &EntityMap,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
         let cell_id = ctx
             .get(CTX_CELL, None)
             .await
@@ -540,7 +532,7 @@ fn runtime_cases() {
             },
         },
         RuntimeCase {
-            test_title: Some("a callable cell with an unknown fn slug is KernelDispatcherError::NotFound".to_string()),
+            test_title: Some("a callable cell with an unknown fn slug is KernelError::NotFound".to_string()),
             run: || {
                 let kernel = MockKernel::new();
                 let executions = kernel.executions.clone();
@@ -596,7 +588,7 @@ fn runtime_cases() {
                     .with_script_outputs("c1", vec![stream_item("a")])
                     .with_handler(
                         "hook.output",
-                        handler(|_ctx, _args| Err(KernelDispatcherError::Execute("hook boom".to_string()))),
+                        handler(|_ctx, _args| Err(KernelError::Execute("hook boom".to_string()))),
                     )
                     .with_hooks(hooks_entity(None, Some(hook_cell("hook.output")), None));
                 let executions = kernel.executions.clone();
@@ -792,7 +784,7 @@ struct TaggedKernel {
 }
 
 #[async_trait(?Send)]
-impl dyn_rt_notebook_runtime::domain::KernelDispatcher for TaggedKernel {
+impl dyn_rt_notebook_runtime::domain::Kernel for TaggedKernel {
     fn id(&self) -> &str {
         &self.id
     }
@@ -803,22 +795,18 @@ impl dyn_rt_notebook_runtime::domain::KernelDispatcher for TaggedKernel {
         d
     }
 
-    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
+    async fn context(&self) -> Result<Box<dyn Context>, KernelError> {
         self.inner.context().await
     }
 
     async fn prepare(
         &self,
         cell: &EntityMap,
-    ) -> Result<dyn_rt_notebook_runtime::domain::PreparedCell, KernelDispatcherError> {
+    ) -> Result<dyn_rt_notebook_runtime::domain::PreparedCell, KernelError> {
         self.inner.prepare(cell).await
     }
 
-    async fn execute(
-        &self,
-        cell: &EntityMap,
-        ctx: &dyn Context,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelError> {
         self.inner.execute(cell, ctx).await
     }
 }

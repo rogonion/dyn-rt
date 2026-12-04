@@ -10,7 +10,7 @@
       "description": "The port's id() slug (e.g. \"fn\", \"notebook-file-store\", \"jsonpath\", \"composed\")."
     },
     "kind": {
-      "enum": ["source", "contents", "dispatcher"]
+      "enum": ["source", "contents", "kernel", "dispatcher"]
     },
     "schemes": {
       "type": "array",

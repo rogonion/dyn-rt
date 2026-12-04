@@ -26,7 +26,8 @@ fn normalize_kernel() -> FnSource {
 /// (set via `set_default`, not via a `$` pattern — `$` is the root object,
 /// not a "default" marker).
 fn fixture_registry() -> ComposedPathContentsService {
-    let mut nb = ComposedPathContentsService::with_fn(normalize_kernel());
+    let mut nb =
+        ComposedPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
     nb.register_ref(
         "book-price",
         "$.store.book[*].price",
@@ -240,7 +241,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let nb = ComposedPathContentsService::with_fn(normalize_kernel());
+                let nb = ComposedPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref(
                     "inline",
                     "$.inline.x",
@@ -274,7 +275,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let nb = ComposedPathContentsService::with_fn(normalize_kernel());
+                let nb = ComposedPathContentsService::new(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref("a", "$['store']", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists)
                     .expect("register a");
                 let dup = nb.register_ref("b", "$.store", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists);

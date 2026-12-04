@@ -12,7 +12,7 @@ pub mod shared;
 pub mod testkit;
 
 pub use composed::ComposedNotebookRuntime;
-pub use shared::SharedDispatcher;
+pub use shared::{SharedDispatcher, SharedKernel};
 
 use std::any::Any;
 use std::fmt;
@@ -23,7 +23,7 @@ use dyn_rt_reflect::error::ReflectError;
 use dyn_rt_reflect::{Reflect, ReflectKind, ReflectRef, ReflectRefMut};
 
 use crate::adapters::keys::{REF_ARGS, REF_FN, REF_SCHEME};
-use crate::domain::{Context, EntityMap, KernelDispatcherError};
+use crate::domain::{Context, EntityMap, KernelError};
 use crate::entity_map;
 
 /// A callable handler — the CONSTANT function signature every in-program
@@ -31,11 +31,7 @@ use crate::entity_map;
 /// by the fn runtime's registry and the testkit.
 #[async_trait(?Send)]
 pub trait Handler {
-    async fn call(
-        &self,
-        ctx: &dyn Context,
-        args: &EntityMap,
-    ) -> Result<EntityMap, KernelDispatcherError>;
+    async fn call(&self, ctx: &dyn Context, args: &EntityMap) -> Result<EntityMap, KernelError>;
 }
 
 /// An INLINE handler payload: a reference can carry the function itself
@@ -125,19 +121,19 @@ pub fn fn_inline(handler: Box<dyn Handler>, args: EntityMap) -> EntityMap {
 /// Wrap a synchronous closure as a boxed [`Handler`].
 pub fn handler<F>(f: F) -> Box<dyn Handler>
 where
-    F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelDispatcherError> + 'static,
+    F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError> + 'static,
 {
     struct FnHandler<F>(F);
     #[async_trait(?Send)]
     impl<F> Handler for FnHandler<F>
     where
-        F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelDispatcherError>,
+        F: Fn(&dyn Context, &EntityMap) -> Result<EntityMap, KernelError>,
     {
         async fn call(
             &self,
             ctx: &dyn Context,
             args: &EntityMap,
-        ) -> Result<EntityMap, KernelDispatcherError> {
+        ) -> Result<EntityMap, KernelError> {
             (self.0)(ctx, args)
         }
     }

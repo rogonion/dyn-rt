@@ -10,9 +10,9 @@ use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 #[cfg(feature = "rust-fn")]
 use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
 #[cfg(feature = "rust-fn")]
-use dyn_rt_notebook_runtime::adapters::runtimes::SharedDispatcher;
+use dyn_rt_notebook_runtime::adapters::runtimes::SharedKernel;
 #[cfg(feature = "rust-fn")]
-use dyn_rt_notebook_runtime::domain::KernelDispatcher;
+use dyn_rt_notebook_runtime::domain::Kernel;
 #[cfg(feature = "rust-fn")]
 use dyn_rt_rust_fn::{FnKernel, FnSource};
 #[cfg(feature = "rust-fn")]
@@ -78,7 +78,7 @@ impl ComposedSchemaRuntime {
     /// The in-process default: both registries resolve `{scheme: "fn", fn: slug,
     /// args}` references through ONE shared fn registry (the `FnSource`'s —
     /// clones share it) and execute the cell-carried pointer with ONE shared
-    /// `FnKernel` (via a `SharedDispatcher` in each registry's default runtime).
+    /// `FnKernel` (via a `SharedKernel` in each registry's default runtime).
     #[cfg(feature = "rust-fn")]
     pub fn with_fn(fn_source: FnSource) -> Self {
         Self::with_fn_ports(fn_source, FnKernel::new())
@@ -88,15 +88,14 @@ impl ComposedSchemaRuntime {
     /// same shared fn registry in the source, your kernel executing.
     #[cfg(feature = "rust-fn")]
     pub fn with_fn_ports(fn_source: FnSource, kernel: FnKernel) -> Self {
-        let kernel: Rc<dyn KernelDispatcher> = Rc::new(kernel);
-        let make_registry = |source: &FnSource,
-                             kernel: &Rc<dyn KernelDispatcher>|
-         -> Box<dyn PathContentsService> {
-            Box::new(ComposedPathContentsService::with_fn_ports(
-                source.clone(),
-                SharedDispatcher::new(kernel.clone()),
-            ))
-        };
+        let kernel: Rc<dyn Kernel> = Rc::new(kernel);
+        let make_registry =
+            |source: &FnSource, kernel: &Rc<dyn Kernel>| -> Box<dyn PathContentsService> {
+                Box::new(ComposedPathContentsService::new(
+                    source.clone(),
+                    SharedKernel::new(kernel.clone()),
+                ))
+            };
         Self::new(
             make_registry(&fn_source, &kernel),
             make_registry(&fn_source, &kernel),

@@ -80,7 +80,7 @@ pub const REF_KERNELS: &str = "kernels";
 /// itself with an entity using these (dispatchers expose theirs via
 /// `dynrt:dispatcher.descriptor` / `dynrt:dispatcher.kernels`).
 pub const DESC_ID: &str = "id";
-/// `"source"` | `"dispatcher"`.
+/// `"source"` | `"contents"` | `"kernel"` | `"dispatcher"`.
 pub const DESC_KIND: &str = "kind";
 /// Sources: the reference schemes they serve (e.g. `["file"]`).
 pub const DESC_SCHEMES: &str = "schemes";

@@ -2,3 +2,4 @@
 
 pub mod composed;
 pub mod contents;
+pub mod registries;

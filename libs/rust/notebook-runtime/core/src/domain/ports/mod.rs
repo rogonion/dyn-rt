@@ -31,6 +31,7 @@ pub mod contents;
 pub mod context;
 pub mod dispatcher;
 pub mod executor;
+pub mod kernel;
 pub mod runtime;
 pub mod source;
 
@@ -39,5 +40,6 @@ pub use contents::*;
 pub use context::*;
 pub use dispatcher::*;
 pub use executor::*;
+pub use kernel::*;
 pub use runtime::*;
 pub use source::*;

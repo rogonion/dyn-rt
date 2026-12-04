@@ -38,9 +38,9 @@ let kernel = FnSource::new().register(
         Ok(entity_map! { "value" => box_reflect((dollars * 100.0) as i64) })
     }),
 );
-let mut converters = ComposedPathContentsService::with_fn(kernel);
+let mut converters = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
 converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathContentsService::with_fn(FnSource::new());
+let validators = ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.price");
@@ -74,10 +74,10 @@ use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # });
 # let kernel = FnSource::new().register("double", &["value"], double).register("triple", &["value"], triple);
 // exact beats wildcard: $.a.b runs "double" (10), not "triple" (15)
-let mut converters = ComposedPathContentsService::with_fn(kernel);
+let mut converters = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
 converters.register_ref("exact", "$.a.b", fn_ref("double", entity_map! {}), SetMode::FailIfExists)?;
 converters.register_ref("wild", "$.a.*", fn_ref("triple", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedPathContentsService::with_fn(FnSource::new());
+let validators = ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.a.b");
@@ -110,9 +110,9 @@ let kernel = FnSource::new().register(
         Ok(entity_map! { "valid" => box_reflect(v >= 0) })
     }),
 );
-let mut validators = ComposedPathContentsService::with_fn(kernel);
+let mut validators = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
 validators.register_ref("b", "$..b", fn_ref("non_negative", entity_map! {}), SetMode::FailIfExists)?;
-let converters = ComposedPathContentsService::with_fn(FnSource::new());
+let converters = ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 // the static walk over collection kinds dispatches the registry at each

@@ -239,7 +239,7 @@ fn dynrt_schema_asset_cases() {
             expect_valid: true,
         },
         AssetCase {
-            test_title: Some("descriptor with legacy kind \"kernel\" is rejected".to_string()),
+            test_title: Some("descriptor with unknown kind \"router\" is rejected".to_string()),
             schema: "descriptor.v1.schema.json",
             example: "examples/invalid.descriptor.kind.json",
             expect_valid: false,

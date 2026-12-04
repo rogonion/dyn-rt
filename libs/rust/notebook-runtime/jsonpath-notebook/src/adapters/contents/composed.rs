@@ -18,22 +18,23 @@ use dyn_rt_jsonpath::{
 };
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{
-    ContentsError, ContentsService as CoreContentsService, EntityMap, NotebookRuntime,
+    ContentsError, ContentsService as CoreContentsService, EntityMap, Kernel, NotebookRuntime,
+    SourceService,
 };
-use dyn_rt_rust_fn::{FnKernel, FnSource};
 
-use crate::adapters::sources::cell_ref::CellRefSource;
 use crate::domain::PathContentsService;
 
 /// The `id()` of the jsonpath contents service.
 pub const JSONPATH_CONTENTS_ID: &str = "jsonpath";
 
 /// A jsonpath-notebook contents store + the SHARED default runtime, ready to
-/// serve references. jsonpath-notebook owns only the path → reference store
-/// and a handle to the runtime (ADR 0011 amendment 11): it registers NO
-/// router of its own — `new` takes any `SourceService` + `KernelDispatcher`
-/// and registers them into the `ComposedNotebookRuntime` (the one and only
-/// runtime), which does the routing itself.
+/// serve references. jsonpath-notebook owns ONLY the path → reference store
+/// (the ContentsService) and a handle to the runtime (ADR 0011 amendments
+/// 11/19): it knows NOTHING about sources or kernels in code — `new` takes
+/// ANY `SourceService` + `Kernel` (e.g. the rust-fn crate's `FnSource` +
+/// `FnKernel`, or a remote source + remote-execution kernel) and registers
+/// them into the `ComposedNotebookRuntime` (the one and only runtime), which
+/// does the routing itself.
 pub struct ComposedPathContentsService {
     registry: RefCell<ComposedPathRegistry<EntityMap>>,
     runtime: ComposedNotebookRuntime,
@@ -41,38 +42,14 @@ pub struct ComposedPathContentsService {
 }
 
 impl ComposedPathContentsService {
-    /// Register `source` + `dispatcher` into the shared default runtime
-    /// (both become its defaults) and wrap them with the path store.
-    pub fn new<
-        L: dyn_rt_notebook_runtime::domain::SourceService + 'static,
-        D: dyn_rt_notebook_runtime::domain::KernelDispatcher + 'static,
-    >(
-        source: L,
-        dispatcher: D,
-    ) -> Self {
+    /// Register `source` + `kernel` into the shared default runtime (both
+    /// become its defaults) and wrap them with the path store.
+    pub fn new<S: SourceService + 'static, K: Kernel + 'static>(source: S, kernel: K) -> Self {
         ComposedPathContentsService {
             registry: RefCell::new(ComposedPathRegistry::new()),
-            runtime: ComposedNotebookRuntime::with(source, dispatcher),
+            runtime: ComposedNotebookRuntime::with(source, kernel),
             default: None,
         }
-    }
-
-    /// The in-program default: `cell`/`fn` references retrieved by
-    /// `CellRefSource` (whose `fn_source` OWNS the fn registry — register
-    /// functions on it), cells executed by a plain `FnKernel` (which only
-    /// executes the pointer the cell carries; ADR 0011 amendment 15).
-    pub fn with_fn(fn_source: FnSource) -> Self {
-        Self::with_fn_ports(fn_source, FnKernel::new())
-    }
-
-    /// The in-program setup with a custom dispatcher (e.g. an `FnKernel` with
-    /// capabilities, or a `SharedDispatcher` sharing one kernel across
-    /// registries): same fn registry in the source, your dispatcher executing.
-    pub fn with_fn_ports<D: dyn_rt_notebook_runtime::domain::KernelDispatcher + 'static>(
-        fn_source: FnSource,
-        dispatcher: D,
-    ) -> Self {
-        Self::new(CellRefSource::with_fn_source(fn_source), dispatcher)
     }
 
     /// Register a source reference at a JSONPath pattern

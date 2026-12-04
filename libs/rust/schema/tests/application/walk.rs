@@ -9,10 +9,10 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
-use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
+use dyn_rt_notebook_runtime::domain::KernelError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 use dyn_rt_rust_fn::FnSource;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
@@ -30,12 +30,12 @@ fn parse_int_kernel() -> FnSource {
         "parse_int",
         &["value"],
         handler(|_ctx, args| {
-            let text = args.get_str("value").ok_or_else(|| {
-                KernelDispatcherError::Execute("value is not a string".to_string())
-            })?;
-            let parsed: i64 = text.parse().map_err(|_| {
-                KernelDispatcherError::Execute(format!("cannot parse '{text}' as i64"))
-            })?;
+            let text = args
+                .get_str("value")
+                .ok_or_else(|| KernelError::Execute("value is not a string".to_string()))?;
+            let parsed: i64 = text
+                .parse()
+                .map_err(|_| KernelError::Execute(format!("cannot parse '{text}' as i64")))?;
             Ok(entity_map! { "value" => box_reflect(parsed) })
         }),
     )
@@ -50,7 +50,7 @@ fn non_negative_kernel() -> FnSource {
             let value = args
                 .get("value")
                 .and_then(|v| v.reflect_scalar_i64())
-                .ok_or_else(|| KernelDispatcherError::Execute("value is not an i64".to_string()))?;
+                .ok_or_else(|| KernelError::Execute("value is not an i64".to_string()))?;
             if value >= 0 {
                 Ok(entity_map! { "valid" => box_reflect(true) })
             } else {
@@ -70,7 +70,8 @@ fn price_runtime() -> ComposedSchemaRuntime {
         &[("price", "$.price", "parse_int")],
         None,
     );
-    let validators = ComposedPathContentsService::with_fn(FnSource::new());
+    let validators =
+        ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
@@ -81,7 +82,8 @@ fn lineage_validator_runtime() -> ComposedSchemaRuntime {
         &[("b_non_negative", "$..b", "non_negative")],
         None,
     );
-    let converters = ComposedPathContentsService::with_fn(FnSource::new());
+    let converters =
+        ComposedPathContentsService::new(FnSource::new(), dyn_rt_rust_fn::FnKernel::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 

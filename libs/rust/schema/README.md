@@ -4,10 +4,10 @@ The schema module as **converter and validator registries keyed by JSONPath** (A
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on; // tests; or your own executor
-use dyn_rt::rust_fn::FnKernel;
+use dyn_rt::rust_fn::{FnKernel, FnSource};
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::jsonpath::SetMode;
-use dyn_rt::jsonpath_notebook::ComposedContentsService;
+use dyn_rt::jsonpath_notebook::ComposedPathContentsService;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
@@ -21,9 +21,9 @@ let kernel = FnSource::new().register(
         Ok(entity_map! { "value" => box_reflect((dollars * 100.0) as i64) })
     }),
 );
-let mut converters = ComposedContentsService::with_fn(kernel);
+let mut converters = ComposedPathContentsService::new(kernel, FnKernel::new());
 converters.register_ref("price", "$.price", fn_ref("to_cents", entity_map! {}), SetMode::FailIfExists)?;
-let validators = ComposedContentsService::with_fn(FnKernel::new());
+let validators = ComposedPathContentsService::new(FnSource::new(), FnKernel::new());
 let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
 let path = dyn_rt::jsonpath::parse("$.price");

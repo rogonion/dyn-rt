@@ -166,10 +166,11 @@ fn streaming_default_cases() {
 // ---------------------------------------------------------------------------
 
 /// A minimal non-registry runtime: does NOT override the register_* methods.
+/// Its dispatcher/executor is the DEFAULT `KernelRegistry` with one mock kernel.
 struct StubRuntime {
     source: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockSource,
     contents: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockContents,
-    kernel: std::rc::Rc<dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel>,
+    kernels: dyn_rt_notebook_runtime::adapters::dispatchers::KernelRegistry,
 }
 
 #[dyn_rt_notebook_runtime::async_trait(?Send)]
@@ -181,10 +182,10 @@ impl dyn_rt_notebook_runtime::domain::NotebookRuntime for StubRuntime {
         &self.contents
     }
     fn dispatcher(&self) -> &dyn dyn_rt_notebook_runtime::domain::KernelDispatcher {
-        &*self.kernel
+        &self.kernels
     }
     fn cell_executor(&self) -> &dyn dyn_rt_notebook_runtime::domain::NotebookCellExecutor {
-        &*self.kernel
+        &self.kernels
     }
     fn set_source(&mut self, _locator: Box<dyn dyn_rt_notebook_runtime::domain::SourceService>) {
         unimplemented!()
@@ -209,8 +210,10 @@ fn optional_port_methods_default_to_not_implemented() {
     let mut rt = StubRuntime {
         source: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockSource::new(),
         contents: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockContents::new(),
-        kernel: std::rc::Rc::new(
-            dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel::new(),
+        kernels: dyn_rt_notebook_runtime::adapters::dispatchers::KernelRegistry::with(
+            std::rc::Rc::new(
+                dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockKernel::new(),
+            ),
         ),
     };
     let err = rt

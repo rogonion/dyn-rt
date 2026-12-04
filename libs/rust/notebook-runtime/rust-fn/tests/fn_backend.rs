@@ -19,7 +19,7 @@ use dyn_rt_notebook_runtime::domain::nbformat::{
     DYNRT_METADATA,
 };
 use dyn_rt_notebook_runtime::domain::{
-    Context, EntityMap, KernelDispatcher, KernelDispatcherError, SourceService, box_reflect,
+    Context, EntityMap, Kernel, KernelError, SourceService, box_reflect,
 };
 use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of, set_dynrt};
 use dyn_rt_reflect::Reflect;
@@ -68,11 +68,7 @@ struct AppName;
 
 #[async_trait(?Send)]
 impl Handler for AppName {
-    async fn call(
-        &self,
-        ctx: &dyn Context,
-        _args: &EntityMap,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
         let name = ctx
             .get("app.name", None)
             .await
@@ -526,7 +522,7 @@ fn fn_runtime_cases() {
                 kernel_id: Some(FN_ID.to_string()),
                 source_id: Some(FN_ID.to_string()),
                 descriptor_id: Some(FN_ID.to_string()),
-                descriptor_kind: Some("dispatcher".to_string()),
+                descriptor_kind: Some("kernel".to_string()),
                 descriptor_contracts: Some(vec!["callable".to_string()]),
                 descriptor_languages: Some(vec!["rust".to_string()]),
                 ..ProbeExpect::default()

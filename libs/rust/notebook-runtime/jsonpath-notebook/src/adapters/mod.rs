@@ -1,13 +1,11 @@
-//! Adapters, organized BY THE PORT THEY IMPLEMENT: `sources/`
-//! (`CellRefSource` — notebook-runtime's `SourceService` port) and `registry/`
-//! (`ComposedPathContentsService` — the `PathContentsService` port). There is
-//! NO router adapter here: routing on the reference/cell hint arrays lives in
-//! notebook-runtime's one default runtime, `ComposedNotebookRuntime` (ADR
-//! 0011 amendment 11), which each `ComposedPathContentsService` holds and
-//! exposes via `PathContentsService::runtime()`. Re-exported flat.
+//! Adapters, organized BY THE PORT THEY IMPLEMENT: `contents/`
+//! (`ComposedPathContentsService` — the `PathContentsService` port, which also
+//! implements the core `ContentsService`). jsonpath-notebook provides NO
+//! source or kernel of its own and NO router adapter: routing lives in
+//! notebook-runtime's one default runtime, `ComposedNotebookRuntime`, which
+//! each `ComposedPathContentsService` holds and exposes via
+//! `PathContentsService::runtime()` (ADR 0011 amendments 11/19). Re-exported flat.
 
-pub mod registry;
-pub mod sources;
+pub mod contents;
 
-pub use registry::*;
-pub use sources::*;
+pub use contents::*;

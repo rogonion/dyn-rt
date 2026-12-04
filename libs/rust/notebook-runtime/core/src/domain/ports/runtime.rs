@@ -251,10 +251,11 @@ pub trait NotebookRuntime {
         Err(not_implemented("set_default_contents"))
     }
 
-    /// Register a kernel (dispatcher) under its `id()`. Default: `NotImplemented`.
+    /// Register a kernel under its `id()` (the runtime's kernel registry
+    /// dispatches to it). Default: `NotImplemented`.
     fn register_kernel(
         &mut self,
-        _kernel: Box<dyn KernelDispatcher>,
+        _kernel: Box<dyn super::kernel::Kernel>,
     ) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("register_kernel"))
     }

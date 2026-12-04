@@ -22,7 +22,7 @@ use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_METADATA, DYNRT_HANDLER, DYNRT_METADATA, DYNRT_REQUIRED_ARGS,
 };
 use dyn_rt_notebook_runtime::domain::{
-    ContentsError, ContentsService, Context, EntityMap, KernelDispatcherError, SourceService,
+    ContentsError, ContentsService, Context, EntityMap, KernelError, SourceService,
 };
 use dyn_rt_notebook_runtime::entity_map;
 
@@ -31,11 +31,7 @@ struct SharedHandler(Rc<dyn Handler>);
 
 #[async_trait(?Send)]
 impl Handler for SharedHandler {
-    async fn call(
-        &self,
-        ctx: &dyn Context,
-        args: &EntityMap,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn call(&self, ctx: &dyn Context, args: &EntityMap) -> Result<EntityMap, KernelError> {
         self.0.call(ctx, args).await
     }
 }

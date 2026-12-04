@@ -4,19 +4,20 @@ Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime/core`, ADR 
 
 ## The moving parts
 
-| Piece                     | Role                                                                                                                                                                                                                                                                                                                  |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SourceService`           | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity — sources OWN the cells (local files, remote, in-memory)                                                                                                                                                                        |
-| `ContentsService`         | the curated content store: `retrieve(reference)` resolves a curated reference and proxies the fetch to the owning source; optional `save`/`delete`/`list` (default `NotImplemented`)                                                                                                                                  |
-| `KernelDispatcher`        | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`)                                                                                                                                                                                                  |
-| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                                                                                                                                                            |
-| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                                                                                                                                                       |
-| `NotebookRuntime`         | the PROVIDER port: `source()` / `contents()` / `dispatcher()` / `cell_executor()` + `set_*` overrides + `register_*`/`list_*`/`set_default_*` registry methods; default `run(reference)` = `contents().retrieve` (curated contents first, source fallback) → execute one cell, `prepare(reference)` = the cheap check |
-| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::with(source, dispatcher)` or `with_contents(contents, source, dispatcher)`; it implements `ContentsService` itself as the router over the registered contents services                                                               |
+| Piece                     | Role                                                                                                                                                                                                                                                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SourceService`           | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity — sources OWN the cells (local files, remote, in-memory)                                                                                                                                                                               |
+| `ContentsService`         | the curated content store: `retrieve(reference)` resolves a curated reference and proxies the fetch to the owning source; optional `save`/`delete`/`list` (default `NotImplemented`)                                                                                                                                         |
+| `Kernel`                  | the LEAF executor: `prepare(cell)` / `execute(cell, ctx)` / `execute_events` — runs one prepared cell                                                                                                                                                                                                                        |
+| `KernelDispatcher`        | the kernel-side proxy/registry: resolves the concrete `Kernel` for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and delegates `execute`; the default is the `KernelRegistry` adapter                                                                                                                              |
+| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                                                                                                                                                                   |
+| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                                                                                                                                                              |
+| `NotebookRuntime`         | the PROVIDER port: `source()` / `contents()` / `dispatcher()` / `cell_executor()` + `set_*` overrides + `register_*`/`list_*`/`set_default_*` registry methods; default `run(reference)` = `contents().retrieve` (curated contents first, source fallback) → execute one cell, `prepare(reference)` = the cheap check        |
+| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::with(source, kernel)` or `with_contents(contents, source, kernel)`; the routing lives in its three default registries — `SourceRegistry` (`sources/`), `ContentsRegistry` (`contents/`, source fallback), `KernelRegistry` (`dispatchers/`) |
 
-## Custom runtime: an in-memory source + an echo dispatcher
+## Custom runtime: an in-memory source + an echo kernel
 
-Implement the two ports, compose with `ComposedNotebookRuntime::new`. The default `prepare` already records the resolved kernel id in the cell; here we also give the dispatcher a context (framework lineage on an `OverlayContext`, host capabilities in a `MapContext`):
+Implement the two LEAF ports (`SourceService` + `Kernel`) and compose with `ComposedNotebookRuntime::with` — the default registries do the routing, and the kernel registry's `prepare` records the resolved kernel id in the cell; here we also give the kernel a context (framework lineage on an `OverlayContext`, host capabilities in a `MapContext`):
 
 ```rust
 use std::collections::HashMap;
@@ -30,7 +31,7 @@ use dyn_rt_notebook_runtime::adapters::keys::{
 use dyn_rt_notebook_runtime::domain::nbformat::{CELL_ID, CELL_SOURCE, CELL_TYPE, REF_CELL, REF_NOTEBOOK};
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;
 use dyn_rt_notebook_runtime::domain::{
-    Context, EntityMap, KernelDispatcher, KernelDispatcherError, SourceService, SourceError, box_reflect,
+    Context, EntityMap, Kernel, KernelError, SourceService, SourceError, box_reflect,
 };
 use dyn_rt_notebook_runtime::{NotebookRuntime, async_trait, entity_map, kernel_id_of};
 use dyn_rt_reflect::Reflect;
@@ -60,11 +61,11 @@ impl SourceService for MemorySource {
     }
 }
 
-// ---- KernelDispatcher: echoes the cell source ------------------------------
-struct EchoDispatcher;
+// ---- Kernel: echoes the cell source ---------------------------------------
+struct EchoKernel;
 
 #[async_trait(?Send)]
-impl KernelDispatcher for EchoDispatcher {
+impl Kernel for EchoKernel {
     fn id(&self) -> &str {
         "echo"
     }
@@ -74,13 +75,13 @@ impl KernelDispatcher for EchoDispatcher {
     fn descriptor(&self) -> EntityMap {
         entity_map! {
             DESC_ID => "echo".to_string(),
-            DESC_KIND => "dispatcher".to_string(),
+            DESC_KIND => "kernel".to_string(),
             DESC_CONTRACTS => vec!["script".to_string()],
             DESC_LANGUAGES => vec!["text".to_string()],
         }
     }
 
-    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
+    async fn context(&self) -> Result<Box<dyn Context>, KernelError> {
         // framework lineage on the overlay; host capabilities in the inner map
         let mut answers = EntityMap::new();
         answers.insert(CTX_DISPATCHER_DESCRIPTOR, box_reflect(self.descriptor()));
@@ -90,7 +91,7 @@ impl KernelDispatcher for EchoDispatcher {
         }))
     }
 
-    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelDispatcherError> {
+    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelError> {
         let source = cell.get_str(CELL_SOURCE).unwrap_or_default().to_string();
         let app = ctx.get("app.name", None).await?; // explicit capability: a miss is an error
         let app = app.reflect_as_any().downcast_ref::<String>().cloned().unwrap_or_default();
@@ -110,11 +111,14 @@ fn main() {
             CELL_SOURCE => "print('hi')".to_string(),
         },
     );
-    let runtime = ComposedNotebookRuntime::new(MemorySource { cells }, EchoDispatcher);
+    let runtime = ComposedNotebookRuntime::with(MemorySource { cells }, EchoKernel);
 
     // the provider port exposes all three ports (and lets callers override them):
-    assert_eq!(runtime.source().id(), "memory");
-    assert_eq!(runtime.dispatcher().id(), "echo");
+    // the provider port exposes the DEFAULT REGISTRIES (the leaf ports are registered in them):
+    assert_eq!(runtime.source().id(), "source-registry");
+    assert_eq!(runtime.dispatcher().id(), "kernel-registry");
+    assert!(runtime.list_sources().unwrap().iter().any(|d| d.get_str("id") == Some("memory")));
+    assert!(runtime.list_kernels().unwrap().iter().any(|d| d.get_str("id") == Some("echo")));
     // runtime.set_cell_executor(Box::new(my_custom_executor)); // swap any port
 
     // cheap executability check: resolves the kernel without executing
@@ -134,7 +138,7 @@ fn main() {
 }
 ```
 
-Adapter-owned errors extend the base enums mechanically — define your own error enum and box it into `KernelDispatcherError::Adapter(Box<dyn Error>)`; callers downcast via `std::error::Error::source()`.
+Adapter-owned errors extend the base enums mechanically — define your own error enum and box it into `KernelError::Adapter(Box<dyn Error>)`; callers downcast via `std::error::Error::source()`.
 
 ## FnBackend: register and call a function
 
@@ -168,14 +172,14 @@ assert_eq!(result.get_i64("value"), Some(3));
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_rust_fn::{FnBackend, Handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::{Context, EntityMap, KernelDispatcherError, NotebookRuntime, async_trait, entity_map};
+use dyn_rt_notebook_runtime::{Context, EntityMap, KernelError, NotebookRuntime, async_trait, entity_map};
 use dyn_rt_reflect::Reflect;
 
 struct WhoAmI;
 
 #[async_trait(?Send)]
 impl Handler for WhoAmI {
-    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelDispatcherError> {
+    async fn call(&self, ctx: &dyn Context, _args: &EntityMap) -> Result<EntityMap, KernelError> {
         let value = ctx.get("app.name", None).await?; // explicit capability lookup
         let name = value.reflect_as_any().downcast_ref::<String>().cloned().unwrap_or_default();
         Ok(entity_map! { "app" => name })
@@ -241,7 +245,7 @@ assert_eq!(result.get_i64("value"), Some(5));
 
 ## FnBackend: explicit errors
 
-Unserved kinds are never a silent fallback: an unknown slug is a `SourceError::NotFound` AT LOCATE (the source owns the registry — the kernel never sees it), a missing required arg is the adapter-owned `FnError::MissingArg` at execute (boxed into `KernelDispatcherError::Adapter`; args merged by `run_with_args` count), a script cell through the fn dispatcher is `unsupported_signature`:
+Unserved kinds are never a silent fallback: an unknown slug is a `SourceError::NotFound` AT LOCATE (the source owns the registry — the kernel never sees it), a missing required arg is the adapter-owned `FnError::MissingArg` at execute (boxed into `KernelError::Adapter`; args merged by `run_with_args` count), a script cell through the fn dispatcher is `unsupported_signature`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;

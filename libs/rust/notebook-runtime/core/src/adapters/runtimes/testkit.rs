@@ -39,9 +39,8 @@ use crate::domain::nbformat::{
     CELL_ID, CELL_METADATA, DYNRT_ARGS, DYNRT_FN, DYNRT_HOOK, DYNRT_KERNEL, DYNRT_METADATA,
 };
 use crate::domain::{
-    CapabilityNotFound, Context, EntityMap, KernelDispatcher, KernelDispatcherError,
-    NotebookCellExecutor, NotebookCellExecutorError, PreparedCell, SourceError, SourceService,
-    box_reflect, kernel_id_of, set_dynrt,
+    CapabilityNotFound, Context, EntityMap, Kernel, KernelDispatcherError, KernelError,
+    PreparedCell, SourceError, SourceService, box_reflect, kernel_id_of, set_dynrt,
 };
 use crate::entity_map;
 
@@ -69,8 +68,8 @@ impl fmt::Display for TestkitError {
 impl std::error::Error for TestkitError {}
 
 /// Box a testkit error into the base dispatcher error (standard extension).
-pub fn adapter_error(err: TestkitError) -> KernelDispatcherError {
-    KernelDispatcherError::Adapter(Box::new(err))
+pub fn adapter_error(err: TestkitError) -> KernelError {
+    KernelError::Adapter(Box::new(err))
 }
 
 /// The standard capability-miss error (recognized by hooks lookups etc.).
@@ -217,7 +216,7 @@ pub fn recording_handler(
             &self,
             _ctx: &dyn Context,
             args: &EntityMap,
-        ) -> Result<EntityMap, KernelDispatcherError> {
+        ) -> Result<EntityMap, KernelError> {
             // the handler receives the cell's metadata.dynrt.args entity directly
             let has_input = args.contains_key("input");
             self.log.borrow_mut().push(if has_input {
@@ -424,6 +423,14 @@ impl MockKernel {
             .position(|c| c.get_str(CELL_ID) == Some(id))?;
         self.flow.get(position + 1).cloned()
     }
+
+    /// Drive one cell through prepare + execute on THIS kernel (the DAG flow
+    /// runs the next cell underneath the same `execute` call).
+    async fn execute_cell(&self, cell: &EntityMap) -> Result<EntityMap, KernelError> {
+        let prepared = self.prepare(cell).await?;
+        self.execute(&prepared.cell, prepared.context.as_ref())
+            .await
+    }
 }
 
 impl Default for MockKernel {
@@ -446,20 +453,20 @@ fn outputs_of(result: &EntityMap) -> Vec<EntityMap> {
 }
 
 #[async_trait(?Send)]
-impl KernelDispatcher for MockKernel {
+impl Kernel for MockKernel {
     fn id(&self) -> &str {
         "mock"
     }
 
-    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
+    async fn context(&self) -> Result<Box<dyn Context>, KernelError> {
         Ok(Box::new(self.mock_context(None)))
     }
 
-    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelDispatcherError> {
+    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelError> {
         // resolution: a cell hinting at a different kernel id has no kernel here
         if let Some(hint) = kernel_id_of(cell) {
             if hint != "mock" {
-                return Err(KernelDispatcherError::NotFound(format!(
+                return Err(KernelError::NotFound(format!(
                     "cell requests kernel {hint:?}; this dispatcher serves \"mock\""
                 )));
             }
@@ -470,11 +477,7 @@ impl KernelDispatcher for MockKernel {
         Ok(PreparedCell { cell, context })
     }
 
-    async fn execute(
-        &self,
-        cell: &EntityMap,
-        ctx: &dyn Context,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelError> {
         let kind = ExecutionKind::of(cell);
         if !self.served.contains(&kind) {
             return Err(adapter_error(TestkitError::UnsupportedSignature(
@@ -499,12 +502,10 @@ impl KernelDispatcher for MockKernel {
                 let slug = Self::dynrt_of(cell)
                     .and_then(|dynrt| dynrt.get_str(DYNRT_FN))
                     .ok_or_else(|| {
-                        KernelDispatcherError::NotFound(
-                            "callable cell has no metadata.dynrt.fn".to_string(),
-                        )
+                        KernelError::NotFound("callable cell has no metadata.dynrt.fn".to_string())
                     })?;
                 let handler = self.handlers.get(slug).ok_or_else(|| {
-                    KernelDispatcherError::NotFound(format!("no handler for slug {slug:?}"))
+                    KernelError::NotFound(format!("no handler for slug {slug:?}"))
                 })?;
                 handler.call(ctx, &Self::args_of(cell)).await?
             }
@@ -532,11 +533,7 @@ impl KernelDispatcher for MockKernel {
                 if depth >= self.max_depth {
                     return Err(adapter_error(TestkitError::BudgetExceeded(self.max_depth)));
                 }
-                let merged = self.execute_cell(&next).await.map_err(|err| match err {
-                    // flatten: a dispatcher-originated failure stays a dispatcher error
-                    NotebookCellExecutorError::Dispatcher(inner) => inner,
-                    other => KernelDispatcherError::Adapter(Box::new(other)),
-                })?;
+                let merged = self.execute_cell(&next).await?;
                 let mut all_outputs = outputs_of(&result);
                 all_outputs.extend(outputs_of(&merged));
                 result = entity_map! { "outputs" => all_outputs };

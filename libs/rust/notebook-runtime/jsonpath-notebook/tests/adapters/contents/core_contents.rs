@@ -1,5 +1,5 @@
 //! Adapter suite for the CORE `ContentsService` impl of
-//! `ComposedPathContentsService` (`src/adapters/registry/composed.rs`, ADR
+//! `ComposedPathContentsService` (`src/adapters/contents/composed.rs`, ADR
 //! 0011 amendment 18 / ADR 0013 amendment 7): the path → reference store as a
 //! contents overrider — `save`/`delete`/`list` manage path entries,
 //! `retrieve({path})` scores the store and proxies the winning reference to
@@ -172,7 +172,7 @@ fn path_contents_cases() {
                     .to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::with_fn(normalize_source());
+                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 block_on(ContentsService::save(
                     &nb,
                     &entity_map! { "path" => "$.price".to_string() },
@@ -210,7 +210,7 @@ fn path_contents_cases() {
                 "delete({path}) removes the entry; a later retrieve({path}) no longer resolves it".to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::with_fn(normalize_source());
+                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref(
                     "p",
                     "$.price",
@@ -244,7 +244,7 @@ fn path_contents_cases() {
                 "save without a 'path' prop is an unsupported reference".to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::with_fn(normalize_source());
+                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 let save_err = block_on(ContentsService::save(
                     &nb,
                     &entity_map! { "nope" => true },
@@ -268,7 +268,7 @@ fn path_contents_cases() {
                     .to_string(),
             ),
             run: Box::new(|| {
-                let nb = ComposedPathContentsService::with_fn(normalize_source());
+                let nb = ComposedPathContentsService::new(normalize_source(), dyn_rt_rust_fn::FnKernel::new());
                 nb.register_ref(
                     "p",
                     "$.price",
@@ -344,7 +344,7 @@ fn path_contents_cases() {
 
     let mut report = TestReport::new(
         "path_contents_cases",
-        "Adapter suite for the core ContentsService impl of ComposedPathContentsService (src/adapters/registry/composed.rs)",
+        "Adapter suite for the core ContentsService impl of ComposedPathContentsService (src/adapters/contents/composed.rs)",
     );
     for case in test_data {
         let title = new_test_title!(case.test_title.clone());

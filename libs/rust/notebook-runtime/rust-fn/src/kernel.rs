@@ -6,7 +6,7 @@
 //! carries — the constant function signature every in-program function must
 //! have: `(ctx, args) → result entity`. Serves the callable kind only: script
 //! cells get an explicit `unsupported_signature`, never a fallback; a callable
-//! cell without a pointer is a [`KernelDispatcherError::NotFound`]. `prepare`
+//! cell without a pointer is a [`KernelError::NotFound`]. `prepare`
 //! records the resolved kernel id (`fn`) at `metadata.dynrt.kernel` and fails
 //! with `NotFound` when the cell hints at another kernel. Hooks (`dynrt:hooks`
 //! in the context) are driven by the dispatcher around the handler call, like
@@ -30,8 +30,8 @@ use dyn_rt_notebook_runtime::domain::nbformat::{
     DYNRT_REQUIRED_ARGS,
 };
 use dyn_rt_notebook_runtime::domain::{
-    Context, EntityMap, KernelDispatcher, KernelDispatcherError, PreparedCell,
-    UnsupportedSignature, box_reflect, kernel_id_of, set_dynrt,
+    Context, EntityMap, Kernel, KernelError, PreparedCell, UnsupportedSignature, box_reflect,
+    kernel_id_of, set_dynrt,
 };
 use dyn_rt_notebook_runtime::entity_map;
 
@@ -95,7 +95,7 @@ impl Default for FnKernel {
 }
 
 #[async_trait(?Send)]
-impl KernelDispatcher for FnKernel {
+impl Kernel for FnKernel {
     fn id(&self) -> &str {
         FN_ID
     }
@@ -103,21 +103,21 @@ impl KernelDispatcher for FnKernel {
     fn descriptor(&self) -> EntityMap {
         entity_map! {
             "id" => FN_ID.to_string(),
-            "kind" => "dispatcher".to_string(),
+            "kind" => "kernel".to_string(),
             "contracts" => vec!["callable".to_string()],
             "languages" => vec!["rust".to_string()],
         }
     }
 
-    async fn context(&self) -> Result<Box<dyn Context>, KernelDispatcherError> {
+    async fn context(&self) -> Result<Box<dyn Context>, KernelError> {
         Ok(Box::new(self.full_context()))
     }
 
-    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelDispatcherError> {
+    async fn prepare(&self, cell: &EntityMap) -> Result<PreparedCell, KernelError> {
         // resolution: a cell hinting at a different kernel id has no kernel here
         if let Some(hint) = kernel_id_of(cell) {
             if hint != FN_ID {
-                return Err(KernelDispatcherError::NotFound(format!(
+                return Err(KernelError::NotFound(format!(
                     "cell requests kernel {hint:?}; this dispatcher serves {FN_ID:?}"
                 )));
             }
@@ -130,16 +130,12 @@ impl KernelDispatcher for FnKernel {
         })
     }
 
-    async fn execute(
-        &self,
-        cell: &EntityMap,
-        ctx: &dyn Context,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    async fn execute(&self, cell: &EntityMap, ctx: &dyn Context) -> Result<EntityMap, KernelError> {
         let kind = ExecutionKind::of(cell);
         if kind != ExecutionKind::Callable {
-            return Err(KernelDispatcherError::Adapter(Box::new(
-                UnsupportedSignature(kind.as_str().to_string()),
-            )));
+            return Err(KernelError::Adapter(Box::new(UnsupportedSignature(
+                kind.as_str().to_string(),
+            ))));
         }
         let dynrt = Self::dynrt_of(cell);
         let args = Self::args_of(cell);
@@ -150,7 +146,7 @@ impl KernelDispatcher for FnKernel {
             .and_then(|h| h.reflect_as_any().downcast_ref::<InlineHandler>())
             .map(|inline| &*inline.0 as &dyn Handler)
             .ok_or_else(|| {
-                KernelDispatcherError::NotFound(
+                KernelError::NotFound(
                     "callable cell carries no function pointer at metadata.dynrt.handler (the fn source resolves slugs into it)".to_string(),
                 )
             })?;
@@ -161,12 +157,10 @@ impl KernelDispatcher for FnKernel {
                 let slug = dynrt.and_then(|d| d.get_str(DYNRT_FN)).unwrap_or("inline");
                 for key in keys {
                     if !args.contains_key(key) {
-                        return Err(KernelDispatcherError::Adapter(Box::new(
-                            FnError::MissingArg {
-                                slug: slug.to_string(),
-                                arg: key.clone(),
-                            },
-                        )));
+                        return Err(KernelError::Adapter(Box::new(FnError::MissingArg {
+                            slug: slug.to_string(),
+                            arg: key.clone(),
+                        })));
                     }
                 }
             }
@@ -211,7 +205,7 @@ impl KernelDispatcher for FnKernel {
         cell: &EntityMap,
         ctx: &dyn Context,
         sink: &dyn dyn_rt_notebook_runtime::domain::ports::channel::EventSink,
-    ) -> Result<EntityMap, KernelDispatcherError> {
+    ) -> Result<EntityMap, KernelError> {
         // run the plain execution, then stream the result's `outputs` array
         // (nbformat cell outputs) as events BEFORE the final Result — the
         // iopub-then-reply order

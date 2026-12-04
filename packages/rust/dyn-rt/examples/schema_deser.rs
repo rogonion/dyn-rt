@@ -6,7 +6,7 @@
 //! Run: cargo run -p dyn-rt --example schema_deser --features deser,schema-rust-fn,jsonpath-notebook
 
 use dyn_rt::jsonpath::SetMode;
-use dyn_rt::jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
+use dyn_rt::jsonpath_notebook::ComposedPathContentsService;
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
@@ -31,11 +31,9 @@ fn to_user() -> Box<dyn dyn_rt::notebook_runtime::adapters::runtimes::Handler> {
     handler(|_ctx, args| {
         let value = args.get("value").expect("value arg");
         let ReflectRef::Map(map) = value.reflect_ref() else {
-            return Err(
-                dyn_rt::notebook_runtime::domain::KernelDispatcherError::Execute(
-                    "expected an object".to_string(),
-                ),
-            );
+            return Err(dyn_rt::notebook_runtime::domain::KernelError::Execute(
+                "expected an object".to_string(),
+            ));
         };
         let mut id = 0i64;
         let mut name = String::new();
@@ -58,7 +56,7 @@ fn to_user() -> Box<dyn dyn_rt::notebook_runtime::adapters::runtimes::Handler> {
 fn main() {
     // the converter registry: one root-level `$` entry running the fn handler
     let kernel = FnSource::new().register("to_user", &["value"], to_user());
-    let converters = ComposedPathContentsService::with_fn(kernel);
+    let converters = ComposedPathContentsService::new(kernel, dyn_rt::rust_fn::FnKernel::new());
     converters
         .register_ref(
             "root_user",
@@ -67,7 +65,8 @@ fn main() {
             SetMode::FailIfExists,
         )
         .expect("register_ref");
-    let validators = ComposedPathContentsService::with_fn(FnSource::new());
+    let validators =
+        ComposedPathContentsService::new(FnSource::new(), dyn_rt::rust_fn::FnKernel::new());
     let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
     let texts = [

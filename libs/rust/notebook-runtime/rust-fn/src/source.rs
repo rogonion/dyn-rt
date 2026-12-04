@@ -16,11 +16,11 @@ use async_trait::async_trait;
 use dyn_rt_reflect::Reflect;
 
 use crate::registry::FnRegistry;
-use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN, REF_KERNELS, REF_SOURCES};
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::adapters::runtimes::{Handler, InlineHandler};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_ARGS, DYNRT_CONTRACT, DYNRT_FN,
-    DYNRT_HANDLER, DYNRT_KERNELS, DYNRT_METADATA, DYNRT_REQUIRED_ARGS, DYNRT_SOURCES,
+    DYNRT_HANDLER, DYNRT_METADATA, DYNRT_REQUIRED_ARGS,
 };
 use dyn_rt_notebook_runtime::domain::{EntityMap, SourceError, SourceService, box_reflect};
 use dyn_rt_notebook_runtime::entity_map;
@@ -137,12 +137,7 @@ impl SourceService for FnSource {
     }
 }
 
-/// Copy the reference's routing hints (`sources`/`kernels` props) into the
-/// cell's `metadata.dynrt`, so they travel with the cell to `execute`.
-pub fn stamp_reference_hints(dynrt: &mut EntityMap, reference: &EntityMap) {
-    for (ref_key, dynrt_key) in [(REF_SOURCES, DYNRT_SOURCES), (REF_KERNELS, DYNRT_KERNELS)] {
-        if let Some(hints) = reference.get(ref_key) {
-            dynrt.insert(dynrt_key, hints.reflect_clone());
-        }
-    }
-}
+/// Copy the reference's routing hints (`sources`/`contents`/`kernels`/…) into
+/// the cell's `metadata.dynrt`, so they travel with the cell to `execute`.
+/// Re-exported from core's `adapters::hints` (ADR 0011 amendment 19).
+pub use dyn_rt_notebook_runtime::adapters::hints::stamp_reference_hints;
