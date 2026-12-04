@@ -20,5 +20,5 @@ pub use error::{
     CapabilityNotFound, ERR_CAPABILITY_NOT_FOUND, ERR_NOT_IMPLEMENTED, ERR_UNSUPPORTED_SIGNATURE,
     NotImplemented, UnsupportedSignature,
 };
-pub use nbformat::{kernel_id_of, set_dynrt};
+pub use nbformat::{content_id_of, kernel_id_of, set_dynrt};
 pub use ports::*;

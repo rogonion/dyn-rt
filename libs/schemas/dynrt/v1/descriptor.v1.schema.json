@@ -2,22 +2,22 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "id": "https://schemas.dyn-rt.dev/dynrt/v1/descriptor.v1.schema.json",
   "title": "dyn-rt v1 port descriptor entity",
-  "description": "The standard self-description entity every SourceService and KernelDispatcher exposes (ADR 0011). Dispatchers answer dynrt:dispatcher.descriptor / dynrt:dispatcher.kernels with it. Rust consts: adapters::keys::{DESC_ID, DESC_KIND, DESC_SCHEMES, DESC_CONTRACTS, DESC_LANGUAGES}.",
+  "description": "The standard self-description entity every SourceService, ContentsService and KernelDispatcher exposes (ADR 0011). Dispatchers answer dynrt:dispatcher.descriptor / dynrt:dispatcher.kernels with it. Rust consts: adapters::keys::{DESC_ID, DESC_KIND, DESC_SCHEMES, DESC_CONTRACTS, DESC_LANGUAGES}.",
   "type": "object",
   "properties": {
     "id": {
       "type": "string",
-      "description": "The port's id() slug (e.g. \"fn\", \"notebook-file-store\", \"composed\")."
+      "description": "The port's id() slug (e.g. \"fn\", \"notebook-file-store\", \"jsonpath\", \"composed\")."
     },
     "kind": {
-      "enum": ["source", "dispatcher"]
+      "enum": ["source", "contents", "dispatcher"]
     },
     "schemes": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "SourceServices: the reference schemes they serve (e.g. [\"file\"] for the notebook file store, [\"fn\"] for the fn source)."
+      "description": "SourceServices and ContentsServices: the reference schemes they serve (e.g. [\"file\"] for the notebook file store, [\"fn\"] for the fn source/registry, [\"path\"] for the jsonpath contents)."
     },
     "contracts": {
       "type": "array",

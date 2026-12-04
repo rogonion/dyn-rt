@@ -12,6 +12,8 @@
 //!   (streams handler `outputs` via `execute_events`)
 //! - `backend` — `FnBackend`: the convenience BUNDLE (FnSource + FnKernel) whose
 //!   `into_runtime()` builds the one shared runtime — not a runtime itself
+//! - `contents` — the `ContentsService` impl for `FnSource`: the slug registry
+//!   exposed as content (save/delete/list + retrieve proxying to the source)
 //!
 //! The `Handler` trait / `handler()` / `fn_ref` / `fn_inline` cell-contract
 //! vocabulary stays in notebook-runtime (`adapters::runtimes`), since the
@@ -19,6 +21,7 @@
 //! contract. Re-exported here for one-import convenience.
 
 pub mod backend;
+pub mod contents;
 pub mod kernel;
 pub mod registry;
 pub mod source;

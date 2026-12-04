@@ -9,7 +9,7 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
@@ -70,7 +70,7 @@ fn price_runtime() -> ComposedSchemaRuntime {
         &[("price", "$.price", "parse_int")],
         None,
     );
-    let validators = ComposedContentsService::with_fn(FnSource::new());
+    let validators = ComposedPathContentsService::with_fn(FnSource::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 
@@ -81,7 +81,7 @@ fn lineage_validator_runtime() -> ComposedSchemaRuntime {
         &[("b_non_negative", "$..b", "non_negative")],
         None,
     );
-    let converters = ComposedContentsService::with_fn(FnSource::new());
+    let converters = ComposedPathContentsService::with_fn(FnSource::new());
     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters))
 }
 

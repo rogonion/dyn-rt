@@ -3,7 +3,7 @@
 pub use dyn_rt_test_support::fixtures;
 
 use dyn_rt_jsonpath::domain::SetMode;
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
 use dyn_rt_reflect::entity_map;
 use dyn_rt_rust_fn::FnSource;
@@ -14,8 +14,8 @@ pub fn fn_registry_with(
     kernel: FnSource,
     refs: &[(&str, &str, &str)],
     default: Option<&str>,
-) -> ComposedContentsService {
-    let mut runtime = ComposedContentsService::with_fn(kernel);
+) -> ComposedPathContentsService {
+    let mut runtime = ComposedPathContentsService::with_fn(kernel);
     for (name, path, slug) in refs {
         runtime
             .register_ref(

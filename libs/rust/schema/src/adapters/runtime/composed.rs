@@ -1,14 +1,14 @@
 //! `ComposedSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
 //! a `SchemaProvider` holding the two jsonpath-notebook registries (validators,
-//! converters), each a `ComposedContentsService`. `with_fn` wires the common
+//! converters), each a `ComposedPathContentsService`. `with_fn` wires the common
 //! in-process setup: both registries share ONE fn registry (the `FnSource`'s,
 //! shared via clone — ADR 0011 amendment 15) and ONE `FnKernel` (through a
 //! `SharedDispatcher` in each registry's default runtime).
 
-use dyn_rt_jsonpath_notebook::domain::ContentsService;
+use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 
 #[cfg(feature = "rust-fn")]
-use dyn_rt_jsonpath_notebook::adapters::ComposedContentsService;
+use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
 #[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::adapters::runtimes::SharedDispatcher;
 #[cfg(feature = "rust-fn")]
@@ -22,12 +22,15 @@ use crate::domain::{SchemaProvider, SchemaRuntime};
 
 /// The reference `SchemaProvider`: two jsonpath-notebook registries.
 pub struct ComposedSchemaProvider {
-    validators: Box<dyn ContentsService>,
-    converters: Box<dyn ContentsService>,
+    validators: Box<dyn PathContentsService>,
+    converters: Box<dyn PathContentsService>,
 }
 
 impl ComposedSchemaProvider {
-    pub fn new(validators: Box<dyn ContentsService>, converters: Box<dyn ContentsService>) -> Self {
+    pub fn new(
+        validators: Box<dyn PathContentsService>,
+        converters: Box<dyn PathContentsService>,
+    ) -> Self {
         ComposedSchemaProvider {
             validators,
             converters,
@@ -36,19 +39,19 @@ impl ComposedSchemaProvider {
 }
 
 impl SchemaProvider for ComposedSchemaProvider {
-    fn validators(&self) -> &dyn ContentsService {
+    fn validators(&self) -> &dyn PathContentsService {
         &*self.validators
     }
 
-    fn converters(&self) -> &dyn ContentsService {
+    fn converters(&self) -> &dyn PathContentsService {
         &*self.converters
     }
 
-    fn set_validators(&mut self, validators: Box<dyn ContentsService>) {
+    fn set_validators(&mut self, validators: Box<dyn PathContentsService>) {
         self.validators = validators;
     }
 
-    fn set_converters(&mut self, converters: Box<dyn ContentsService>) {
+    fn set_converters(&mut self, converters: Box<dyn PathContentsService>) {
         self.converters = converters;
     }
 }
@@ -63,7 +66,10 @@ pub struct ComposedSchemaRuntime {
 }
 
 impl ComposedSchemaRuntime {
-    pub fn new(validators: Box<dyn ContentsService>, converters: Box<dyn ContentsService>) -> Self {
+    pub fn new(
+        validators: Box<dyn PathContentsService>,
+        converters: Box<dyn PathContentsService>,
+    ) -> Self {
         ComposedSchemaRuntime {
             provider: Box::new(ComposedSchemaProvider::new(validators, converters)),
         }
@@ -83,13 +89,14 @@ impl ComposedSchemaRuntime {
     #[cfg(feature = "rust-fn")]
     pub fn with_fn_ports(fn_source: FnSource, kernel: FnKernel) -> Self {
         let kernel: Rc<dyn KernelDispatcher> = Rc::new(kernel);
-        let make_registry =
-            |source: &FnSource, kernel: &Rc<dyn KernelDispatcher>| -> Box<dyn ContentsService> {
-                Box::new(ComposedContentsService::with_fn_ports(
-                    source.clone(),
-                    SharedDispatcher::new(kernel.clone()),
-                ))
-            };
+        let make_registry = |source: &FnSource,
+                             kernel: &Rc<dyn KernelDispatcher>|
+         -> Box<dyn PathContentsService> {
+            Box::new(ComposedPathContentsService::with_fn_ports(
+                source.clone(),
+                SharedDispatcher::new(kernel.clone()),
+            ))
+        };
         Self::new(
             make_registry(&fn_source, &kernel),
             make_registry(&fn_source, &kernel),

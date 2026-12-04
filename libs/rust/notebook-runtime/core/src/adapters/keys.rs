@@ -64,6 +64,14 @@ pub const SCHEME_FN: &str = "fn";
 /// `metadata.dynrt.sources`.
 pub const REF_SOURCES: &str = "sources";
 
+/// Reference key: the chosen contents-service `id()` (curated store lookup).
+pub const REF_CONTENT: &str = "content";
+
+/// Reference key: ordered contents-service-id HINTS (`["jsonpath", "fn"]`).
+/// Optional; absent means default contents routing (with fallback to
+/// sources). Copied into the cell as `metadata.dynrt.contents`.
+pub const REF_CONTENTS: &str = "contents";
+
 /// Reference key: ordered kernel-id HINTS (`["fn"]`). Optional; absent means
 /// the cell's contract decides. Copied into the cell as `metadata.dynrt.kernels`.
 pub const REF_KERNELS: &str = "kernels";

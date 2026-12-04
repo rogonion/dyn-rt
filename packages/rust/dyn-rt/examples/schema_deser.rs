@@ -6,7 +6,7 @@
 //! Run: cargo run -p dyn-rt --example schema_deser --features deser,schema-rust-fn,jsonpath-notebook
 
 use dyn_rt::jsonpath::SetMode;
-use dyn_rt::jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
+use dyn_rt::jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::reflect::{Reflect, ReflectRef, ReflectStruct, box_reflect, entity_map};
@@ -58,7 +58,7 @@ fn to_user() -> Box<dyn dyn_rt::notebook_runtime::adapters::runtimes::Handler> {
 fn main() {
     // the converter registry: one root-level `$` entry running the fn handler
     let kernel = FnSource::new().register("to_user", &["value"], to_user());
-    let mut converters = ComposedContentsService::with_fn(kernel);
+    let converters = ComposedPathContentsService::with_fn(kernel);
     converters
         .register_ref(
             "root_user",
@@ -67,7 +67,7 @@ fn main() {
             SetMode::FailIfExists,
         )
         .expect("register_ref");
-    let validators = ComposedContentsService::with_fn(FnSource::new());
+    let validators = ComposedPathContentsService::with_fn(FnSource::new());
     let runtime = ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
 
     let texts = [

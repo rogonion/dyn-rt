@@ -27,17 +27,19 @@ use async_trait::async_trait;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 
 use crate::adapters::keys::{
-    DESC_CAPABILITIES, DESC_LANGUAGES, DESC_SCHEMES, DESC_TAGS, REF_CAPABILITIES, REF_KERNELS,
-    REF_LANGUAGE, REF_SCHEME, REF_SOURCES, REF_TAGS,
+    DESC_CAPABILITIES, DESC_LANGUAGES, DESC_SCHEMES, DESC_TAGS, REF_CAPABILITIES, REF_CONTENT,
+    REF_CONTENTS, REF_KERNELS, REF_LANGUAGE, REF_SCHEME, REF_SOURCES, REF_TAGS,
 };
 use crate::domain::nbformat::{
-    CELL_METADATA, DYNRT_CAPABILITIES, DYNRT_KERNEL, DYNRT_KERNELS, DYNRT_LANGUAGE, DYNRT_METADATA,
-    DYNRT_SOURCE, DYNRT_SOURCES, DYNRT_TAGS, kernel_id_of, set_dynrt,
+    CELL_METADATA, DYNRT_CAPABILITIES, DYNRT_CONTENT, DYNRT_CONTENTS, DYNRT_KERNEL, DYNRT_KERNELS,
+    DYNRT_LANGUAGE, DYNRT_METADATA, DYNRT_SOURCE, DYNRT_SOURCES, DYNRT_TAGS, kernel_id_of,
+    set_dynrt,
 };
 use crate::domain::ports::channel::EventSink;
 use crate::domain::{
-    Context, EmptyContext, KernelDispatcher, KernelDispatcherError, NotebookCellExecutor,
-    NotebookRuntime, NotebookRuntimeError, PreparedCell, SourceError, SourceService,
+    ContentsError, ContentsService, Context, EmptyContext, KernelDispatcher, KernelDispatcherError,
+    NotebookCellExecutor, NotebookRuntime, NotebookRuntimeError, PreparedCell, SourceError,
+    SourceService,
 };
 
 /// Extract a `Vec<String>` prop from an entity (hints, schemes, tags, …).
@@ -78,6 +80,7 @@ fn remove_dynrt(cell: &mut EntityMap, key: &str) {
 fn stamp_hints(cell: &mut EntityMap, reference: &EntityMap) {
     for (ref_key, cell_key) in [
         (REF_SOURCES, DYNRT_SOURCES),
+        (REF_CONTENTS, DYNRT_CONTENTS),
         (REF_KERNELS, DYNRT_KERNELS),
         (REF_TAGS, DYNRT_TAGS),
         (REF_CAPABILITIES, DYNRT_CAPABILITIES),
@@ -89,21 +92,26 @@ fn stamp_hints(cell: &mut EntityMap, reference: &EntityMap) {
     }
 }
 
-/// The default runtime: registries of sources and kernels + coordination.
+/// The default runtime: registries of sources, contents services, and kernels
+/// + coordination.
 pub struct ComposedNotebookRuntime {
     sources: Vec<(String, Box<dyn SourceService>)>,
     default_source: Option<String>,
+    contents: Vec<(String, Rc<dyn ContentsService>)>,
+    default_contents: Option<String>,
     kernels: Vec<(String, Rc<dyn KernelDispatcher>)>,
     default_kernel: Option<String>,
     custom_executor: Option<Box<dyn NotebookCellExecutor>>,
 }
 
 impl ComposedNotebookRuntime {
-    /// An empty runtime — register sources/kernels via the port methods.
+    /// An empty runtime — register sources/contents/kernels via the port methods.
     pub fn new() -> Self {
         ComposedNotebookRuntime {
             sources: Vec::new(),
             default_source: None,
+            contents: Vec::new(),
+            default_contents: None,
             kernels: Vec::new(),
             default_kernel: None,
             custom_executor: None,
@@ -125,6 +133,25 @@ impl ComposedNotebookRuntime {
         runtime
     }
 
+    /// Register one contents service + one source + one kernel, making them
+    /// the defaults (the contents service curates references; lookups fall
+    /// back to the source registry when no contents service claims them).
+    pub fn with_contents<
+        C: ContentsService + 'static,
+        L: SourceService + 'static,
+        D: KernelDispatcher + 'static,
+    >(
+        contents: C,
+        source: L,
+        dispatcher: D,
+    ) -> Self {
+        let mut runtime = Self::with(source, dispatcher);
+        let contents_id = contents.id().to_string();
+        runtime.default_contents = Some(contents_id.clone());
+        runtime.contents.push((contents_id, Rc::new(contents)));
+        runtime
+    }
+
     fn find_source(&self, id: &str) -> Option<&dyn SourceService> {
         self.sources
             .iter()
@@ -132,11 +159,55 @@ impl ComposedNotebookRuntime {
             .map(|(_, source)| &**source as &dyn SourceService)
     }
 
+    fn find_contents(&self, id: &str) -> Option<Rc<dyn ContentsService>> {
+        self.contents
+            .iter()
+            .find(|(registered, _)| registered == id)
+            .map(|(_, contents)| contents.clone())
+    }
+
     fn find_kernel(&self, id: &str) -> Option<Rc<dyn KernelDispatcher>> {
         self.kernels
             .iter()
             .find(|(registered, _)| registered == id)
             .map(|(_, kernel)| kernel.clone())
+    }
+
+    /// Pick the contents service for `reference`: ordered `contents` id
+    /// hints, then the single `content` hint, then scheme, then default.
+    /// `None` = no contents service claims it (caller falls back to sources).
+    fn pick_contents(&self, reference: &EntityMap) -> Option<(Rc<dyn ContentsService>, String)> {
+        // 1. ordered contents-id hints
+        for hint in str_vec(reference.get(REF_CONTENTS)) {
+            if let Some(contents) = self.find_contents(&hint) {
+                return Some((contents, hint));
+            }
+        }
+        // 2. single content hint
+        if let Some(hint) = reference.get_str(REF_CONTENT) {
+            if let Some(contents) = self.find_contents(hint) {
+                return Some((contents, hint.to_string()));
+            }
+        }
+        // 3. scheme match against each contents service's descriptor schemes
+        let scheme = reference.get_str(REF_SCHEME).unwrap_or("");
+        if !scheme.is_empty() {
+            for (id, contents) in &self.contents {
+                if str_vec(contents.descriptor().get(DESC_SCHEMES))
+                    .iter()
+                    .any(|s| s.as_str() == scheme)
+                {
+                    return Some((contents.clone(), id.clone()));
+                }
+            }
+        }
+        // 4. default
+        if let Some(default) = &self.default_contents {
+            if let Some(contents) = self.find_contents(default) {
+                return Some((contents, default.clone()));
+            }
+        }
+        None
     }
 
     /// Pick the source for `reference`: ordered id hints, then scheme, then
@@ -291,6 +362,57 @@ impl SourceService for ComposedNotebookRuntime {
 }
 
 #[async_trait(?Send)]
+impl ContentsService for ComposedNotebookRuntime {
+    fn id(&self) -> &str {
+        "composed"
+    }
+
+    /// Curated lookup first (registered contents services, by hints/scheme/
+    /// default), falling back to the source registry — a contents service
+    /// curates references and proxies the fetch to the source that owns the
+    /// cell (remote or local, mixed).
+    async fn retrieve(&self, reference: &EntityMap) -> Result<EntityMap, ContentsError> {
+        if let Some((contents, id)) = self.pick_contents(reference) {
+            match contents.retrieve(reference).await {
+                Ok(mut cell) => {
+                    stamp_hints(&mut cell, reference);
+                    set_dynrt(&mut cell, DYNRT_CONTENT, box_reflect(id));
+                    return Ok(cell);
+                }
+                // no curated entry — fall through to the sources
+                Err(ContentsError::NotFound(_)) | Err(ContentsError::UnsupportedReference(_)) => {}
+                Err(err) => return Err(err),
+            }
+        }
+        let cell = SourceService::retrieve(self, reference).await?;
+        Ok(cell)
+    }
+
+    async fn save(&self, reference: &EntityMap, content: &EntityMap) -> Result<(), ContentsError> {
+        let (contents, _) = self
+            .pick_contents(reference)
+            .ok_or_else(|| ContentsError::NotFound("no contents service registered".to_string()))?;
+        contents.save(reference, content).await
+    }
+
+    async fn delete(&self, reference: &EntityMap) -> Result<(), ContentsError> {
+        let (contents, _) = self
+            .pick_contents(reference)
+            .ok_or_else(|| ContentsError::NotFound("no contents service registered".to_string()))?;
+        contents.delete(reference).await
+    }
+
+    async fn list(&self) -> Result<Vec<EntityMap>, ContentsError> {
+        // fan out to all registered contents services, concatenated
+        let mut out = Vec::new();
+        for (_, contents) in &self.contents {
+            out.extend(contents.list().await?);
+        }
+        Ok(out)
+    }
+}
+
+#[async_trait(?Send)]
 impl KernelDispatcher for ComposedNotebookRuntime {
     fn id(&self) -> &str {
         "composed"
@@ -365,6 +487,10 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         self
     }
 
+    fn contents(&self) -> &dyn ContentsService {
+        self
+    }
+
     fn dispatcher(&self) -> &dyn KernelDispatcher {
         self
     }
@@ -382,6 +508,14 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         self.sources.retain(|(existing, _)| existing != &id);
         self.sources.push((id.clone(), source));
         self.default_source = Some(id);
+    }
+
+    fn set_contents(&mut self, contents: Box<dyn ContentsService>) {
+        let id = contents.id().to_string();
+        let contents: Rc<dyn ContentsService> = Rc::from(contents);
+        self.contents.retain(|(existing, _)| existing != &id);
+        self.contents.push((id.clone(), contents));
+        self.default_contents = Some(id);
     }
 
     fn set_dispatcher(&mut self, dispatcher: Box<dyn KernelDispatcher>) {
@@ -435,6 +569,49 @@ impl NotebookRuntime for ComposedNotebookRuntime {
             )));
         }
         self.default_source = Some(id.to_string());
+        Ok(())
+    }
+
+    fn register_contents(
+        &mut self,
+        contents: Box<dyn ContentsService>,
+    ) -> Result<(), NotebookRuntimeError> {
+        let id = contents.id().to_string();
+        let contents: Rc<dyn ContentsService> = Rc::from(contents);
+        self.contents.retain(|(existing, _)| existing != &id);
+        self.contents.push((id, contents));
+        Ok(())
+    }
+
+    fn unregister_contents(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+        let before = self.contents.len();
+        self.contents.retain(|(existing, _)| existing != id);
+        if self.contents.len() == before {
+            return Err(NotebookRuntimeError::Contents(ContentsError::NotFound(
+                id.to_string(),
+            )));
+        }
+        if self.default_contents.as_deref() == Some(id) {
+            self.default_contents = None;
+        }
+        Ok(())
+    }
+
+    fn list_contents(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
+        Ok(self
+            .contents
+            .iter()
+            .map(|(_, contents)| contents.descriptor())
+            .collect())
+    }
+
+    fn set_default_contents(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+        if self.find_contents(id).is_none() {
+            return Err(NotebookRuntimeError::Contents(ContentsError::NotFound(
+                id.to_string(),
+            )));
+        }
+        self.default_contents = Some(id.to_string());
         Ok(())
     }
 

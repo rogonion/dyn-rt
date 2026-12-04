@@ -1,4 +1,4 @@
-//! `ContentsService`-port adapters.
+//! `PathContentsService`-port adapters.
 
 pub mod composed;
 

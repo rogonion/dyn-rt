@@ -14,6 +14,15 @@
     "source": {
       "type": "string"
     },
+    "content": {
+      "type": "string"
+    },
+    "contents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "dispatcher": {
       "type": "string"
     }

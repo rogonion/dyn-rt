@@ -21,7 +21,7 @@ use super::provider::SchemaProvider;
 use super::reference::{
     ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, is_invalid, result_value,
 };
-use dyn_rt_jsonpath_notebook::domain::ContentsService;
+use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 
 /// tree walks live in `application::walk`.
 #[async_trait(?Send)]
@@ -60,7 +60,7 @@ pub trait SchemaRuntime {
         let mut outcome = ValidationOutcome::default();
         for reference in to_run {
             let args = entry_args(path, data);
-            match registry.runtime().run_with_args(reference, &args).await {
+            match registry.runtime().run_with_args(&reference, &args).await {
                 Ok(result) => {
                     if is_invalid(&result) {
                         outcome.errors.push(result);
@@ -79,7 +79,7 @@ pub trait SchemaRuntime {
 
     /// `validate_at` with streaming: identical, but each entry execution
     /// streams its outputs as [`EventSink`](dyn_rt_notebook_runtime::domain::ports::channel::EventSink)
-    /// events into `sink` (see `ContentsService::run_at_events`).
+    /// events into `sink` (see `PathContentsService::run_at_events`).
     async fn validate_at_events(
         &self,
         path: &RecursiveDescentSegments,
@@ -94,7 +94,7 @@ pub trait SchemaRuntime {
             let args = entry_args(path, data);
             match registry
                 .runtime()
-                .run_with_args_events(reference, &args, sink)
+                .run_with_args_events(&reference, &args, sink)
                 .await
             {
                 Ok(result) => {
@@ -148,7 +148,7 @@ pub trait SchemaRuntime {
 
     /// `convert_at` with streaming: identical, but each entry execution
     /// streams its outputs as [`EventSink`](dyn_rt_notebook_runtime::domain::ports::channel::EventSink)
-    /// events into `sink` (see `ContentsService::run_at_events`).
+    /// events into `sink` (see `PathContentsService::run_at_events`).
     async fn convert_at_events(
         &self,
         path: &RecursiveDescentSegments,
@@ -186,24 +186,24 @@ pub trait SchemaRuntime {
 /// The validator references to run for `path` per `options`: every match when
 /// `all_matches`, else the best; the explicit default last (or alone) when
 /// `include_default`.
-fn validator_refs<'a>(
-    registry: &'a dyn ContentsService,
+fn validator_refs(
+    registry: &dyn PathContentsService,
     path: &RecursiveDescentSegments,
     options: &ValidateOptions,
-) -> Vec<&'a EntityMap> {
+) -> Vec<EntityMap> {
     let matches = registry.references_at(path);
-    let mut to_run: Vec<&EntityMap> = Vec::new();
+    let mut to_run: Vec<EntityMap> = Vec::new();
     if options.all_matches {
-        to_run.extend(matches.iter().map(|(entry, _)| &entry.value));
+        to_run.extend(matches.iter().map(|(entry, _)| entry.value.clone()));
     } else if let Some((entry, _)) = matches.first() {
-        to_run.push(&entry.value);
+        to_run.push(entry.value.clone());
     }
     if options.include_default {
         if let Some(default) = registry.default_reference() {
             // the default is a fallback: alone when nothing matched, last
             // when all_matches walks everything
             if to_run.is_empty() || options.all_matches {
-                to_run.push(default);
+                to_run.push(default.clone());
             }
         }
     }
@@ -212,16 +212,19 @@ fn validator_refs<'a>(
 
 /// The converter references to run for `path` per `options`, score-ordered
 /// with the explicit default last when `include_default`.
-fn converter_refs<'a>(
-    registry: &'a dyn ContentsService,
+fn converter_refs(
+    registry: &dyn PathContentsService,
     path: &RecursiveDescentSegments,
     options: &ConvertOptions,
-) -> Vec<&'a EntityMap> {
+) -> Vec<EntityMap> {
     let matches = registry.references_at(path);
-    let mut refs: Vec<&EntityMap> = matches.iter().map(|(entry, _)| &entry.value).collect();
+    let mut refs: Vec<EntityMap> = matches
+        .iter()
+        .map(|(entry, _)| entry.value.clone())
+        .collect();
     if options.include_default {
         if let Some(default) = registry.default_reference() {
-            refs.push(default);
+            refs.push(default.clone());
         }
     }
     refs

@@ -27,6 +27,7 @@
 //! domain per ADR 0002 (amended).
 
 pub mod channel;
+pub mod contents;
 pub mod context;
 pub mod dispatcher;
 pub mod executor;
@@ -34,6 +35,7 @@ pub mod runtime;
 pub mod source;
 
 pub use channel::*;
+pub use contents::*;
 pub use context::*;
 pub use dispatcher::*;
 pub use executor::*;

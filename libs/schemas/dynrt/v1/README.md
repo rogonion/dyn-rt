@@ -12,6 +12,7 @@ Each schema file is **self-contained** (internal `#/definitions/...` refs only, 
 | `cell.dynrt.v1.schema.json`                    | an nbformat cell carrying `metadata.dynrt`                                        | `domain::nbformat::{CELL_TYPE, CELL_ID, CELL_SOURCE, CELL_METADATA, CELL_OUTPUTS, CELL_EXECUTION_COUNT}` |
 | `reference.notebook-file-store.v1.schema.json` | `NotebookFileStoreSource` reference `{notebook, cell}` (id `notebook-file-store`) | `domain::nbformat::{REF_NOTEBOOK, REF_CELL}`, `adapters::keys::{REF_SOURCE, REF_DISPATCHER}`             |
 | `reference.fn.v1.schema.json`                  | `FnSource` reference `{fn, args}` (id `fn`)                                       | `adapters::runtimes::{REF_FN, REF_ARGS}`                                                                 |
+| `reference.path.v1.schema.json`                | jsonpath `ContentsService` reference `{path}` (id `jsonpath`)                     | `dyn_rt_jsonpath_notebook` `ComposedPathContentsService`                                                 |
 | `descriptor.v1.schema.json`                    | the port descriptor entity every source/dispatcher exposes (`{id, kind, …}`)      | `adapters::keys::{DESC_ID, DESC_KIND, DESC_SCHEMES, DESC_CONTRACTS, DESC_LANGUAGES}`                     |
 | `hooks.v1.schema.json`                         | the `dynrt:hooks` entity (`{begin?, output?, end?}`, each a callable cell)        | `adapters::hooks::{HOOKS_KEY, HOOK_BEGIN, HOOK_OUTPUT, HOOK_END}`                                        |
 
@@ -23,8 +24,8 @@ The adapter-side **context key vocabulary** (`dynrt:cell`, `dynrt:run`, `dynrt:d
 - `metadata.dynrt.fn`: callable slug in the dispatcher's registry (unknown slug ⇒ `NotFound`).
 - `metadata.dynrt.kernel`: routing hint from the author; `KernelDispatcher::prepare` overwrites it with the **resolved** kernel id (`Ok` from prepare = a kernel was found; `NotFound` = none serves this cell).
 - `metadata.dynrt.hook`: adapter-set marker on hook cells (`begin`/`output`/`end`) so hook executions are distinguishable from real ones.
-- References: `{notebook, cell}` for the notebook file store (relative `.ipynb` path — no scheme/absolute/`..`; `cell` = id string or 0-based index), `{fn, args}` for the fn source. Optional `source`/`dispatcher` keys route in polyglot compositions.
-- Descriptor `kind`: `"source"` | `"dispatcher"` (dispatchers answer `dynrt:dispatcher.descriptor` / `dynrt:dispatcher.kernels` in their context).
+- References: `{notebook, cell}` for the notebook file store (relative `.ipynb` path — no scheme/absolute/`..`; `cell` = id string or 0-based index), `{fn, args}` for the fn source, `{path}` for the jsonpath contents service. Optional `source`/`sources`, `content`/`contents`, `dispatcher`/`kernels` keys route in polyglot compositions.
+- Descriptor `kind`: `"source"` | `"contents"` | `"dispatcher"` (dispatchers answer `dynrt:dispatcher.descriptor` / `dynrt:dispatcher.kernels` in their context). A `"contents"` service curates references and proxies fetch-by-reference to the sources (ADR 0011 amendment 18); its cells are stamped with `metadata.dynrt.content` (the resolved contents id), just as source-fetched cells get `metadata.dynrt.source`.
 
 ## Examples
 

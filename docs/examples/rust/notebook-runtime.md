@@ -4,14 +4,15 @@ Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime/core`, ADR 
 
 ## The moving parts
 
-| Piece                     | Role                                                                                                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SourceService`           | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity                                                                                                  |
-| `KernelDispatcher`        | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`)                                                                   |
-| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                             |
-| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                        |
-| `NotebookRuntime`         | the PROVIDER port: `source()` / `dispatcher()` / `cell_executor()` + `set_*` overrides; default `run(reference)` = retrieve → execute one cell, `prepare(reference)` = the cheap check |
-| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::new(source, dispatcher)`                                                                              |
+| Piece                     | Role                                                                                                                                                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SourceService`           | resolves an opaque reference (`{notebook, cell}`, `{fn, args}`, …) into a cell entity — sources OWN the cells (local files, remote, in-memory)                                                                                                                                                                        |
+| `ContentsService`         | the curated content store: `retrieve(reference)` resolves a curated reference and proxies the fetch to the owning source; optional `save`/`delete`/`list` (default `NotImplemented`)                                                                                                                                  |
+| `KernelDispatcher`        | resolves the concrete kernel for a cell (`prepare`, recorded at `metadata.dynrt.kernel`) and executes it (`execute`)                                                                                                                                                                                                  |
+| `Context`                 | dispatcher-provided capabilities: `get(key, args)`; miss = explicit `capability_not_found`                                                                                                                                                                                                                            |
+| `NotebookCellExecutor`    | executes exactly ONE located cell: `prepare_cell` / `execute_cell` (own error enum `NotebookCellExecutorError`)                                                                                                                                                                                                       |
+| `NotebookRuntime`         | the PROVIDER port: `source()` / `contents()` / `dispatcher()` / `cell_executor()` + `set_*` overrides + `register_*`/`list_*`/`set_default_*` registry methods; default `run(reference)` = `contents().retrieve` (curated contents first, source fallback) → execute one cell, `prepare(reference)` = the cheap check |
+| `ComposedNotebookRuntime` | the reference provider adapter (`adapters::runtimes`): `ComposedNotebookRuntime::with(source, dispatcher)` or `with_contents(contents, source, dispatcher)`; it implements `ContentsService` itself as the router over the registered contents services                                                               |
 
 ## Custom runtime: an in-memory source + an echo dispatcher
 
@@ -259,7 +260,8 @@ let err = block_on(runtime.run(&entity_map! {
 }))
 .unwrap_err();
 assert!(err.to_string().contains("no fn registered for slug \"nope\""));
-// displays as: source: reference not found: no fn registered for slug "nope"
+// displays as: contents: source: reference not found: no fn registered for slug "nope"
+// (the run pipeline resolves the cell through contents(), which falls back to the source)
 
 // missing required arg -> FnError::MissingArg
 let err = block_on(runtime.run(&entity_map! {
@@ -297,21 +299,24 @@ assert_eq!(result.get_i64("value"), Some(42));
 ## Routing: port `id()`s, descriptors, and hint arrays
 
 Every port has a stable `id()` (`FnSource`/`FnKernel`: `"fn"`, the file-store
-source: `"notebook-file-store"`, …) and a `descriptor()` (`{id, kind, schemes?,
-contracts?, languages?, tags?, capabilities?}`). Routing lives in the ONE
-default runtime, `ComposedNotebookRuntime` (ADR 0011 amendment 11): it IS the
-`SourceService` + `KernelDispatcher` registry — `register_source` /
-`register_kernel` / `list_*` / `set_default_*` / `unregister_*` on the
-`NotebookRuntime` port (default bodies return `NotImplemented`, so a plain
-single-port runtime stays valid). References may carry OPTIONAL ordered hint
-arrays `sources: [id, …]` / `kernels: [id, …]` (plus `scheme`, `language`,
-`tags`, `capabilities` — array order = importance, then the default port);
-sources copy them into the resolved cell (`metadata.dynrt.sources` /
-`.kernels`) and the runtime uses them to pick the sub-port, stamping the
-resolved ids at `metadata.dynrt.source` / `metadata.dynrt.kernel` so the
-choice is introspectable all the way to `execute`. To share ONE kernel
+source: `"notebook-file-store"`, the jsonpath contents: `"jsonpath"`, …) and a
+`descriptor()` (`{id, kind, schemes?, contracts?, languages?, tags?, capabilities?}`;
+`kind` is `"source"` | `"contents"` | `"dispatcher"`). Routing lives in the ONE
+default runtime, `ComposedNotebookRuntime` (ADR 0011 amendments 11/18): it IS the
+`SourceService` + `ContentsService` + `KernelDispatcher` registry — `register_source` /
+`register_contents` / `register_kernel` / `list_*` / `set_default_*` / `unregister_*`
+on the `NotebookRuntime` port (default bodies return `NotImplemented`, so a plain
+single-port runtime stays valid). The run pipeline resolves the cell through
+`contents()` first (curated contents services, falling back to the sources), so a
+curated reference and a raw source reference execute identically; resolved ids are
+stamped at `metadata.dynrt.content` / `.source` / `.kernel`. References may carry
+OPTIONAL ordered hint arrays `sources: [id, …]` / `contents: [id, …]` /
+`kernels: [id, …]` (plus `scheme`, `language`, `tags`, `capabilities` — array order =
+importance, then the default port); they are copied into the resolved cell
+(`metadata.dynrt.sources` / `.contents` / `.kernels`) so the choice is
+introspectable all the way to `execute`. To share ONE kernel
 instance across several runtimes, wrap it in `SharedDispatcher`
-(`adapters::runtimes::SharedDispatcher`). The path-keyed registry on top
+(`adapters::runtimes::SharedDispatcher`). The path-keyed contents service on top
 lives in the **jsonpath-notebook** module — see [jsonpath-notebook.md](jsonpath-notebook.md).
 
 ```rust

@@ -7,6 +7,7 @@ use std::fmt;
 use async_trait::async_trait;
 use dyn_rt_reflect::{EntityMap, box_reflect};
 
+use super::contents::{ContentsError, ContentsService};
 use super::dispatcher::{KernelDispatcher, KernelDispatcherError, PreparedCell};
 use super::executor::{NotebookCellExecutor, NotebookCellExecutorError};
 use super::source::{SourceError, SourceService};
@@ -19,6 +20,7 @@ use crate::domain::nbformat::{DYNRT_ARGS, set_dynrt};
 #[derive(Debug)]
 pub enum NotebookRuntimeError {
     Source(SourceError),
+    Contents(ContentsError),
     Dispatcher(KernelDispatcherError),
     CellExecutor(NotebookCellExecutorError),
     /// Adapter-defined failure (incl. the optional registry-like methods'
@@ -30,6 +32,7 @@ impl fmt::Display for NotebookRuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             NotebookRuntimeError::Source(e) => write!(f, "source: {e}"),
+            NotebookRuntimeError::Contents(e) => write!(f, "contents: {e}"),
             NotebookRuntimeError::Dispatcher(e) => write!(f, "dispatcher: {e}"),
             NotebookRuntimeError::CellExecutor(e) => write!(f, "cell executor: {e}"),
             NotebookRuntimeError::Adapter(err) => write!(f, "adapter error: {err}"),
@@ -41,6 +44,7 @@ impl std::error::Error for NotebookRuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             NotebookRuntimeError::Source(e) => Some(e),
+            NotebookRuntimeError::Contents(e) => Some(e),
             NotebookRuntimeError::Dispatcher(e) => Some(e),
             NotebookRuntimeError::CellExecutor(e) => Some(e),
             NotebookRuntimeError::Adapter(err) => Some(err.as_ref()),
@@ -51,6 +55,12 @@ impl std::error::Error for NotebookRuntimeError {
 impl From<SourceError> for NotebookRuntimeError {
     fn from(e: SourceError) -> Self {
         NotebookRuntimeError::Source(e)
+    }
+}
+
+impl From<ContentsError> for NotebookRuntimeError {
+    fn from(e: ContentsError) -> Self {
+        NotebookRuntimeError::Contents(e)
     }
 }
 
@@ -88,23 +98,29 @@ pub trait NotebookRuntime {
     }
 
     fn source(&self) -> &dyn SourceService;
+    /// The contents service: the curated, managed store the runtime asks for
+    /// cells by reference (ADR 0011 amendment 18). The default runtime routes
+    /// contents lookups across the registered contents services and falls
+    /// back to the source registry.
+    fn contents(&self) -> &dyn ContentsService;
     fn dispatcher(&self) -> &dyn KernelDispatcher;
     fn cell_executor(&self) -> &dyn NotebookCellExecutor;
 
     fn set_source(&mut self, source: Box<dyn SourceService>);
+    fn set_contents(&mut self, contents: Box<dyn ContentsService>);
     fn set_dispatcher(&mut self, dispatcher: Box<dyn KernelDispatcher>);
     fn set_cell_executor(&mut self, executor: Box<dyn NotebookCellExecutor>);
 
     /// The one-call composition: locate the cell, then execute exactly that
     /// one cell.
     async fn run(&self, reference: &EntityMap) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.source().retrieve(reference).await?;
+        let cell = self.contents().retrieve(reference).await?;
         Ok(self.cell_executor().execute_cell(&cell).await?)
     }
 
     /// The cheap resolution check: locate + `prepare_cell` only, never execute.
     async fn prepare(&self, reference: &EntityMap) -> Result<PreparedCell, NotebookRuntimeError> {
-        let cell = self.source().retrieve(reference).await?;
+        let cell = self.contents().retrieve(reference).await?;
         Ok(self.cell_executor().prepare_cell(&cell).await?)
     }
 
@@ -114,7 +130,7 @@ pub trait NotebookRuntime {
         reference: &EntityMap,
         args: &EntityMap,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.source().retrieve(reference).await?;
+        let cell = self.contents().retrieve(reference).await?;
         let cell = with_args(&cell, args);
         Ok(self.cell_executor().execute_cell(&cell).await?)
     }
@@ -127,7 +143,7 @@ pub trait NotebookRuntime {
         reference: &EntityMap,
         sink: &dyn super::channel::EventSink,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.source().retrieve(reference).await?;
+        let cell = self.contents().retrieve(reference).await?;
         Ok(self
             .cell_executor()
             .execute_cell_events(&cell, sink)
@@ -141,7 +157,7 @@ pub trait NotebookRuntime {
         args: &EntityMap,
         sink: &dyn super::channel::EventSink,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.source().retrieve(reference).await?;
+        let cell = self.contents().retrieve(reference).await?;
         let cell = with_args(&cell, args);
         Ok(self
             .cell_executor()
@@ -159,7 +175,7 @@ pub trait NotebookRuntime {
         args: Option<&EntityMap>,
         sink: Option<&dyn super::channel::EventSink>,
     ) -> Result<EntityMap, NotebookRuntimeError> {
-        let cell = self.source().retrieve(reference).await?;
+        let cell = self.contents().retrieve(reference).await?;
         let cell = match args {
             Some(args) => with_args(&cell, args),
             None => cell,
@@ -207,6 +223,32 @@ pub trait NotebookRuntime {
     /// `NotImplemented`.
     fn set_default_source(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("set_default_source"))
+    }
+
+    /// Register a contents service under its `id()`. Default: `NotImplemented`.
+    fn register_contents(
+        &mut self,
+        _contents: Box<dyn ContentsService>,
+    ) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("register_contents"))
+    }
+
+    /// Remove the contents service registered under `id`. Default: `NotImplemented`.
+    fn unregister_contents(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("unregister_contents"))
+    }
+
+    /// Descriptors of all registered contents services (registration order).
+    /// Default: `NotImplemented`.
+    fn list_contents(&self) -> Result<Vec<EntityMap>, NotebookRuntimeError> {
+        Err(not_implemented("list_contents"))
+    }
+
+    /// Set the default contents service (used when no hint matches; lookups
+    /// fall back to the source registry when no contents service claims the
+    /// reference). Default: `NotImplemented`.
+    fn set_default_contents(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+        Err(not_implemented("set_default_contents"))
     }
 
     /// Register a kernel (dispatcher) under its `id()`. Default: `NotImplemented`.

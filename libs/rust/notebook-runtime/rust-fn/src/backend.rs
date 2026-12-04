@@ -53,8 +53,13 @@ impl FnBackend {
         FN_ID
     }
 
+    /// Build the shared default runtime with the fn source registered as BOTH
+    /// the default source and the default contents service (the slug registry
+    /// is content too — `contents().save/delete/list` manage it; clones share
+    /// the one registry) and the fn kernel as the default kernel.
     pub fn into_runtime(self) -> ComposedNotebookRuntime {
-        ComposedNotebookRuntime::with(self.source, self.kernel)
+        let contents = self.source.clone();
+        ComposedNotebookRuntime::with_contents(self.source, contents, self.kernel)
     }
 }
 

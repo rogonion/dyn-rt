@@ -2,6 +2,9 @@
 //! wire into `NotebookRuntime::new` in tests and examples.
 //!
 //! - `MockSource`: map-backed `SourceService` (reference `{notebook, cell}` → key).
+//! - `MockContents`: map-backed `ContentsService` with full CRUD — a managing
+//!   contents store (reference `{id}` → content), for tests of the
+//!   contents registry/routing.
 //! - `MockKernel`: a small registry — `script` cells get canned
 //!   nbformat-keyed output entities, `callable` cells (`metadata.dynrt.fn`
 //!   slug) dispatch to a [`Handler`]. It drives the `dynrt:hooks` hooks
@@ -116,6 +119,77 @@ impl SourceService for MockSource {
             .get(&key)
             .cloned()
             .ok_or(SourceError::NotFound(key))
+    }
+}
+
+/// A map-backed `ContentsService` with full CRUD: reference `{id}` → content.
+pub struct MockContents {
+    pub store: RefCell<HashMap<String, EntityMap>>,
+}
+
+impl MockContents {
+    pub fn new() -> Self {
+        MockContents {
+            store: RefCell::new(HashMap::new()),
+        }
+    }
+}
+
+impl Default for MockContents {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait(?Send)]
+impl crate::domain::ContentsService for MockContents {
+    fn id(&self) -> &str {
+        "mock-contents"
+    }
+
+    async fn retrieve(
+        &self,
+        reference: &EntityMap,
+    ) -> Result<EntityMap, crate::domain::ContentsError> {
+        let key = reference.get_str("id").unwrap_or("").to_string();
+        self.store
+            .borrow()
+            .get(&key)
+            .cloned()
+            .ok_or(crate::domain::ContentsError::NotFound(key))
+    }
+
+    async fn save(
+        &self,
+        reference: &EntityMap,
+        content: &EntityMap,
+    ) -> Result<(), crate::domain::ContentsError> {
+        let key = reference
+            .get_str("id")
+            .ok_or(crate::domain::ContentsError::UnsupportedReference(
+                "reference missing 'id'".to_string(),
+            ))?
+            .to_string();
+        self.store.borrow_mut().insert(key, content.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, reference: &EntityMap) -> Result<(), crate::domain::ContentsError> {
+        let key = reference.get_str("id").unwrap_or("").to_string();
+        self.store
+            .borrow_mut()
+            .remove(&key)
+            .map(|_| ())
+            .ok_or(crate::domain::ContentsError::NotFound(key))
+    }
+
+    async fn list(&self) -> Result<Vec<EntityMap>, crate::domain::ContentsError> {
+        Ok(self
+            .store
+            .borrow()
+            .keys()
+            .map(|k| crate::entity_map! { "id" => k.clone() })
+            .collect())
     }
 }
 

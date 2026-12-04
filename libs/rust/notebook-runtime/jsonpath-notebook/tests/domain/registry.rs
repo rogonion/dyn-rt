@@ -1,12 +1,12 @@
-//! Cases for `src/domain/registry.rs` — the `ContentsService` PORT's
+//! Cases for `src/domain/registry.rs` — the `PathContentsService` PORT's
 //! default use cases (`references_at` score order, `reference_at` best match,
-//! `run_at` NotFound vs the explicit default) over a `ComposedContentsService`
+//! `run_at` NotFound vs the explicit default) over a `ComposedPathContentsService`
 //! with an fn kernel (no fns registered — only lookup behavior is exercised
 //! here; execution is covered by the adapter suites).
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
-use dyn_rt_jsonpath_notebook::domain::registry::ContentsService;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::domain::registry::PathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_ref;
 use dyn_rt_notebook_runtime::domain::{NotebookRuntimeError, SourceError};
@@ -28,7 +28,7 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let mut nb = ComposedContentsService::with_fn(FnSource::new());
+                let nb = ComposedPathContentsService::with_fn(FnSource::new());
                 nb.register_ref("root", "$", fn_ref("r", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.register_ref("wild", "$.store.book[*]", fn_ref("w", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.register_ref("exact", "$.store.book[0].price", fn_ref("e", entity_map! {}), SetMode::FailIfExists).ok()?;
@@ -56,7 +56,7 @@ fn registry_port_cases() {
                     &[],
                     handler(|_ctx, _args| Ok(dyn_rt_reflect::entity_map! { "value" => 700i64 })),
                 );
-                let mut nb = ComposedContentsService::with_fn(source);
+                let mut nb = ComposedPathContentsService::with_fn(source);
                 nb.register_ref("price", "$.store.book[*].price", fn_ref("p", entity_map! {}), SetMode::FailIfExists).ok()?;
                 nb.set_default(fn_ref("fallback", entity_map! {}));
                 let path = parse_path(&RegexPathTokenizer, "$.cart.total");
@@ -85,7 +85,7 @@ fn registry_port_cases() {
                     &[],
                     handler(|_ctx, _args| Ok(entity_map! { "value" => 1i64 })),
                 );
-                let mut nb = ComposedContentsService::with_fn(source);
+                let nb = ComposedPathContentsService::with_fn(source);
                 nb.register_ref("price", "$.price", fn_ref("echo", entity_map! {}), SetMode::FailIfExists).ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.price");
                 let cell = block_on(nb.cell_at(&path, false)).ok()?;
@@ -106,7 +106,7 @@ fn registry_port_cases() {
                     .to_string(),
             ),
             check: || {
-                let mut nb = ComposedContentsService::with_fn(FnSource::new());
+                let nb = ComposedPathContentsService::with_fn(FnSource::new());
                 nb.register_ref("root", "$", fn_ref("r", entity_map! {}), SetMode::FailIfExists).ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.a.b");
                 if nb.reference_at(&path).is_none() {
@@ -121,7 +121,7 @@ fn registry_port_cases() {
     ];
     let mut report = TestReport::new(
         "registry_port_cases",
-        "ContentsService port defaults (src/domain/registry.rs)",
+        "PathContentsService port defaults (src/domain/registry.rs)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);
@@ -165,7 +165,7 @@ fn run_at_events_cases() {
                         })
                     }),
                 );
-                let mut nb = ComposedContentsService::with_fn(kernel);
+                let nb = ComposedPathContentsService::with_fn(kernel);
                 nb.register_ref("price", "$.price", fn_ref("report", entity_map! {}), SetMode::FailIfExists)
                     .ok()?;
                 let path = parse_path(&RegexPathTokenizer, "$.price");
@@ -191,7 +191,7 @@ fn run_at_events_cases() {
         (
             Some("run_at_events on an unmatched path without the flag → same NotFound as run_at".to_string()),
             || {
-                let nb = ComposedContentsService::with_fn(FnSource::new());
+                let nb = ComposedPathContentsService::with_fn(FnSource::new());
                 let path = parse_path(&RegexPathTokenizer, "$.nope");
                 let (sink, log) = CollectSink::new();
                 match block_on(nb.run_at_events(&path, None, false, &sink)) {

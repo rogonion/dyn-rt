@@ -71,6 +71,16 @@ impl FnRegistry {
             .map(|entry| (entry.required_args.clone(), entry.handler.clone()))
     }
 
+    /// Remove `slug` from the registry. Returns whether it was registered.
+    pub fn remove(&self, slug: &str) -> bool {
+        self.handlers.borrow_mut().remove(slug).is_some()
+    }
+
+    /// The registered slugs (insertion order is not guaranteed; sort if needed).
+    pub fn slugs(&self) -> Vec<String> {
+        self.handlers.borrow().keys().cloned().collect()
+    }
+
     /// Whether `slug` is registered.
     pub fn contains(&self, slug: &str) -> bool {
         self.handlers.borrow().contains_key(slug)

@@ -126,7 +126,7 @@ pub mod jsonpath_notebook {
     //! The jsonpath-notebook module (ADR 0013): the standard for JSONPath-keyed
     //! source references — a `PathRegistry<EntityMap>` of references
     //! (`{scheme, …props, sources?, kernels?}`) executed through a
-    //! `NotebookRuntime`, with the `ContentsService` port (default
+    //! `NotebookRuntime`, with the `PathContentsService` port (default
     //! `references_at`/`reference_at`/`run_at` use cases + an explicit
     //! default slot) and the `cell_ref`/`composed` adapters (routing lives in
     //! notebook-runtime's default `ComposedNotebookRuntime`).

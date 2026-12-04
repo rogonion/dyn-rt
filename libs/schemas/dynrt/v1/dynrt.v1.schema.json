@@ -24,6 +24,14 @@
     "kernel": {
       "type": "string",
       "description": "Kernel id. Authors may set it as a routing hint; KernelDispatcher::prepare overwrites it with the RESOLVED kernel id (Ok from prepare = a kernel was found)."
+    },
+    "source": {
+      "type": "string",
+      "description": "Resolved source id: stamped by the runtime's SourceService routing on the cell after retrieve (which source owned it)."
+    },
+    "content": {
+      "type": "string",
+      "description": "Resolved contents-service id: stamped by the runtime's ContentsService routing on the cell after retrieve (which contents service claimed it)."
     }
   },
   "additionalProperties": true

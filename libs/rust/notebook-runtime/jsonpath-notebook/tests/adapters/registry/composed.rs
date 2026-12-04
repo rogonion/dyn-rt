@@ -1,11 +1,11 @@
 //! Adapter suite for `src/adapters/composed.rs` (ADR 0004/0009): the
-//! `ComposedContentsService` end-to-end — register references at JSONPath
-//! patterns, query them score-ordered via the `ContentsService` default
+//! `ComposedPathContentsService` end-to-end — register references at JSONPath
+//! patterns, query them score-ordered via the `PathContentsService` default
 //! methods, and `run_at` the best match through the runtime (fn kernel).
 
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
-use dyn_rt_jsonpath_notebook::adapters::composed::ComposedContentsService;
-use dyn_rt_jsonpath_notebook::domain::ContentsService;
+use dyn_rt_jsonpath_notebook::adapters::composed::ComposedPathContentsService;
+use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
 use dyn_rt_notebook_runtime::entity_map;
@@ -25,8 +25,8 @@ fn normalize_kernel() -> FnSource {
 /// A registry with a book-price entry and an EXPLICIT default reference
 /// (set via `set_default`, not via a `$` pattern — `$` is the root object,
 /// not a "default" marker).
-fn fixture_registry() -> ComposedContentsService {
-    let mut nb = ComposedContentsService::with_fn(normalize_kernel());
+fn fixture_registry() -> ComposedPathContentsService {
+    let mut nb = ComposedPathContentsService::with_fn(normalize_kernel());
     nb.register_ref(
         "book-price",
         "$.store.book[*].price",
@@ -240,7 +240,7 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut nb = ComposedContentsService::with_fn(normalize_kernel());
+                let nb = ComposedPathContentsService::with_fn(normalize_kernel());
                 nb.register_ref(
                     "inline",
                     "$.inline.x",
@@ -274,15 +274,19 @@ fn composed_path_notebook_cases() {
                     .to_string(),
             ),
             run: || {
-                let mut nb = ComposedContentsService::with_fn(normalize_kernel());
+                let nb = ComposedPathContentsService::with_fn(normalize_kernel());
                 nb.register_ref("a", "$['store']", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists)
                     .expect("register a");
                 let dup = nb.register_ref("b", "$.store", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists);
                 let overridden = nb.register_ref("a", "$.store", fn_ref("normalize", entity_map! {}), SetMode::Override);
+                let mut names_joined = String::new();
+                nb.with_registry(&mut |r| {
+                    names_joined = r.names().iter().map(|s| s.to_string()).collect::<Vec<_>>().join(",");
+                });
                 Probe {
                     register_error: dup.err().map(|e| e.to_string()),
                     error: overridden.err().map(|e| e.to_string()),
-                    match_names: vec![nb.registry().names().iter().map(|s| s.to_string()).collect::<Vec<_>>().join(",")],
+                    match_names: vec![names_joined],
                     ..empty_probe()
                 }
             },
@@ -296,7 +300,7 @@ fn composed_path_notebook_cases() {
 
     let mut report = TestReport::new(
         "composed_path_notebook_cases",
-        "Adapter suite for src/adapters/composed.rs: ComposedContentsService end-to-end",
+        "Adapter suite for src/adapters/composed.rs: ComposedPathContentsService end-to-end",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

@@ -8,7 +8,7 @@ mod common;
 use common::fn_registry_with;
 use dyn_rt_jsonpath::RegexPathTokenizer;
 use dyn_rt_jsonpath::application::parse_path;
-use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedContentsService;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
@@ -103,7 +103,7 @@ fn composed_runtime_cases() {
                     &[("exact", "$.a.b", "double"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedContentsService::with_fn(FnSource::new());
+                let validators = ComposedPathContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
@@ -133,7 +133,7 @@ fn composed_runtime_cases() {
                     &[("exact", "$.a.b", "fails"), ("wild", "$.a.*", "triple")],
                     None,
                 );
-                let validators = ComposedContentsService::with_fn(FnSource::new());
+                let validators = ComposedPathContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let options = ConvertOptions::new().try_all(true);
@@ -176,7 +176,7 @@ fn composed_runtime_cases() {
                     &[("a", "$.a", "double")],
                     None,
                 );
-                let validators = ComposedContentsService::with_fn(FnSource::new());
+                let validators = ComposedPathContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let err = expect_schema_err(
@@ -206,7 +206,7 @@ fn composed_runtime_cases() {
                     "triple",
                     entity_map! {},
                 ));
-                let validators = ComposedContentsService::with_fn(FnSource::new());
+                let validators = ComposedPathContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 let got = block_on(runtime.convert_at(
@@ -246,7 +246,7 @@ fn composed_runtime_cases() {
                     &[("b", "$..b", "non_negative")],
                     None,
                 );
-                let converters = ComposedContentsService::with_fn(FnSource::new());
+                let converters = ComposedPathContentsService::with_fn(FnSource::new());
                 let runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 // valid case
@@ -295,8 +295,8 @@ fn composed_runtime_cases() {
         composed_case!(
             || {
                 // set_provider swaps the whole provider
-                let validators = ComposedContentsService::with_fn(FnSource::new());
-                let converters = ComposedContentsService::with_fn(FnSource::new());
+                let validators = ComposedPathContentsService::with_fn(FnSource::new());
+                let converters = ComposedPathContentsService::with_fn(FnSource::new());
                 let mut runtime =
                     ComposedSchemaRuntime::new(Box::new(validators), Box::new(converters));
                 if runtime.has_converter_at(&path("$.a"), false) {
@@ -307,7 +307,7 @@ fn composed_runtime_cases() {
                     &[("a", "$.a", "double")],
                     None,
                 );
-                let new_validators = ComposedContentsService::with_fn(FnSource::new());
+                let new_validators = ComposedPathContentsService::with_fn(FnSource::new());
                 runtime.set_provider(Box::new(ComposedSchemaProvider::new(
                     Box::new(new_validators),
                     Box::new(new_converters),

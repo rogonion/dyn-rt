@@ -40,12 +40,16 @@ fn main() {
 
     // -- schema: converter registry over jsonpath-notebook (ADR 0014) -----------
     let runtime = ComposedSchemaRuntime::new(
-        Box::new(dyn_rt::jsonpath_notebook::ComposedContentsService::with_fn(
-            dyn_rt::rust_fn::FnSource::new(),
-        )),
-        Box::new(dyn_rt::jsonpath_notebook::ComposedContentsService::with_fn(
-            dyn_rt::rust_fn::FnSource::new(),
-        )),
+        Box::new(
+            dyn_rt::jsonpath_notebook::ComposedPathContentsService::with_fn(
+                dyn_rt::rust_fn::FnSource::new(),
+            ),
+        ),
+        Box::new(
+            dyn_rt::jsonpath_notebook::ComposedPathContentsService::with_fn(
+                dyn_rt::rust_fn::FnSource::new(),
+            ),
+        ),
     );
     let path = dyn_rt::jsonpath::parse("$.ID[0]");
     let has = runtime.has_converter_at(&path, false);

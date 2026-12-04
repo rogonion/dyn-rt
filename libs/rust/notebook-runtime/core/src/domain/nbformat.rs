@@ -63,6 +63,24 @@ pub const DYNRT_SOURCE: &str = "source";
 pub const DYNRT_SOURCES: &str = "sources";
 pub const DYNRT_KERNELS: &str = "kernels";
 
+/// `metadata.dynrt.content`: the resolved contents-service `id()` that served
+/// this cell.
+pub const DYNRT_CONTENT: &str = "content";
+
+/// `metadata.dynrt.contents`: the contents-service routing HINT array copied
+/// from the reference (`contents` prop), tracked into the cell.
+pub const DYNRT_CONTENTS: &str = "contents";
+
+/// The resolved contents-service id of a cell: `metadata.dynrt.content`, when
+/// present.
+pub fn content_id_of(cell: &EntityMap) -> Option<&str> {
+    cell.get(CELL_METADATA)
+        .and_then(|metadata| metadata.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|metadata| metadata.get(DYNRT_METADATA))
+        .and_then(|dynrt| dynrt.reflect_as_any().downcast_ref::<EntityMap>())
+        .and_then(|dynrt| dynrt.get_str(DYNRT_CONTENT))
+}
+
 /// The resolved (or hinted) kernel id of a cell: `metadata.dynrt.kernel` as a
 /// string, when present.
 pub fn kernel_id_of(cell: &EntityMap) -> Option<&str> {
