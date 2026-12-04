@@ -2,19 +2,18 @@
 //! a `SchemaProvider` holding the two path-notebook registries (validators,
 //! converters), each a `ComposedPathNotebookRuntime`. `with_fn_kernel` wires
 //! the common in-process setup: both registries share ONE `FnKernel` (fn slug
-//! registry) behind polyglot dispatchers.
+//! registry) through a `SharedDispatcher` in each registry's default runtime.
 
 use dyn_rt_path_notebook::domain::PathNotebookRegistry;
 
 #[cfg(feature = "fn")]
-use dyn_rt_fn::FN_ID;
-#[cfg(feature = "fn")]
 use dyn_rt_fn::FnKernel;
 #[cfg(feature = "fn")]
-use dyn_rt_path_notebook::adapters::{
-    CELL_REF_ID, CellRefLocator, ComposedPathNotebookRuntime, PolyglotKernelDispatcher,
-    PolyglotLocator,
-};
+use dyn_rt_notebook_runtime::adapters::runtimes::SharedDispatcher;
+#[cfg(feature = "fn")]
+use dyn_rt_notebook_runtime::domain::KernelDispatcher;
+#[cfg(feature = "fn")]
+use dyn_rt_path_notebook::adapters::{CellRefLocator, ComposedPathNotebookRuntime};
 #[cfg(feature = "fn")]
 use std::rc::Rc;
 
@@ -73,19 +72,17 @@ impl ComposedSchemaRuntime {
     }
 
     /// The in-process default: both registries run fn handlers from ONE shared
-    /// `FnKernel` (references `{scheme: "fn", fn: slug, args}` via the polyglot
-    /// locator/dispatcher wiring).
+    /// `FnKernel` (references `{scheme: "fn", fn: slug, args}` located by
+    /// `CellRefLocator`), registered into each registry's default runtime via
+    /// a `SharedDispatcher` so the fn slug registry is shared, not copied.
     #[cfg(feature = "fn")]
     pub fn with_fn_kernel(kernel: FnKernel) -> Self {
-        let kernel: Rc<FnKernel> = Rc::new(kernel);
-        let make_registry = |kernel: &Rc<FnKernel>| -> Box<dyn PathNotebookRegistry> {
-            let locator = PolyglotLocator::new()
-                .register(CellRefLocator::new())
-                .with_default(CELL_REF_ID);
-            let dispatcher = PolyglotKernelDispatcher::new()
-                .register_shared(FN_ID, kernel.clone())
-                .with_default(FN_ID);
-            Box::new(ComposedPathNotebookRuntime::new(locator, dispatcher))
+        let kernel: Rc<dyn KernelDispatcher> = Rc::new(kernel);
+        let make_registry = |kernel: &Rc<dyn KernelDispatcher>| -> Box<dyn PathNotebookRegistry> {
+            Box::new(ComposedPathNotebookRuntime::new(
+                CellRefLocator::new(),
+                SharedDispatcher::new(kernel.clone()),
+            ))
         };
         Self::new(make_registry(&kernel), make_registry(&kernel))
     }

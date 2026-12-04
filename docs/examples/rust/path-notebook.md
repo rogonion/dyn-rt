@@ -4,13 +4,14 @@ Module crate: `dyn-rt-path-notebook` (`libs/rust/path-notebook`, ADR 0013), in t
 
 ## The moving parts
 
-| Piece                                                       | Role                                                                                                                                           |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| reference                                                   | an open `EntityMap`: `scheme` + scheme props (`fn`, `args`, `cell`, …) + OPTIONAL ordered hint arrays `locators` / `kernels` (port `id()`s)    |
-| `PathNotebookRegistry`                                      | the PORT (domain): `registry()` + `runtime()` + default use cases `references_at` / `reference_at` / `run_at` — no application layer           |
-| `CellRefLocator` (`cell-ref`)                               | serves `cell` (inline cell at the `cell` prop) and delegates `fn` (slug or inline handler); stamps the hints into the cell                     |
-| `PolyglotLocator` / `PolyglotKernelDispatcher` (`polyglot`) | route on the hint arrays, then scheme (`descriptor().schemes`), then a default; stamp the resolved ids at `metadata.dynrt.locator` / `.kernel` |
-| `ComposedPathNotebookRuntime`                               | the ready-made wiring: registry + `ComposedNotebookRuntime`; `with_fn_kernel` = `cell-ref` locator + polyglot dispatcher over an `FnKernel`    |
+| Piece                         | Role                                                                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reference                     | an open `EntityMap`: `scheme` + scheme props (`fn`, `args`, `cell`, …) + OPTIONAL ordered hint arrays `locators` / `kernels` (port `id()`s)                                |
+| `PathNotebookRegistry`        | the PORT (domain): `registry()` + `runtime()` + default use cases `references_at` / `reference_at` / `run_at` — no application layer                                       |
+| `CellRefLocator` (`cell-ref`) | serves `cell` (inline cell at the `cell` prop) and delegates `fn` (slug or inline handler); stamps the hints into the cell                                                 |
+| `ComposedPathNotebookRuntime` | the ready-made wiring: registry + the one default `ComposedNotebookRuntime`; `with_fn_kernel` = `cell-ref` locator + `FnKernel`, both registered as the runtime's defaults |
+
+path-notebook ships **no router of its own**: hint routing (the `locators` / `kernels` arrays, then `scheme`, `language`, `tags`, `capabilities`, then the default port) is done by notebook-runtime's `ComposedNotebookRuntime` itself (ADR 0011 amendment 11), which the registry adapter holds — reachable via `runtime()` / `runtime_mut()` (`register_locator` / `register_kernel` / `set_default_*`). The resolved ids are stamped at `metadata.dynrt.locator` / `.kernel`.
 
 A **default is explicit, never a `$` pattern**: `set_default(reference)` sets the default slot; `run_at(path, args, include_default)` triggers it only when no pattern matches. A root-level `$` / `$[*]` entry is just the least specific pattern (ADR 0012).
 
@@ -18,7 +19,8 @@ A **default is explicit, never a `$` pattern**: `set_default(reference)` sets th
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::entity_map;
 use dyn_rt::path::{SetMode, parse};
 use dyn_rt::path_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
@@ -45,7 +47,8 @@ assert_eq!(nb.reference_at(&concrete).unwrap().name, "book-price");
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::entity_map;
 use dyn_rt::path::{SetMode, parse};
 use dyn_rt::path_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
@@ -78,7 +81,8 @@ assert!(err.to_string().contains("locator: reference not found: $.cart.total"));
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_inline, handler};
+use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_inline, handler};
 use dyn_rt::notebook_runtime::entity_map;
 use dyn_rt::path::{SetMode, parse};
 use dyn_rt::path_notebook::{ComposedPathNotebookRuntime, PathNotebookRegistry};
@@ -95,49 +99,39 @@ let out = block_on(nb.run_at(&parse("$.inline.x"), Some(&entity_map! { "n" => 41
 assert_eq!(out.get_i64("value"), Some(42));
 ```
 
-## Polyglot routing: hint arrays pick the sub-ports
+## Hint routing: the shared default runtime picks the sub-ports
 
-Register several locators/dispatchers on the polyglot pair; a reference's `locators` hint picks the locator, the cell's `kernels` hint (stamped from the reference) picks the dispatcher at `prepare`, and the resolved ids are stamped on the cell:
+Register extra ports on the registry's runtime (`runtime_mut()`); a reference's `locators` hint picks the locator, the `kernels` hint (stamped into the cell) picks the dispatcher at `prepare`, and the resolved ids are stamped on the cell:
 
 ```rust
-use std::rc::Rc;
-
+use dyn_rt::fn_backend::{FN_ID, FnKernel, FnLocator};
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::keys::REF_KERNELS;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
-use dyn_rt::notebook_runtime::domain::KernelDispatcher;
+use dyn_rt::notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::notebook_runtime::{NotebookRuntime, box_reflect, entity_map, kernel_id_of};
 use dyn_rt::path::{SetMode, parse};
-use dyn_rt::path_notebook::{
-    CELL_REF_ID, CellRefLocator, ComposedPathNotebookRuntime, PathNotebookRegistry, PolyglotKernelDispatcher,
-    PolyglotLocator,
-};
+use dyn_rt::path_notebook::{CELL_REF_ID, ComposedPathNotebookRuntime, PathNotebookRegistry};
 
-let main_kernel = FnKernel::new().register(
-    "add",
-    &["a", "b"],
-    handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })),
-);
-let alt_kernel = FnKernel::new().register(
+let kernel = FnKernel::new().register(
     "mul",
     &["a", "b"],
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) * args.get_i64("b").unwrap_or(0) })),
 );
-let locator = PolyglotLocator::new().register(CellRefLocator::new()).with_default(CELL_REF_ID);
-let dispatcher = PolyglotKernelDispatcher::new()
-    .register(main_kernel) // id "fn"
-    .register_shared("fn-alt", Rc::new(alt_kernel)) // same kernel type, different id
-    .with_default("fn");
-let mut nb = ComposedPathNotebookRuntime::new(locator, dispatcher);
+// defaults: cell-ref locator + the fn kernel, both registered in the one runtime
+let mut nb = ComposedPathNotebookRuntime::with_fn_kernel(kernel);
+// register a second locator on the same shared runtime
+nb.runtime_mut().register_locator(Box::new(FnLocator::new())).unwrap();
+nb.runtime_mut().set_default_locator(CELL_REF_ID).unwrap();
 
-// a reference whose kernels hint names fn-alt routes there
+// a reference whose locators hint names "fn" routes through the fn locator
 let mut reference = fn_ref("mul", entity_map! { "a" => 3i64, "b" => 4i64 });
-reference.insert(REF_KERNELS, box_reflect(vec!["fn-alt".to_string()]));
+reference.insert(REF_LOCATORS, box_reflect(vec![FN_ID.to_string()]));
+reference.insert(REF_KERNELS, box_reflect(vec![FN_ID.to_string()]));
 nb.register_ref("math.mul", "$.math.mul", reference.clone(), SetMode::FailIfExists).unwrap();
 
 // prepare is the cheap check: it resolves and records the kernel id, no execution
 let prepared = block_on(nb.runtime().prepare(&reference)).unwrap();
-assert_eq!(kernel_id_of(&prepared.cell), Some("fn-alt")); // metadata.dynrt.kernel
+assert_eq!(kernel_id_of(&prepared.cell), Some(FN_ID)); // metadata.dynrt.kernel
 
 let out = block_on(nb.run_at(&parse("$.math.mul"), None, false)).unwrap();
 assert_eq!(out.get_i64("value"), Some(12));

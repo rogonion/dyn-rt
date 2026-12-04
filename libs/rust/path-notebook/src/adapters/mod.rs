@@ -1,14 +1,13 @@
 //! Adapters, organized BY THE PORT THEY IMPLEMENT: `locators/`
-//! (`CellRefLocator` — notebook-runtime's `Locator` port), `registry/`
-//! (`ComposedPathNotebookRuntime` — the `PathNotebookRegistry` port), and
-//! `polyglot.rs` at the root — a cross-port router implementing notebook-
-//! runtime's `Locator` AND `KernelDispatcher` (kept as one file: the two
-//! routers share the hint-stamping helpers). Re-exported flat.
+//! (`CellRefLocator` — notebook-runtime's `Locator` port) and `registry/`
+//! (`ComposedPathNotebookRuntime` — the `PathNotebookRegistry` port). There is
+//! NO router adapter here: routing on the reference/cell hint arrays lives in
+//! notebook-runtime's one default runtime, `ComposedNotebookRuntime` (ADR
+//! 0011 amendment 11), which each `ComposedPathNotebookRuntime` holds and
+//! exposes via `PathNotebookRegistry::runtime()`. Re-exported flat.
 
 pub mod locators;
-pub mod polyglot;
 pub mod registry;
 
 pub use locators::*;
-pub use polyglot::*;
 pub use registry::*;

@@ -21,12 +21,13 @@ real app you would use your own executor.
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
+use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-use dyn_rt::schema::adapters::runtime::composed::ComposedSchemaRuntime;
-use dyn_rt::schema::domain::{ConvertOptions, SchemaRuntime};
+use dyn_rt::schema::ComposedSchemaRuntime;
+use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 
 // a converter entry at $.price: dollars -> cents
 let kernel = FnKernel::new().register(
@@ -55,13 +56,14 @@ returns `{value: converted}` (or the whole entity), a validator returns
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+# use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::path::SetMode;
-# use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
+# use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-# use dyn_rt::schema::adapters::runtime::composed::ComposedSchemaRuntime;
-# use dyn_rt::schema::domain::{ConvertOptions, SchemaRuntime};
-# use dyn_rt::schema::error::SchemaError;
+# use dyn_rt::schema::ComposedSchemaRuntime;
+# use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
+# use dyn_rt::schema::SchemaError;
 # let double = handler(|_ctx, args: &dyn_rt::reflect::EntityMap| {
 #     let v = args.get("value").unwrap().reflect_scalar_i64().unwrap();
 #     Ok(entity_map! { "value" => box_reflect(v * 2) })
@@ -83,7 +85,7 @@ let got = block_on(runtime.convert_at(&path, &box_reflect(5i64), &ConvertOptions
 assert_eq!(got.reflect_scalar_i64(), Some(10));
 
 // no entry at $.x and no default slot set -> NoConverter
-let err = block_on(runtime.convert_at(&dyn_rt::path::parse("$.x"), &box_reflect(1i64), &ConvertOptions::new().include_default(true))).unwrap_err();
+let err = block_on(runtime.convert_at(&dyn_rt::path::parse("$.x"), &box_reflect(1i64), &ConvertOptions::new().include_default(true))).err().unwrap();
 assert!(matches!(err, SchemaError::NoConverter { .. }));
 ```
 
@@ -91,13 +93,14 @@ assert!(matches!(err, SchemaError::NoConverter { .. }));
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::notebook_runtime::adapters::runtimes::{FnKernel, fn_ref, handler};
+# use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::path::SetMode;
-# use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
+# use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-# use dyn_rt::schema::adapters::runtime::composed::ComposedSchemaRuntime;
-# use dyn_rt::schema::application::{validate_tree, ValidateOptions};
-# use dyn_rt::schema::domain::SchemaRuntime;
+# use dyn_rt::schema::ComposedSchemaRuntime;
+# use dyn_rt::schema::{validate_tree, ValidateOptions};
+# use dyn_rt::schema::SchemaRuntime;
 // a validator at $..b (descent): value must be >= 0
 let kernel = FnKernel::new().register(
     "non_negative",
@@ -137,7 +140,7 @@ assert!(validate_by_type_info(&box_reflect(1i64), type_info::<i64>(), "$.a").is_
 ## Text deserialization (feature `deser`)
 
 ```rust
-use dyn_rt::schema::from_json_str; // also from_yaml_str, from_toml_str
+use dyn_rt::schema::deser::from_json_str; // also from_yaml_str, from_toml_str
 
 let parsed = from_json_str(r#"{"a": 1, "b": "x"}"#).unwrap(); // Box<dyn Reflect>
 // convert/validate the parsed value via the registry use cases above

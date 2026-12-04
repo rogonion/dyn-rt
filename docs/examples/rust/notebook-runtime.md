@@ -69,7 +69,7 @@ impl KernelDispatcher for EchoDispatcher {
     }
 
     // the descriptor rides on the PORT (default method): id/kind + the schemes,
-    // contracts, languages this dispatcher serves — used by polyglot routing
+    // contracts, languages this dispatcher serves — used by hint routing
     fn descriptor(&self) -> EntityMap {
         entity_map! {
             DESC_ID => "echo".to_string(),
@@ -298,7 +298,8 @@ never JSON-representable, so such references cannot cross a wire boundary.
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, fn_inline, handler};
+use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_notebook_runtime::adapters::runtimes::fn_inline;
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new().into_runtime(); // empty registry — the handler rides in the reference
@@ -314,14 +315,21 @@ assert_eq!(result.get_i64("value"), Some(42));
 
 Every port has a stable `id()` (`FnLocator`/`FnKernel`: `"fn"`, the file-store
 locator: `"notebook-file-store"`, …) and a `descriptor()` (`{id, kind, schemes?,
-contracts?, languages?}`). References may carry OPTIONAL ordered hint arrays
-`locators: [id, …]` / `kernels: [id, …]`; locators copy them into the resolved
-cell (`metadata.dynrt.locators` / `.kernels`) and the polyglot routers use them
-to pick the sub-port, stamping the resolved ids at `metadata.dynrt.locator` /
-`metadata.dynrt.kernel` so the choice is introspectable all the way to
-`execute`. The ready-made polyglot wiring (`PolyglotLocator`,
-`PolyglotKernelDispatcher`, and the path-keyed registry on top) lives in the
-**path-notebook** module — see [path-notebook.md](path-notebook.md).
+contracts?, languages?, tags?, capabilities?}`). Routing lives in the ONE
+default runtime, `ComposedNotebookRuntime` (ADR 0011 amendment 11): it IS the
+`Locator` + `KernelDispatcher` registry — `register_locator` /
+`register_kernel` / `list_*` / `set_default_*` / `unregister_*` on the
+`NotebookRuntime` port (default bodies return `NotImplemented`, so a plain
+single-port runtime stays valid). References may carry OPTIONAL ordered hint
+arrays `locators: [id, …]` / `kernels: [id, …]` (plus `scheme`, `language`,
+`tags`, `capabilities` — array order = importance, then the default port);
+locators copy them into the resolved cell (`metadata.dynrt.locators` /
+`.kernels`) and the runtime uses them to pick the sub-port, stamping the
+resolved ids at `metadata.dynrt.locator` / `metadata.dynrt.kernel` so the
+choice is introspectable all the way to `execute`. To share ONE kernel
+instance across several runtimes, wrap it in `SharedDispatcher`
+(`adapters::runtimes::SharedDispatcher`). The path-keyed registry on top
+lives in the **path-notebook** module — see [path-notebook.md](path-notebook.md).
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};

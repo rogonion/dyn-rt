@@ -1,15 +1,18 @@
 //! Runtime compositions and the callable-cell contract vocabulary: `composed`
 //! is the DEFAULT runtime provider adapter (the registry runtime, ADR 0011
-//! amendment 11); `testkit` is the in-memory mock. The `Handler` trait +
+//! amendment 11); `shared` shares ONE kernel (`Rc`) across several runtimes;
+//! `testkit` is the in-memory mock. The `Handler` trait +
 //! `handler`/`fn_ref`/`fn_inline` helpers below are the callable-cell contract
 //! (`dynrt.fn` / `dynrt.handler` are part of the extended nbformat vocabulary, so
 //! they stay here); the fn locator/kernel/runtime live in the `dyn-rt-fn` crate
 //! (ADR 0011 amendment 12).
 
 pub mod composed;
+pub mod shared;
 pub mod testkit;
 
 pub use composed::ComposedNotebookRuntime;
+pub use shared::SharedDispatcher;
 
 use std::any::Any;
 use std::fmt;

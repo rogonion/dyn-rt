@@ -1,6 +1,7 @@
 //! `ComposedPathNotebookRuntime`: the ready-made [`PathNotebookRegistry`]
 //! adapter — a `ComposedPathRegistry<EntityMap>` of references plus a
-//! `ComposedNotebookRuntime`, wired to the ref/polyglot adapters by default.
+//! `ComposedNotebookRuntime` (the one default runtime, which does the hint
+//! routing itself).
 
 use dyn_rt_fn::FnKernel;
 use dyn_rt_notebook_runtime::adapters::runtimes::ComposedNotebookRuntime;

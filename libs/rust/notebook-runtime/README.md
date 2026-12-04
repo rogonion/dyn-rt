@@ -27,7 +27,7 @@ Highly concurrent multi-threaded execution is an ADAPTER concern, with two expec
 
 ## Use cases
 
-Notebook UIs (play one cell = one `run`; play all = loop `run`; the UI's dispatcher adapter keeps the notebook object with executions/outputs) · job/workflow systems (one `run` triggers a DAG underneath) · polyglot runtimes (route on port `id()`s + the `locator`/`dispatcher` reference keys + `metadata.dynrt.kernel` hints — mix JS/Python/Rust-script kernels and in-program rust functions in one runtime) · in-program function/hook systems (the `FnRuntime` below — e.g. schema validators/converters, metadatamodel hooks, UI event handlers like `on:input`, custom charts) · game modding · remote execution (locator fetches, dispatcher executes in a VM).
+Notebook UIs (play one cell = one `run`; play all = loop `run`; the UI's dispatcher adapter keeps the notebook object with executions/outputs) · job/workflow systems (one `run` triggers a DAG underneath) · polyglot runtimes (route on port `id()`s + the `locator`/`dispatcher` reference keys + `metadata.dynrt.kernel` hints — mix JS/Python/Rust-script kernels and in-program rust functions in one runtime) · in-program function/hook systems (the `dyn-rt-fn` crate below — e.g. schema validators/converters, metadatamodel hooks, UI event handlers like `on:input`, custom charts) · game modding · remote execution (locator fetches, dispatcher executes in a VM).
 
 ## Building a custom runtime
 
@@ -39,9 +39,9 @@ Implement the ports, then either compose them with the reference adapter or impl
 4. Errors: the base enums are `#[non_exhaustive]`; box your own adapter error enum into `Adapter(Box<dyn Error>)` (downcast via `Error::source()`). The layers have distinct error enums: `LocatorError`, `KernelDispatcherError`, `NotebookCellExecutorError`, `NotebookRuntimeError`.
 5. Compose: `ComposedNotebookRuntime::new(locator, dispatcher)` gives you a `NotebookRuntime` provider — `run(&reference)` / `prepare(&reference)`. Or `impl NotebookRuntime` yourself and return your own `&dyn NotebookCellExecutor` from `cell_executor()` (the `set_*` methods let callers override any of the three ports later).
 
-## The FnRuntime (in-program Rust functions)
+## The fn backend (in-program Rust functions, crate `dyn-rt-fn`)
 
-`adapters::runtimes::FnRuntime` bundles a standalone `FnLocator` + `FnKernel` (both public fields, so a polyglot runtime can mix them with other ports). Features:
+The `dyn-rt-fn` crate (ADR 0011 amendment 12) ships `FnRuntime`, which bundles a standalone `FnLocator` + `FnKernel` (both public fields, so the default registry runtime can mix them with other ports). Features:
 
 - a registry of callable handlers under one constant signature — `Handler::call(ctx, args) -> Result<EntityMap, KernelDispatcherError>`; `handler(closure)` wraps sync closures, custom structs `impl Handler` for async context lookups
 - `register(slug, required_args, handler)`; references `{fn: slug, args: {...}}` resolve to callable cells; missing required arg → `FnError::MissingArg`; unknown slug → `NotFound`; script cells → explicit `unsupported_signature`, never a fallback
@@ -51,7 +51,9 @@ Implement the ports, then either compose them with the reference adapter or impl
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{FnRuntime, REF_ARGS, REF_FN, handler};
+use dyn_rt_fn::FnRuntime;
+use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
 let runtime = FnRuntime::new()
@@ -70,7 +72,7 @@ assert_eq!(result.get_i64("value"), Some(3));
 
 More examples (custom runtime, capabilities, hooks, errors, `.ipynb` file store): `docs/examples/rust/notebook-runtime.md`.
 
-Layout: `src/domain/` (entity map, port traits — `Locator`/`KernelDispatcher`/`Context`/`NotebookCellExecutor`/`NotebookRuntime` — wire-contract keys, extensible base errors), `src/adapters/` organized by port — `locators/` (notebook-file-store, fn), `kernels/` (fn), `contexts/` (map, overlay), `runtimes/` (`ComposedNotebookRuntime` reference provider, testkit mock, `FnRuntime` bundle) — plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`). No application layer: the ports' default methods carry the one-cell pipeline.
+Layout: `src/domain/` (entity map, port traits organized by port — `Locator`/`KernelDispatcher`/`Context`/`NotebookCellExecutor`/`NotebookRuntime` — wire-contract keys, extensible base errors), `src/adapters/` organized by port — `locators/` (notebook-file-store), `contexts/` (map, overlay), `runtimes/` (`ComposedNotebookRuntime` — the ONE default registry runtime, which also routes on the hint arrays itself; `SharedDispatcher` shares one kernel across runtimes; the testkit mock) — plus flat helpers (`nbformat`, `hooks`, `keys`, `kind`, `run`, `block_on`). The fn locator/kernel/runtime live in the `dyn-rt-fn` crate. No application layer: the ports' default methods carry the one-cell pipeline.
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE at the repo root).
 

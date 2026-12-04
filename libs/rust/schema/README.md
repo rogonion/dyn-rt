@@ -7,10 +7,10 @@ use dyn_rt::notebook_runtime::adapters::block_on::block_on; // tests; or your ow
 use dyn_rt::fn_backend::FnKernel;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
+use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
-use dyn_rt::schema::adapters::runtime::composed::ComposedSchemaRuntime;
-use dyn_rt::schema::domain::{ConvertOptions, SchemaRuntime};
+use dyn_rt::schema::ComposedSchemaRuntime;
+use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
 
 // a converter entry at $.price: dollars -> cents
 let kernel = FnKernel::new().register(

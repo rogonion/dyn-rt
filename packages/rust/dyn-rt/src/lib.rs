@@ -124,6 +124,7 @@ pub mod path_notebook {
     //! (`{scheme, …props, locators?, kernels?}`) executed through a
     //! `NotebookRuntime`, with the `PathNotebookRegistry` port (default
     //! `references_at`/`reference_at`/`run_at` use cases + an explicit
-    //! default slot) and the `cell_ref`/`polyglot`/`composed` adapters.
+    //! default slot) and the `cell_ref`/`composed` adapters (routing lives in
+    //! notebook-runtime's default `ComposedNotebookRuntime`).
     pub use dyn_rt_path_notebook::*;
 }

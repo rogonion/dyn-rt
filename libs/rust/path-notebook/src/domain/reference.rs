@@ -3,9 +3,10 @@
 //! resolves into a cell. Standard keys (re-exported from notebook-runtime's
 //! key registry): `scheme` (how to resolve), scheme-specific props (`fn`,
 //! `args`, `cell`, `uri`, …), and the OPTIONAL ordered routing hints `locators`
-//! / `kernels` (arrays of port `id()`s) which the polyglot adapters route on
-//! and which are stamped into the cell (`metadata.dynrt.locators`/`kernels`)
-//! so they track all the way to `execute`.
+//! / `kernels` (arrays of port `id()`s) which the default runtime
+//! (`ComposedNotebookRuntime`) routes on and which are stamped into the cell
+//! (`metadata.dynrt.locators`/`kernels`) so they track all the way to
+//! `execute`.
 
 use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS, REF_SCHEME};
 
