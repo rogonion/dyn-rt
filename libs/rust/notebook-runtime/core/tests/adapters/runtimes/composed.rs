@@ -826,7 +826,7 @@ fn registry_runtime_cases() {
         (
             Some("register/list/unregister/set_default on sources and kernels".to_string()),
             || {
-                let mut rt = ComposedNotebookRuntime::new();
+                let rt = ComposedNotebookRuntime::new();
                 rt.register_source(Box::new(MockSource::new())).ok()?;
                 rt.register_kernel(Box::new(MockKernel::new())).ok()?;
                 if rt.list_sources().ok()?.len() != 1 || rt.list_kernels().ok()?.len() != 1 {
@@ -852,7 +852,7 @@ fn registry_runtime_cases() {
                     tags: vec!["special".to_string()],
                     inner: MockKernel::new(),
                 };
-                let mut rt = ComposedNotebookRuntime::with(MockSource::new(), MockKernel::new());
+                let rt = ComposedNotebookRuntime::with(MockSource::new(), MockKernel::new());
                 rt.register_kernel(Box::new(tagged)).ok()?;
                 let mut dynrt = EntityMap::new();
                 dynrt.insert(DYNRT_TAGS, box_reflect(vec!["special".to_string()]));

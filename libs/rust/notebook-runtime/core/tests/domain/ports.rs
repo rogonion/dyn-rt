@@ -207,7 +207,7 @@ impl dyn_rt_notebook_runtime::domain::NotebookRuntime for StubRuntime {
 #[test]
 fn optional_port_methods_default_to_not_implemented() {
     use dyn_rt_notebook_runtime::domain::NotebookRuntime;
-    let mut rt = StubRuntime {
+    let rt = StubRuntime {
         source: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockSource::new(),
         contents: dyn_rt_notebook_runtime::adapters::runtimes::testkit::MockContents::new(),
         kernels: dyn_rt_notebook_runtime::adapters::dispatchers::KernelRegistry::with(

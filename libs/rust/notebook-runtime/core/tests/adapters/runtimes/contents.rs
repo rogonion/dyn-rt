@@ -52,7 +52,7 @@ fn runtime_with(
     contents: Vec<MockContents>,
     default_contents: Option<&str>,
 ) -> ComposedNotebookRuntime {
-    let mut runtime = ComposedNotebookRuntime::with(source, kernel);
+    let runtime = ComposedNotebookRuntime::with(source, kernel);
     for contents in contents {
         runtime
             .register_contents(Box::new(contents))
@@ -241,7 +241,7 @@ fn contents_router_cases() {
                     .to_string(),
             ),
             run: Box::new(|| {
-                let mut runtime = ComposedNotebookRuntime::new();
+                let runtime = ComposedNotebookRuntime::new();
                 runtime
                     .register_contents(Box::new(MockContents::new()))
                     .expect("register");
@@ -268,7 +268,7 @@ fn contents_router_cases() {
                 "unregister_contents removes it and clears it as default; unknown id errors".to_string(),
             ),
             run: Box::new(|| {
-                let mut runtime = ComposedNotebookRuntime::new();
+                let runtime = ComposedNotebookRuntime::new();
                 runtime
                     .register_contents(Box::new(MockContents::new()))
                     .expect("register");
@@ -330,7 +330,7 @@ fn contents_router_cases() {
                     "c1".to_string(),
                     cell_with_dynrt("from-hint", entity_map! {}),
                 );
-                let mut runtime = ComposedNotebookRuntime::new();
+                let runtime = ComposedNotebookRuntime::new();
                 runtime.register_contents(Box::new(contents)).expect("register");
                 // unknown hints are skipped; the first REGISTERED hint wins
                 let reference = entity_map! {

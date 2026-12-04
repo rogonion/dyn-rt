@@ -355,6 +355,32 @@ fn composed_runtime_cases() {
             },
             test_title = "set_provider override is visible to the runtime use cases"
         ),
+        composed_case!(
+            || {
+                // with_fn wires ONE shared default NotebookRuntime for BOTH
+                // registries (schema overrides the contents port, never the runtime)
+                let runtime = ComposedSchemaRuntime::with_fn(FnSource::new().register(
+                    "double",
+                    &["value"],
+                    double(),
+                ));
+                let via_validators = runtime.provider().validators().runtime() as *const _;
+                let via_converters = runtime.provider().converters().runtime() as *const _;
+                if !std::ptr::eq(via_validators, via_converters) {
+                    return Err("validators and converters should share ONE runtime".to_string());
+                }
+                if !std::ptr::eq(via_validators, runtime.runtime() as *const _) {
+                    return Err(
+                        "ComposedSchemaRuntime::runtime() should be that same runtime".to_string(),
+                    );
+                }
+                Ok(
+                    "with_fn shares one default ComposedNotebookRuntime across both registries"
+                        .to_string(),
+                )
+            },
+            test_title = "with_fn shares ONE default NotebookRuntime between the two registries (ADR 0011 amd 20)"
+        ),
     ];
 
     let mut report = TestReport::new(

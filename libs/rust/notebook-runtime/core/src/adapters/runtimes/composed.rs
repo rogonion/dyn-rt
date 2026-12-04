@@ -155,15 +155,12 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         self.custom_executor = Some(executor);
     }
 
-    fn register_source(
-        &mut self,
-        source: Box<dyn SourceService>,
-    ) -> Result<(), NotebookRuntimeError> {
+    fn register_source(&self, source: Box<dyn SourceService>) -> Result<(), NotebookRuntimeError> {
         self.sources.register(source);
         Ok(())
     }
 
-    fn unregister_source(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+    fn unregister_source(&self, id: &str) -> Result<(), NotebookRuntimeError> {
         if self.sources.unregister(id) {
             Ok(())
         } else {
@@ -177,21 +174,21 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         Ok(self.sources.list())
     }
 
-    fn set_default_source(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+    fn set_default_source(&self, id: &str) -> Result<(), NotebookRuntimeError> {
         self.sources
             .set_default(id)
             .map_err(NotebookRuntimeError::Source)
     }
 
     fn register_contents(
-        &mut self,
+        &self,
         contents: Box<dyn ContentsService>,
     ) -> Result<(), NotebookRuntimeError> {
         self.contents.register_boxed(contents);
         Ok(())
     }
 
-    fn unregister_contents(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+    fn unregister_contents(&self, id: &str) -> Result<(), NotebookRuntimeError> {
         if self.contents.unregister(id) {
             Ok(())
         } else {
@@ -205,18 +202,18 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         Ok(self.contents.list())
     }
 
-    fn set_default_contents(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+    fn set_default_contents(&self, id: &str) -> Result<(), NotebookRuntimeError> {
         self.contents
             .set_default(id)
             .map_err(NotebookRuntimeError::Contents)
     }
 
-    fn register_kernel(&mut self, kernel: Box<dyn Kernel>) -> Result<(), NotebookRuntimeError> {
+    fn register_kernel(&self, kernel: Box<dyn Kernel>) -> Result<(), NotebookRuntimeError> {
         self.kernels.register_boxed(kernel);
         Ok(())
     }
 
-    fn unregister_kernel(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+    fn unregister_kernel(&self, id: &str) -> Result<(), NotebookRuntimeError> {
         if self.kernels.unregister(id) {
             Ok(())
         } else {
@@ -230,7 +227,7 @@ impl NotebookRuntime for ComposedNotebookRuntime {
         Ok(self.kernels.list())
     }
 
-    fn set_default_kernel(&mut self, id: &str) -> Result<(), NotebookRuntimeError> {
+    fn set_default_kernel(&self, id: &str) -> Result<(), NotebookRuntimeError> {
         self.kernels
             .set_default(id)
             .map_err(NotebookRuntimeError::Dispatcher)

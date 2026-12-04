@@ -10,7 +10,7 @@ Module crate: `dyn-rt-jsonpath-notebook` (`libs/rust/notebook-runtime/jsonpath-n
 | `PathContentsService`         | the PORT (domain, extends the core `ContentsService`): `with_registry` / `with_registry_mut` + `runtime()` + default use cases `references_at` / `reference_at` / `cell_at` / `run_at` — no application layer                                           |
 | `ComposedPathContentsService` | the ready-made wiring: the path store + the one default `ComposedNotebookRuntime`; `new(source, kernel)` takes ANY `SourceService` + `Kernel` (e.g. rust-fn's `FnSource` + `FnKernel`, or a remote pair) — jsonpath-notebook knows nothing about either |
 
-jsonpath-notebook ships **no source, no kernel, and no router of its own**: hint routing (the `sources` / `contents` / `kernels` arrays, then `scheme`, `language`, `tags`, `capabilities`, then the default port) is done by notebook-runtime's default registries inside `ComposedNotebookRuntime` (ADR 0011 amendments 11/19), which the contents adapter holds — reachable via `runtime()` / `runtime_mut()` (`register_source` / `register_contents` / `register_kernel` / `set_default_*`). Sources/kernels come from elsewhere: core's `CellRefSource` (id `cell-ref`, serves inline `cell` references) or a backend crate like rust-fn. The resolved ids are stamped at `metadata.dynrt.source` / `.content` / `.kernel`.
+jsonpath-notebook ships **no source, no kernel, and no router of its own**: hint routing (the `sources` / `contents` / `kernels` arrays, then `scheme`, `language`, `tags`, `capabilities`, then the default port) is done by notebook-runtime's default registries inside `ComposedNotebookRuntime` (ADR 0011 amendments 11/19), which the contents adapter holds — reachable via `runtime()` (`register_source` / `register_contents` / `register_kernel` / `set_default_*`). Sources/kernels come from elsewhere: core's `CellRefSource` (id `cell-ref`, serves inline `cell` references) or a backend crate like rust-fn. The resolved ids are stamped at `metadata.dynrt.source` / `.content` / `.kernel`.
 
 A **default is explicit, never a `$` pattern**: `set_default(reference)` sets the default slot; `run_at(path, args, include_default)` triggers it only when no pattern matches. A root-level `$` / `$[*]` entry is just the least specific pattern (ADR 0012).
 
@@ -100,7 +100,7 @@ assert_eq!(out.get_i64("value"), Some(42));
 
 ## Hint routing: the shared default runtime picks the sub-ports
 
-Register extra ports on the registry's runtime (`runtime_mut()`); a reference's `sources` hint picks the source, the `kernels` hint (stamped into the cell) picks the dispatcher at `prepare`, and the resolved ids are stamped on the cell:
+Register extra ports on the registry's runtime (`runtime()` — the registry-like methods take `&self`, so ports are managed through it); a reference's `sources` hint picks the source, the `kernels` hint (stamped into the cell) picks the dispatcher at `prepare`, and the resolved ids are stamped on the cell:
 
 ```rust
 use dyn_rt::rust_fn::{FN_ID, FnSource};
@@ -122,9 +122,9 @@ let fn_source = FnSource::new().register(
 let mut nb = ComposedPathContentsService::new(fn_source.clone(), dyn_rt::rust_fn::FnKernel::new());
 // register the bare fn source (id "fn") on the same shared runtime — its clone
 // SHARES the registry
-nb.runtime_mut().register_source(Box::new(fn_source)).unwrap();
-nb.runtime_mut().register_source(Box::new(CellRefSource::new())).unwrap();
-nb.runtime_mut().set_default_source(CELL_REF_ID).unwrap();
+nb.runtime().register_source(Box::new(fn_source)).unwrap();
+nb.runtime().register_source(Box::new(CellRefSource::new())).unwrap();
+nb.runtime().set_default_source(CELL_REF_ID).unwrap();
 
 // a reference whose sources hint names "fn" routes through the fn source
 let mut reference = fn_ref("mul", entity_map! { "a" => 3i64, "b" => 4i64 });

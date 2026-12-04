@@ -191,7 +191,10 @@ pub trait NotebookRuntime {
         }
     }
 
-    // -- registry-like methods (ADR 0011 amendment 11) ---------------------------
+    // -- registry-like methods (ADR 0011 amendments 11/20) -----------------------
+    // These take `&self` (the registries are interior-mutable), so ONE default
+    // runtime can be SHARED via `Rc` across consumers (e.g. schema's two
+    // registries). The `set_*` override methods stay `&mut self`.
     //
     // OPTIONAL: the default body is a `NotImplemented` adapter error, so a
     // plain single-source/single-kernel runtime stays valid, while a
@@ -202,14 +205,14 @@ pub trait NotebookRuntime {
 
     /// Register a source under its `id()`. Default: `NotImplemented`.
     fn register_source(
-        &mut self,
+        &self,
         _locator: Box<dyn SourceService>,
     ) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("register_source"))
     }
 
     /// Remove the source registered under `id`. Default: `NotImplemented`.
-    fn unregister_source(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+    fn unregister_source(&self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("unregister_source"))
     }
 
@@ -221,20 +224,20 @@ pub trait NotebookRuntime {
 
     /// Set the default source (used when no hint matches). Default:
     /// `NotImplemented`.
-    fn set_default_source(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+    fn set_default_source(&self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("set_default_source"))
     }
 
     /// Register a contents service under its `id()`. Default: `NotImplemented`.
     fn register_contents(
-        &mut self,
+        &self,
         _contents: Box<dyn ContentsService>,
     ) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("register_contents"))
     }
 
     /// Remove the contents service registered under `id`. Default: `NotImplemented`.
-    fn unregister_contents(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+    fn unregister_contents(&self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("unregister_contents"))
     }
 
@@ -247,21 +250,21 @@ pub trait NotebookRuntime {
     /// Set the default contents service (used when no hint matches; lookups
     /// fall back to the source registry when no contents service claims the
     /// reference). Default: `NotImplemented`.
-    fn set_default_contents(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+    fn set_default_contents(&self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("set_default_contents"))
     }
 
     /// Register a kernel under its `id()` (the runtime's kernel registry
     /// dispatches to it). Default: `NotImplemented`.
     fn register_kernel(
-        &mut self,
+        &self,
         _kernel: Box<dyn super::kernel::Kernel>,
     ) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("register_kernel"))
     }
 
     /// Remove the kernel registered under `id`. Default: `NotImplemented`.
-    fn unregister_kernel(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+    fn unregister_kernel(&self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("unregister_kernel"))
     }
 
@@ -272,7 +275,7 @@ pub trait NotebookRuntime {
     }
 
     /// Set the default kernel. Default: `NotImplemented`.
-    fn set_default_kernel(&mut self, _id: &str) -> Result<(), NotebookRuntimeError> {
+    fn set_default_kernel(&self, _id: &str) -> Result<(), NotebookRuntimeError> {
         Err(not_implemented("set_default_kernel"))
     }
 }

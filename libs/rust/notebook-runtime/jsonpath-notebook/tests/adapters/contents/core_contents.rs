@@ -277,7 +277,7 @@ fn path_contents_cases() {
                 )
                 .expect("register");
                 let descriptor = ContentsService::descriptor(&nb);
-                let mut runtime = ComposedNotebookRuntime::new();
+                let runtime = ComposedNotebookRuntime::new();
                 runtime.register_contents(Box::new(nb)).expect("register contents");
                 runtime.set_default_contents(JSONPATH_CONTENTS_ID).expect("default contents");
                 // save a new entry THROUGH the runtime's contents router

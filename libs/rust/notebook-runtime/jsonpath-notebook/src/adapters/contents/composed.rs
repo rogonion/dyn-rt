@@ -10,6 +10,7 @@
 //! manage the path → reference entries; `list` lists them.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use async_trait::async_trait;
 use dyn_rt_jsonpath::adapters::regex_tokenizer::RegexPathTokenizer;
@@ -37,7 +38,7 @@ pub const JSONPATH_CONTENTS_ID: &str = "jsonpath";
 /// does the routing itself.
 pub struct ComposedPathContentsService {
     registry: RefCell<ComposedPathRegistry<EntityMap>>,
-    runtime: ComposedNotebookRuntime,
+    runtime: Rc<ComposedNotebookRuntime>,
     default: Option<EntityMap>,
 }
 
@@ -45,9 +46,18 @@ impl ComposedPathContentsService {
     /// Register `source` + `kernel` into the shared default runtime (both
     /// become its defaults) and wrap them with the path store.
     pub fn new<S: SourceService + 'static, K: Kernel + 'static>(source: S, kernel: K) -> Self {
+        Self::with_shared_runtime(Rc::new(ComposedNotebookRuntime::with(source, kernel)))
+    }
+
+    /// An EMPTY path store adopting an EXISTING (shared) default runtime —
+    /// this is how several consumers (e.g. schema's validator + converter
+    /// registries) share ONE `ComposedNotebookRuntime` instance (ADR 0011
+    /// amendment 20). Ports are managed through `runtime()` (the registry-like
+    /// methods take `&self`).
+    pub fn with_shared_runtime(runtime: Rc<ComposedNotebookRuntime>) -> Self {
         ComposedPathContentsService {
             registry: RefCell::new(ComposedPathRegistry::new()),
-            runtime: ComposedNotebookRuntime::with(source, kernel),
+            runtime,
             default: None,
         }
     }
@@ -88,9 +98,12 @@ impl ComposedPathContentsService {
         self.registry.get_mut()
     }
 
-    /// Mutable access to the underlying runtime (swap ports via `set_*`).
-    pub fn runtime_mut(&mut self) -> &mut ComposedNotebookRuntime {
-        &mut self.runtime
+    /// The one default runtime this contents service executes through (shared
+    /// via `Rc` when built with `with_shared_runtime`). Manage ports through
+    /// its registry-like methods (`register_source` / `register_contents` /
+    /// `register_kernel` / `set_default_*`, all `&self`).
+    pub fn runtime_rc(&self) -> &Rc<ComposedNotebookRuntime> {
+        &self.runtime
     }
 }
 
@@ -201,7 +214,7 @@ impl PathContentsService for ComposedPathContentsService {
     }
 
     fn runtime(&self) -> &dyn NotebookRuntime {
-        &self.runtime
+        &*self.runtime
     }
 
     fn default_reference(&self) -> Option<&EntityMap> {

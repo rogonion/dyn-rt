@@ -1,16 +1,17 @@
 //! `ComposedSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
 //! a `SchemaProvider` holding the two jsonpath-notebook registries (validators,
-//! converters), each a `ComposedPathContentsService`. `with_fn` wires the common
-//! in-process setup: both registries share ONE fn registry (the `FnSource`'s,
-//! shared via clone — ADR 0011 amendment 15) and ONE `FnKernel` (through a
-//! `SharedDispatcher` in each registry's default runtime).
+//! converters), each a `ComposedPathContentsService`. Schema never overrides
+//! `NotebookRuntime`: `with_fn` wires the common in-process setup — both
+//! registries share ONE fn registry (the `FnSource`'s, shared via clone), ONE
+//! `FnKernel` (via `SharedKernel`), and ONE default `ComposedNotebookRuntime`
+//! instance (ADR 0011 amendment 20).
 
 use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 
 #[cfg(feature = "rust-fn")]
 use dyn_rt_jsonpath_notebook::adapters::ComposedPathContentsService;
 #[cfg(feature = "rust-fn")]
-use dyn_rt_notebook_runtime::adapters::runtimes::SharedKernel;
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, SharedKernel};
 #[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::domain::Kernel;
 #[cfg(feature = "rust-fn")]
@@ -75,31 +76,42 @@ impl ComposedSchemaRuntime {
         }
     }
 
+    /// The one default `NotebookRuntime` both registries execute through when
+    /// built via `with_fn`/`with_fn_ports` (schema never overrides
+    /// `NotebookRuntime` — it overrides the CONTENTS port with its two
+    /// registries and adds the `SchemaRuntime` methods on top).
+    pub fn runtime(&self) -> &dyn dyn_rt_notebook_runtime::domain::NotebookRuntime {
+        self.provider().validators().runtime()
+    }
+
     /// The in-process default: both registries resolve `{scheme: "fn", fn: slug,
     /// args}` references through ONE shared fn registry (the `FnSource`'s —
     /// clones share it) and execute the cell-carried pointer with ONE shared
-    /// `FnKernel` (via a `SharedKernel` in each registry's default runtime).
+    /// `FnKernel` — all on ONE shared default `ComposedNotebookRuntime`
+    /// (ADR 0011 amendment 20).
     #[cfg(feature = "rust-fn")]
     pub fn with_fn(fn_source: FnSource) -> Self {
         Self::with_fn_ports(fn_source, FnKernel::new())
     }
 
     /// The in-process setup with a custom fn kernel (e.g. with capabilities):
-    /// same shared fn registry in the source, your kernel executing.
+    /// same shared fn registry in the source, your kernel executing — both
+    /// registries share ONE default runtime instance.
     #[cfg(feature = "rust-fn")]
     pub fn with_fn_ports(fn_source: FnSource, kernel: FnKernel) -> Self {
-        let kernel: Rc<dyn Kernel> = Rc::new(kernel);
+        let kernel: Rc<dyn Kernel> = Rc::new(SharedKernel::new(Rc::new(kernel)));
+        let runtime = Rc::new(ComposedNotebookRuntime::with_contents(
+            fn_source.clone(),
+            fn_source,
+            SharedKernel::new(kernel.clone()),
+        ));
         let make_registry =
-            |source: &FnSource, kernel: &Rc<dyn Kernel>| -> Box<dyn PathContentsService> {
-                Box::new(ComposedPathContentsService::new(
-                    source.clone(),
-                    SharedKernel::new(kernel.clone()),
+            |runtime: &Rc<ComposedNotebookRuntime>| -> Box<dyn PathContentsService> {
+                Box::new(ComposedPathContentsService::with_shared_runtime(
+                    runtime.clone(),
                 ))
             };
-        Self::new(
-            make_registry(&fn_source, &kernel),
-            make_registry(&fn_source, &kernel),
-        )
+        Self::new(make_registry(&runtime), make_registry(&runtime))
     }
 }
 
