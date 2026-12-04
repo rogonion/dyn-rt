@@ -65,3 +65,7 @@ byte-for-byte).
 ## Amendment (2.0 line) — the module is renamed `jsonpath` (`dyn-rt-jsonpath`)
 
 The crate/folder move from `libs/rust/path` to `libs/rust/jsonpath` and the crate is renamed `dyn-rt-jsonpath`; the facade feature `path` is now `jsonpath` (`dyn_rt::jsonpath`). "path" alone was not descriptive next to "jsonpath" (ADR 0011 amendment 14 made the same call for path-notebook → jsonpath-notebook). Type names (`PathRegistry`, `PathEntry`, `RecursiveDescentSegments`, `parse_path`, …) are unchanged — only the module identity. The TS port keeps `path` until its 2.0 mirror lands.
+
+## Amendment — `ComposedPathRegistry` renamed `JsonPathRegistry`
+
+The default `PathRegistry` adapter drops the `Composed*` qualifier: `ComposedPathRegistry` → `JsonPathRegistry` (file `adapters/composed_registry.rs` → `adapters/jsonpath_registry.rs`, tests mirror; the port trait stays `PathRegistry<V>`). See ADR 0011 amendment 21 for the full rename map.
