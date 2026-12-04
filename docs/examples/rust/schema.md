@@ -2,11 +2,11 @@
 
 Module crate: `dyn-rt-schema` (`libs/rust/schema`), facade `dyn_rt::schema`.
 Feature `schema` (in `default`); the in-process fn wiring needs feature
-`schema-fn` (+ `path-notebook`, `notebook-runtime`); text deserialization
+`schema-rust-fn` (+ `jsonpath-notebook`, `notebook-runtime`); text deserialization
 adapters need feature `deser`.
 
 Per ADR 0014 the schema module has no entity tree: it is **converter and
-validator registries keyed by JSONPath** — path-notebook registries (a
+validator registries keyed by JSONPath** — jsonpath-notebook registries (a
 `PathRegistry` of locator references + the executing notebook runtime), driven
 through a `SchemaRuntime` port whose `validate_at` / `convert_at` use cases are
 default methods on the port. Matching is closest-first by path score (exact >
@@ -21,10 +21,10 @@ real app you would use your own executor.
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::rust_fn::FnKernel;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
+use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
@@ -56,10 +56,10 @@ returns `{value: converted}` (or the whole entity), a validator returns
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::fn_backend::FnKernel;
+# use dyn_rt::rust_fn::FnKernel;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::path::SetMode;
-# use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
+# use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 # use dyn_rt::schema::ComposedSchemaRuntime;
 # use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
@@ -93,10 +93,10 @@ assert!(matches!(err, SchemaError::NoConverter { .. }));
 
 ```rust
 # use dyn_rt::notebook_runtime::adapters::block_on::block_on;
-# use dyn_rt::fn_backend::FnKernel;
+# use dyn_rt::rust_fn::FnKernel;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 # use dyn_rt::path::SetMode;
-# use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
+# use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 # use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 # use dyn_rt::schema::ComposedSchemaRuntime;
 # use dyn_rt::schema::{validate_tree, ValidateOptions};

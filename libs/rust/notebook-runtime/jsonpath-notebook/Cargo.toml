@@ -1,0 +1,21 @@
+[package]
+name = "dyn-rt-jsonpath-notebook"
+description = "dyn-rt jsonpath-notebook module: the standard for JSONPath-keyed locator references — a PathRegistry of references executed through a NotebookRuntime, with the cell-ref locator and composed registry adapters."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[dependencies]
+dyn-rt-path = { path = "../../path", version = "2.0.0" }
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-notebook-runtime = { path = "../core", version = "2.0.0" }
+dyn-rt-rust-fn = { path = "../rust-fn", version = "2.0.0" }
+# async_trait(?Send) desugars async fns in traits into boxed futures — a
+# std-only-underneath helper crate, allowed in domain per ADR 0002 (amended)
+async-trait = "0.1"
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }

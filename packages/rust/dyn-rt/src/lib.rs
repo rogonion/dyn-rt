@@ -57,7 +57,7 @@ pub mod path {
 #[cfg(feature = "schema")]
 pub mod schema {
     //! The schema module (ADR 0014): converter/validator registries keyed by
-    //! JSONPath (ports over path-notebook), a schema runtime that executes
+    //! JSONPath (ports over jsonpath-notebook), a schema runtime that executes
     //! them (`validate_at`/`convert_at`), the default TypeInfo converter/
     //! validator + tree walks (application), and the composed + deser
     //! adapters.
@@ -109,22 +109,24 @@ pub mod notebook_runtime {
     pub use dyn_rt_notebook_runtime::*;
 }
 
-#[cfg(feature = "fn-backend")]
-pub mod fn_backend {
-    //! The fn backend module (ADR 0011 amendment 12): the in-program Rust fn
-    //! runtime as its own crate — `FnLocator`, `FnKernel`, `FnRuntime` —
-    //! registered into the shared default `ComposedNotebookRuntime`.
-    pub use dyn_rt_fn::*;
+#[cfg(feature = "rust-fn")]
+pub mod rust_fn {
+    //! The rust-fn backend crate (ADR 0011 amendment 12): the in-program Rust
+    //! fn execution — `FnLocator` (owns the fn registry; resolves fn references
+    //! to cells carrying the function pointer), `FnKernel` (executes the
+    //! pointer), `FnRuntime` bundle — registered into the shared default
+    //! `ComposedNotebookRuntime`.
+    pub use dyn_rt_rust_fn::*;
 }
 
-#[cfg(feature = "path-notebook")]
-pub mod path_notebook {
-    //! The path-notebook module (ADR 0013): the standard for path-keyed
+#[cfg(feature = "jsonpath-notebook")]
+pub mod jsonpath_notebook {
+    //! The jsonpath-notebook module (ADR 0013): the standard for JSONPath-keyed
     //! locator references — a `PathRegistry<EntityMap>` of references
     //! (`{scheme, …props, locators?, kernels?}`) executed through a
     //! `NotebookRuntime`, with the `PathNotebookRegistry` port (default
     //! `references_at`/`reference_at`/`run_at` use cases + an explicit
     //! default slot) and the `cell_ref`/`composed` adapters (routing lives in
     //! notebook-runtime's default `ComposedNotebookRuntime`).
-    pub use dyn_rt_path_notebook::*;
+    pub use dyn_rt_jsonpath_notebook::*;
 }

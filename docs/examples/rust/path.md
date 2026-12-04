@@ -167,7 +167,7 @@ longer patterns win. Matching is kind-aware: an `Index` pattern never matches
 a `Key` segment, a `Wildcard` matches either, a `Slice` counts as a wildcard
 (coarse range check). Note: a root-level pattern is NOT a "default" — `$` is
 the root object, an ordinary path; a default is whatever the consumer
-explicitly designates (e.g. the default slot in [path-notebook.md](path-notebook.md)),
+explicitly designates (e.g. the default slot in [jsonpath-notebook.md](jsonpath-notebook.md)),
 never inferred from `$` or `*`.
 
 ```rust

@@ -7,14 +7,14 @@
 mod common;
 
 use common::fn_registry_with;
-use dyn_rt_fn::FnKernel;
+use dyn_rt_jsonpath_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::runtimes::handler;
 use dyn_rt_notebook_runtime::domain::KernelDispatcherError;
 use dyn_rt_path::RegexPathTokenizer;
 use dyn_rt_path::application::parse_path;
-use dyn_rt_path_notebook::adapters::registry::composed::ComposedPathNotebookRuntime;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
+use dyn_rt_rust_fn::FnKernel;
 use dyn_rt_schema::adapters::runtime::composed::ComposedSchemaRuntime;
 use dyn_rt_schema::application::{convert_tree, validate_tree};
 use dyn_rt_schema::domain::{ConvertOptions, ValidateOptions};

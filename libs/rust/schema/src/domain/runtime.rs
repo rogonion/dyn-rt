@@ -21,7 +21,7 @@ use super::provider::SchemaProvider;
 use super::reference::{
     ConvertOptions, ValidateOptions, ValidationOutcome, entry_args, is_invalid, result_value,
 };
-use dyn_rt_path_notebook::domain::PathNotebookRegistry;
+use dyn_rt_jsonpath_notebook::domain::PathNotebookRegistry;
 
 /// tree walks live in `application::walk`.
 #[async_trait(?Send)]

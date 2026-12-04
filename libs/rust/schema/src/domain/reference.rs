@@ -1,8 +1,8 @@
 //! The shared ENTRY CONTRACT of the schema module (ADR 0014) — the vocabulary
 //! every registry entry (a converter/validator handler) agrees on, like
-//! path-notebook's `domain::reference`:
+//! jsonpath-notebook's `domain::reference`:
 //!
-//! Entry conventions: every entry is a path-notebook locator reference
+//! Entry conventions: every entry is a jsonpath-notebook locator reference
 //! executed via `run_with_args(reference, entry_args(path, value))` — args
 //! carry `value` (the data at the path) and `path` (canonical JSONPath). A
 //! validator returns `Ok(entity)` (invalid when the entity carries

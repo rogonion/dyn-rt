@@ -17,8 +17,8 @@ ports.
 
 ## Decision
 
-- **New module `path-notebook`** — crate `dyn-rt-path-notebook`, façade feature
-  `path-notebook` / `dyn_rt::path_notebook`. Deps point inward:
+- **New module `path-notebook`** — crate `dyn-rt-jsonpath-notebook`, façade feature
+  `path-notebook` / `dyn_rt::jsonpath_notebook`. Deps point inward:
   `path` + `reflect` + `notebook-runtime`. Hexagon inside; the port's use cases
   are default methods on the port (no application layer).
 - **A reference is the registry VALUE** (`PathRegistry<EntityMap>`): an open
@@ -81,6 +81,10 @@ ports.
 
 `PathNotebookRegistry` gains a provided `run_at_events(path, args, include_default, sink)` — identical resolution to `run_at` (shared `resolve_reference` helper), but the execution streams `OutputEvent`s into the sink via `NotebookRuntime::run_events` / `run_with_args_events` (ADR 0011 amendment 10). `PolyglotKernelDispatcher` overrides `execute_events` to delegate to the resolved sub-dispatcher, so the fn kernel's streaming override is honored through the polyglot router.
 
-## Amendment 4 (same day) — polyglot router adapters removed; fn backend in `dyn-rt-fn`
+## Amendment 4 (same day) — polyglot router adapters removed; fn backend in `dyn-rt-rust-fn`
 
-The `adapters/polyglot.rs` routers (`PolyglotLocator`/`PolyglotKernelDispatcher`) and their test suite are deleted: since ADR 0011 amendment 11 the hint routing (ordered `locators`/`kernels` id arrays, then `scheme`/`language`/`tags`/`capabilities`, then the default) lives in notebook-runtime's one default runtime, `ComposedNotebookRuntime`, which `ComposedPathNotebookRuntime` holds and exposes via `runtime()`/`runtime_mut()`. The module now ships exactly two adapters, one per port it implements: `locators/cell_ref.rs` (`CellRefLocator`) and `registry/composed.rs` (`ComposedPathNotebookRuntime`); `with_fn_kernel` is `ComposedNotebookRuntime::with(CellRefLocator::new(), fn_kernel)`. The fn locator/kernel/runtime moved to the `dyn-rt-fn` crate (ADR 0011 amendment 12); to share one `FnKernel` between several registries, register a `SharedDispatcher` (ADR 0011 amendment 13) — this is what schema's `ComposedSchemaRuntime::with_fn_kernel` does for its validator and converter registries.
+The `adapters/polyglot.rs` routers (`PolyglotLocator`/`PolyglotKernelDispatcher`) and their test suite are deleted: since ADR 0011 amendment 11 the hint routing (ordered `locators`/`kernels` id arrays, then `scheme`/`language`/`tags`/`capabilities`, then the default) lives in notebook-runtime's one default runtime, `ComposedNotebookRuntime`, which `ComposedPathNotebookRuntime` holds and exposes via `runtime()`/`runtime_mut()`. The module now ships exactly two adapters, one per port it implements: `locators/cell_ref.rs` (`CellRefLocator`) and `registry/composed.rs` (`ComposedPathNotebookRuntime`); `with_fn_kernel` is `ComposedNotebookRuntime::with(CellRefLocator::new(), fn_kernel)`. The fn locator/kernel/runtime moved to the `dyn-rt-rust-fn` crate (ADR 0011 amendment 12); to share one `FnKernel` between several registries, register a `SharedDispatcher` (ADR 0011 amendment 13) — this is what schema's `ComposedSchemaRuntime::with_fn_kernel` does for its validator and converter registries.
+
+## Amendment 5 (same day) — crate renamed to `dyn-rt-jsonpath-notebook`
+
+The module moves to `libs/rust/notebook-runtime/jsonpath-notebook` and is renamed `dyn-rt-jsonpath-notebook` (facade feature `jsonpath-notebook`, module `dyn_rt::jsonpath_notebook`; ADR 0011 amendment 14): "path-notebook" was not descriptive next to "jsonpath" — the registry keys are JSONPath patterns. `docs/examples/rust/path-notebook.md` is now `docs/examples/rust/jsonpath-notebook.md`. Whether the `path` module itself becomes `dyn-rt-jsonpath` is left open (it would ripple through every module's facade path).

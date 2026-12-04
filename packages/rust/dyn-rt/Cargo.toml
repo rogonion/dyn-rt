@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt"
-description = "dyn-rt dynamic runtime: one crate, per-module features (ADR 0003/0007/0016). Modules: path, schema, manipulation, reflect, metadatamodel, notebook-runtime, path-notebook. JSON values are serde_json::Value via reflect's serde-json adapter; there is no built-in JSON value model anymore (ADR 0016 overrules ADR 0010)."
+description = "dyn-rt dynamic runtime: one crate, per-module features (ADR 0003/0007/0016). Modules: path, schema, manipulation, reflect, metadatamodel, and the notebook-runtime group (core + rust-fn + jsonpath-notebook). JSON values are serde_json::Value via reflect's serde-json adapter; there is no built-in JSON value model anymore (ADR 0016 overrules ADR 0010)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,7 +18,7 @@ manipulation = ["dep:dyn-rt-manipulation", "schema", "reflect"]
 deser = ["dep:dyn-rt-schema", "dyn-rt-schema/deser"]
 # schema converter/validator registries executed in-process through the
 # notebook-runtime fn kernel (ADR 0014: ComposedSchemaRuntime::with_fn_kernel)
-schema-fn = ["schema", "notebook-runtime", "fn-backend", "path-notebook", "dyn-rt-schema/fn"]
+schema-rust-fn = ["schema", "notebook-runtime", "rust-fn", "jsonpath-notebook", "dyn-rt-schema/rust-fn"]
 reflect = ["dep:dyn-rt-reflect"]
 # serde_json::Value as a reflected JSON value (the JSON representation in
 # the Rust ports; serde stays in adapters per ADR 0002)
@@ -32,27 +32,27 @@ notebook-runtime = ["dep:dyn-rt-notebook-runtime", "reflect"]
 # schema validation (pulls serde_json + jsonschema, adapters only)
 notebook-runtime-file-store = ["notebook-runtime", "dyn-rt-notebook-runtime/file-store"]
 # the fn backend module (ADR 0011 amendment 12): FnLocator/FnKernel/FnRuntime
-fn-backend = ["dep:dyn-rt-fn", "notebook-runtime"]
-# the path-notebook module (ADR 0013): the standard for path-keyed locator
+rust-fn = ["dep:dyn-rt-rust-fn", "notebook-runtime"]
+# the jsonpath-notebook module (ADR 0013): the standard for JSONPath-keyed locator
 # references — a PathRegistry of references executed through a NotebookRuntime
-path-notebook = ["dep:dyn-rt-path-notebook", "notebook-runtime", "path"]
+jsonpath-notebook = ["dep:dyn-rt-jsonpath-notebook", "notebook-runtime", "path"]
 
 [[example]]
 name = "schema_deser"
-required-features = ["deser", "schema-fn", "path-notebook"]
+required-features = ["deser", "schema-rust-fn", "jsonpath-notebook"]
 
 [[example]]
 name = "modules"
-required-features = ["metadatamodel", "schema-fn", "path-notebook"]
+required-features = ["metadatamodel", "schema-rust-fn", "jsonpath-notebook"]
 
 [dependencies]
 dyn-rt-manipulation = { path = "../../../libs/rust/manipulation", version = "2.0.0", optional = true }
 dyn-rt-path = { path = "../../../libs/rust/path", version = "2.0.0", optional = true }
 dyn-rt-schema = { path = "../../../libs/rust/schema", version = "2.0.0", optional = true }
 dyn-rt-metadatamodel = { path = "../../../libs/rust/metadatamodel", version = "2.0.0", optional = true }
-dyn-rt-notebook-runtime = { path = "../../../libs/rust/notebook-runtime", version = "2.0.0", optional = true }
-dyn-rt-fn = { path = "../../../libs/rust/fn", version = "2.0.0", optional = true }
-dyn-rt-path-notebook = { path = "../../../libs/rust/path-notebook", version = "2.0.0", optional = true }
+dyn-rt-notebook-runtime = { path = "../../../libs/rust/notebook-runtime/core", version = "2.0.0", optional = true }
+dyn-rt-rust-fn = { path = "../../../libs/rust/notebook-runtime/rust-fn", version = "2.0.0", optional = true }
+dyn-rt-jsonpath-notebook = { path = "../../../libs/rust/notebook-runtime/jsonpath-notebook", version = "2.0.0", optional = true }
 dyn-rt-reflect = { path = "../../../libs/rust/reflect", version = "2.0.0", optional = true }
 # used only via the serde-json feature (reflect's serde-json adapter)
 serde_json = { version = "1", features = ["preserve_order"], optional = true }

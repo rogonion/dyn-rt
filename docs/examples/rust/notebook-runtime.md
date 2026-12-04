@@ -1,6 +1,6 @@
 # Examples — `notebook-runtime` (Rust)
 
-Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime`, ADR 0011), also in the `dyn-rt` facade as feature `notebook-runtime` (`dyn_rt::notebook_runtime`; `notebook-runtime-file-store` adds the `.ipynb` locator + schema validation). Snippets import the module crate directly. Every snippet below was executed against the current code; the ports' futures are non-`Send` by design (entity values may be non-`Send`), so examples drive them with the std-only `adapters::block_on::block_on` — no executor needed.
+Module crate: `dyn-rt-notebook-runtime` (`libs/rust/notebook-runtime/core`, ADR 0011), also in the `dyn-rt` facade as feature `notebook-runtime` (`dyn_rt::notebook_runtime`; `notebook-runtime-file-store` adds the `.ipynb` locator + schema validation). Snippets import the module crate directly. Every snippet below was executed against the current code; the ports' futures are non-`Send` by design (entity values may be non-`Send`), so examples drive them with the std-only `adapters::block_on::block_on` — no executor needed.
 
 ## The moving parts
 
@@ -141,7 +141,7 @@ The in-program Rust function runtime: `register(slug, required_args, handler)` o
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnRuntime, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
@@ -165,7 +165,7 @@ assert_eq!(result.get_i64("value"), Some(3));
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_fn::{FnRuntime, Handler};
+use dyn_rt_rust_fn::{FnRuntime, Handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{Context, EntityMap, KernelDispatcherError, NotebookRuntime, async_trait, entity_map};
 use dyn_rt_reflect::Reflect;
@@ -201,7 +201,7 @@ Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`)
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
-use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnRuntime, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::domain::nbformat::{
     CELL_ID, CELL_METADATA, CELL_SOURCE, CELL_TYPE, DYNRT_CONTRACT, DYNRT_FN, DYNRT_METADATA,
@@ -262,7 +262,7 @@ Unserved kinds are never a silent fallback: an unknown slug is `NotFound`, a mis
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnRuntime, handler};
 use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
@@ -298,7 +298,7 @@ never JSON-representable, so such references cannot cross a wire boundary.
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_fn::{FnRuntime, handler};
+use dyn_rt_rust_fn::{FnRuntime, handler};
 use dyn_rt_notebook_runtime::adapters::runtimes::fn_inline;
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
 
@@ -329,7 +329,7 @@ resolved ids at `metadata.dynrt.locator` / `metadata.dynrt.kernel` so the
 choice is introspectable all the way to `execute`. To share ONE kernel
 instance across several runtimes, wrap it in `SharedDispatcher`
 (`adapters::runtimes::SharedDispatcher`). The path-keyed registry on top
-lives in the **path-notebook** module — see [path-notebook.md](path-notebook.md).
+lives in the **jsonpath-notebook** module — see [jsonpath-notebook.md](jsonpath-notebook.md).
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::keys::{REF_KERNELS, REF_LOCATORS};

@@ -1,12 +1,12 @@
 //! dyn-rt schema module (ADR 0014): the schema is no longer an entity tree —
 //! it is **converter and validator registries keyed by JSONPath**, executed
-//! through path-notebook's notebook runtime.
+//! through jsonpath-notebook's notebook runtime.
 //!
 //! Layers per ADR 0002/0007, the domain organized BY PORT:
 //! - `domain/`: `reference` — the shared entry contract (`entry_args` /
 //!   `result_value`, the options + outcome types); `provider` — the
 //!   `SchemaProvider` port (supplies the two registries, both
-//!   `PathNotebookRegistry` path-notebook registries of locator references);
+//!   `PathNotebookRegistry` jsonpath-notebook registries of locator references);
 //!   `runtime` — the `SchemaRuntime` port (brings provider + execution
 //!   together: `validate_at` / `convert_at` per concrete path, with default
 //!   methods on the port); `error` — the module's `SchemaError`. Registry

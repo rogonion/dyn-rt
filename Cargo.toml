@@ -1,5 +1,6 @@
 [workspace]
-members = ["libs/rust/*", "packages/rust/*"]
+members = ["libs/rust/*", "libs/rust/notebook-runtime/core", "libs/rust/notebook-runtime/rust-fn", "libs/rust/notebook-runtime/jsonpath-notebook", "packages/rust/*"]
+exclude = ["libs/rust/notebook-runtime"]
 resolver = "3"
 
 [workspace.package]

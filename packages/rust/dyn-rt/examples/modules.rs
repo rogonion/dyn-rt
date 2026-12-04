@@ -2,7 +2,7 @@
 //! manipulation, metadatamodel (JSON values are serde_json::Value via the
 //! `serde-json` feature — there is no built-in JSON value model, ADR 0016).
 //!
-//! Run: cargo run -p dyn-rt --example modules --features metadatamodel,schema-fn,path-notebook
+//! Run: cargo run -p dyn-rt --example modules --features metadatamodel,schema-rust-fn,jsonpath-notebook
 
 use dyn_rt::manipulation::DynObject;
 use dyn_rt::metadatamodel::core;
@@ -38,16 +38,16 @@ fn main() {
     };
     println!("reflect kind: {:?}", kind_of(&user));
 
-    // -- schema: converter registry over path-notebook (ADR 0014) -----------
+    // -- schema: converter registry over jsonpath-notebook (ADR 0014) -----------
     let runtime = ComposedSchemaRuntime::new(
         Box::new(
-            dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::fn_backend::FnKernel::new(),
+            dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
+                dyn_rt::rust_fn::FnKernel::new(),
             ),
         ),
         Box::new(
-            dyn_rt::path_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
-                dyn_rt::fn_backend::FnKernel::new(),
+            dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime::with_fn_kernel(
+                dyn_rt::rust_fn::FnKernel::new(),
             ),
         ),
     );

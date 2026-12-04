@@ -1,13 +1,13 @@
 # dyn-rt-schema
 
-The schema module as **converter and validator registries keyed by JSONPath** (ADR 0014) — no schema entity tree. Both registries are path-notebook registries (ADR 0013): a `PathRegistry` of locator references plus the notebook runtime that executes them. A `SchemaRuntime` (port, with default use cases) runs the entries for one concrete path — closest match first (exact > wildcard > descent > root-level), `try_all` to walk lesser matches, `all_matches` to aggregate validation errors, and an EXPLICIT default slot (`include_default`) that is never confused with `$`/`$[*]`. When no entry matches, the default TypeInfo converter/validator runs. Feature `fn` wires the in-process fn-kernel setup (`ComposedSchemaRuntime::with_fn_kernel`); feature `deser` adds text deserialization (serde json/yaml/toml) into reflect-able values. Facade: `dyn_rt::schema`.
+The schema module as **converter and validator registries keyed by JSONPath** (ADR 0014) — no schema entity tree. Both registries are path-notebook registries (ADR 0013): a `PathRegistry` of locator references plus the notebook runtime that executes them. A `SchemaRuntime` (port, with default use cases) runs the entries for one concrete path — closest match first (exact > wildcard > descent > root-level), `try_all` to walk lesser matches, `all_matches` to aggregate validation errors, and an EXPLICIT default slot (`include_default`) that is never confused with `$`/`$[*]`. When no entry matches, the default TypeInfo converter/validator runs. Feature `rust-fn` wires the in-process rust-fn setup (`ComposedSchemaRuntime::with_fn_kernel`); feature `deser` adds text deserialization (serde json/yaml/toml) into reflect-able values. Facade: `dyn_rt::schema`.
 
 ```rust
 use dyn_rt::notebook_runtime::adapters::block_on::block_on; // tests; or your own executor
-use dyn_rt::fn_backend::FnKernel;
+use dyn_rt::rust_fn::FnKernel;
 use dyn_rt::notebook_runtime::adapters::runtimes::{fn_ref, handler};
 use dyn_rt::path::SetMode;
-use dyn_rt::path_notebook::ComposedPathNotebookRuntime;
+use dyn_rt::jsonpath_notebook::ComposedPathNotebookRuntime;
 use dyn_rt::reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt::schema::ComposedSchemaRuntime;
 use dyn_rt::schema::{ConvertOptions, SchemaRuntime};
@@ -31,7 +31,7 @@ let converted = block_on(runtime.convert_at(&path, &box_reflect(1.5f64), &Conver
 assert_eq!(converted.reflect_scalar_i64(), Some(150));
 ```
 
-(needs facade features `schema-fn` + `path-notebook`)
+(needs facade features `schema-rust-fn` + `jsonpath-notebook`)
 
 Full examples (registry matching, tree walks, deser): <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/schema.md>
 

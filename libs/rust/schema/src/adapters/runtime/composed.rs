@@ -1,25 +1,25 @@
 //! `ComposedSchemaRuntime` (ADR 0014): the reference `SchemaRuntime` adapter —
-//! a `SchemaProvider` holding the two path-notebook registries (validators,
+//! a `SchemaProvider` holding the two jsonpath-notebook registries (validators,
 //! converters), each a `ComposedPathNotebookRuntime`. `with_fn_kernel` wires
 //! the common in-process setup: both registries share ONE `FnKernel` (fn slug
 //! registry) through a `SharedDispatcher` in each registry's default runtime.
 
-use dyn_rt_path_notebook::domain::PathNotebookRegistry;
+use dyn_rt_jsonpath_notebook::domain::PathNotebookRegistry;
 
-#[cfg(feature = "fn")]
-use dyn_rt_fn::FnKernel;
-#[cfg(feature = "fn")]
+#[cfg(feature = "rust-fn")]
+use dyn_rt_jsonpath_notebook::adapters::{CellRefLocator, ComposedPathNotebookRuntime};
+#[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::adapters::runtimes::SharedDispatcher;
-#[cfg(feature = "fn")]
+#[cfg(feature = "rust-fn")]
 use dyn_rt_notebook_runtime::domain::KernelDispatcher;
-#[cfg(feature = "fn")]
-use dyn_rt_path_notebook::adapters::{CellRefLocator, ComposedPathNotebookRuntime};
-#[cfg(feature = "fn")]
+#[cfg(feature = "rust-fn")]
+use dyn_rt_rust_fn::FnKernel;
+#[cfg(feature = "rust-fn")]
 use std::rc::Rc;
 
 use crate::domain::{SchemaProvider, SchemaRuntime};
 
-/// The reference `SchemaProvider`: two path-notebook registries.
+/// The reference `SchemaProvider`: two jsonpath-notebook registries.
 pub struct ComposedSchemaProvider {
     validators: Box<dyn PathNotebookRegistry>,
     converters: Box<dyn PathNotebookRegistry>,
@@ -75,7 +75,7 @@ impl ComposedSchemaRuntime {
     /// `FnKernel` (references `{scheme: "fn", fn: slug, args}` located by
     /// `CellRefLocator`), registered into each registry's default runtime via
     /// a `SharedDispatcher` so the fn slug registry is shared, not copied.
-    #[cfg(feature = "fn")]
+    #[cfg(feature = "rust-fn")]
     pub fn with_fn_kernel(kernel: FnKernel) -> Self {
         let kernel: Rc<dyn KernelDispatcher> = Rc::new(kernel);
         let make_registry = |kernel: &Rc<dyn KernelDispatcher>| -> Box<dyn PathNotebookRegistry> {

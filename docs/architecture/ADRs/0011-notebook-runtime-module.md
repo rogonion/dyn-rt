@@ -239,7 +239,7 @@ The module is reframed around its notebook basis (the code already was:
 nbformat v4 documents, cells as the unit, `{notebook, cell}` references,
 kernels):
 
-- **Module/crate renamed**: dir `libs/rust/notebook-runtime`, crate
+- **Module/crate renamed**: dir `libs/rust/notebook-runtime/core`, crate
   `dyn-rt-notebook-runtime` (npm later `@dyn-rt/notebook-runtime`, façade
   feature `notebook-runtime`). `notebooks` was rejected — it implies a
   collection of documents; `notebook-dispatcher` implies routing (rejected);
@@ -397,12 +397,20 @@ Streaming layers onto the one-cell pipeline (`locate → execute → report`) as
 - **Execution-mode hint**: `metadata.dynrt.mode` = `"execute"` (default) | `"events"`; `NotebookRuntime::run_mode(reference, args, sink)` dispatches on it — `events` + a sink streams via `execute_cell_events`, otherwise plain `execute_cell`.
 - Modules (fn backend, path-notebook) define only their expected cell/reference schema (the `dynrt` keys + descriptor tags/capabilities — documentation-by-contract); ports compose freely (a locator may call another locator, a kernel another kernel, a kernel may be a remote server), so the pipeline stays limitless.
 
-## Amendment 12 (same day) — the fn backend becomes its own crate (`dyn-rt-fn`)
+## Amendment 12 (same day) — the fn backend becomes its own crate (`dyn-rt-rust-fn`)
 
-The in-program Rust fn runtime splits out of notebook-runtime into `libs/rust/fn` (`dyn-rt-fn`): `FnLocator` (`fn/src/locator.rs`), `FnKernel` (`fn/src/kernel.rs`), `FnRuntime` (`fn/src/runtime.rs`), with their tests moved along. notebook-runtime keeps pure coordination (ports + the default registry runtime `ComposedNotebookRuntime` + testkit + sinks) and the callable-cell CONTRACT vocabulary (`Handler`/`InlineHandler`/`handler`/`fn_ref`/`fn_inline` and the `REF_FN`/`REF_ARGS` keys, since `dynrt.fn`/`dynrt.handler` are extended-nbformat keys). Consumers register the fn ports into the shared default runtime; the facade exposes the crate as feature `fn-backend` (`dyn_rt::fn_backend`). Modules define only their expected cell/reference schema — the pipeline stays limitless (locator→locator, kernel→kernel, kernel→remote).
+The in-program Rust fn runtime splits out of notebook-runtime into `libs/rust/notebook-runtime/rust-fn` (`dyn-rt-rust-fn`): `FnLocator` (`fn/src/locator.rs`), `FnKernel` (`fn/src/kernel.rs`), `FnRuntime` (`fn/src/runtime.rs`), with their tests moved along. notebook-runtime keeps pure coordination (ports + the default registry runtime `ComposedNotebookRuntime` + testkit + sinks) and the callable-cell CONTRACT vocabulary (`Handler`/`InlineHandler`/`handler`/`fn_ref`/`fn_inline` and the `REF_FN`/`REF_ARGS` keys, since `dynrt.fn`/`dynrt.handler` are extended-nbformat keys). Consumers register the fn ports into the shared default runtime; the facade exposes the crate as feature `rust-fn` (`dyn_rt::rust_fn`). Modules define only their expected cell/reference schema — the pipeline stays limitless (locator→locator, kernel→kernel, kernel→remote).
 
 ## Amendment 13 (same day) — polyglot router adapters deleted; `SharedDispatcher` for one kernel across runtimes
 
 With amendment 11 the routing moved INTO `ComposedNotebookRuntime`, so the standalone polyglot routers became a second, redundant router. path-notebook's `adapters/polyglot.rs` (`PolyglotLocator`/`PolyglotKernelDispatcher`) and its test suite are deleted; path-notebook ships only `CellRefLocator` (the `Locator` port) and `ComposedPathNotebookRuntime` (the `PathNotebookRegistry` port), which holds the one default runtime and exposes it via `runtime()`/`runtime_mut()`. Consumers add ports with the port's registry methods (`register_locator`/`register_kernel`/`set_default_*`).
 
 New adapter `adapters::runtimes::SharedDispatcher` wraps an `Rc<dyn KernelDispatcher>` and delegates every method (including `execute_events`, so a wrapped kernel's streaming override survives): it lets ONE kernel instance (e.g. schema's single `FnKernel`) be registered into several runtimes/registries without cloning — schema's `ComposedSchemaRuntime::with_fn_kernel` wires both registries this way.
+
+## Amendment 14 (same day) — `libs/rust/notebook-runtime/` group folder; descriptive crate names
+
+The three related crates now live in one group folder `libs/rust/notebook-runtime/` (workspace `members` lists them explicitly; the bare folder is `exclude`d):
+
+- `core/` — `dyn-rt-notebook-runtime` (unchanged crate name): the ports, the default registry runtime, testkit, sinks, contract vocabulary
+- `rust-fn/` — `dyn-rt-rust-fn` (was `dyn-rt-fn`): the in-program RUST fn execution backend — its name now says what it offers. Facade feature `rust-fn`, module `dyn_rt::rust_fn` (was `fn-backend` / `fn_backend`).
+- `jsonpath-notebook/` — `dyn-rt-jsonpath-notebook` (was `dyn-rt-path-notebook`): the JSONPath-keyed reference registry — "path" alone was not descriptive next to "jsonpath". Facade feature `jsonpath-notebook`, module `dyn_rt::jsonpath_notebook`; facade `schema-rust-fn` replaces `schema-fn`; schema's crate feature `fn` is now `rust-fn`. Docs: `docs/examples/rust/jsonpath-notebook.md`.
