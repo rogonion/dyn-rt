@@ -4,11 +4,11 @@ Module crate: `dyn-rt-jsonpath-notebook` (`libs/rust/notebook-runtime/jsonpath-n
 
 ## The moving parts
 
-| Piece                         | Role                                                                                                                                                                                                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| reference                     | an open `EntityMap`: `scheme` + scheme props (`fn`, `args`, `cell`, …) + OPTIONAL ordered hint arrays `sources` / `kernels` (port `id()`s)                                                                                                              |
-| `PathContentsService`         | the PORT (domain, extends the core `ContentsService`): `with_registry` / `with_registry_mut` + `runtime()` + default use cases `references_at` / `reference_at` / `cell_at` / `run_at` — no application layer                                           |
-| `ComposedPathContentsService` | the ready-made wiring: the path store + the one default `ComposedNotebookRuntime`; `new(source, kernel)` takes ANY `SourceService` + `Kernel` (e.g. rust-fn's `FnSource` + `FnKernel`, or a remote pair) — jsonpath-notebook knows nothing about either |
+| Piece                         | Role                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| reference                     | an open `EntityMap`: `scheme` + scheme props (`fn`, `args`, `cell`, …) + OPTIONAL ordered hint arrays `sources` / `kernels` (port `id()`s)                                                                                                                                                                                                                                                                     |
+| `PathContentsService`         | the PORT (domain, extends the core `ContentsService`): `with_registry` / `with_registry_mut` + `runtime()` + default use cases `references_at` / `reference_at` / `cell_at` / `run_at` — no application layer                                                                                                                                                                                                  |
+| `ComposedPathContentsService` | the ready-made wiring: the path store + the one default `ComposedNotebookRuntime`; `new(source, kernel)` takes ANY `SourceService` + `Kernel` (e.g. rust-fn's `FnSource` + `FnKernel`, or a remote pair), and `with_shared_runtime(Rc<ComposedNotebookRuntime>)` adopts an EXISTING shared runtime (several consumers, e.g. schema's two registries, share one) — jsonpath-notebook knows nothing about either |
 
 jsonpath-notebook ships **no source, no kernel, and no router of its own**: hint routing (the `sources` / `contents` / `kernels` arrays, then `scheme`, `language`, `tags`, `capabilities`, then the default port) is done by notebook-runtime's default registries inside `ComposedNotebookRuntime` (ADR 0011 amendments 11/19), which the contents adapter holds — reachable via `runtime()` (`register_source` / `register_contents` / `register_kernel` / `set_default_*`). Sources/kernels come from elsewhere: core's `CellRefSource` (id `cell-ref`, serves inline `cell` references) or a backend crate like rust-fn. The resolved ids are stamped at `metadata.dynrt.source` / `.content` / `.kernel`.
 
@@ -72,6 +72,47 @@ assert_eq!(out.get_i64("value"), Some(200));
 // ...otherwise it is an explicit NotFound (no implicit default from `$`)
 let err = block_on(nb.run_at(&other, None, false)).unwrap_err();
 assert!(err.to_string().contains("source: reference not found: $.cart.total"));
+```
+
+## One shared default runtime — both entry points
+
+The path store holds the ONE default `ComposedNotebookRuntime` (created by `new`, or adopted via `with_shared_runtime`). Register it into the runtime's contents registry and the runtime's OWN pipeline resolves `{scheme: "path", path: …}` references through the path store — while plain fn references still route through the fn source on the same runtime:
+
+```rust
+use std::rc::Rc;
+use dyn_rt::notebook_runtime::adapters::block_on::block_on;
+use dyn_rt::notebook_runtime::adapters::keys::REF_SCHEME;
+use dyn_rt::notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref, handler};
+use dyn_rt::notebook_runtime::{NotebookRuntime, entity_map};
+use dyn_rt::rust_fn::{FnKernel, FnSource};
+use dyn_rt::jsonpath::{SetMode, parse};
+use dyn_rt::jsonpath_notebook::{ComposedPathContentsService, PathContentsService};
+
+let source = FnSource::new().register(
+    "normalize",
+    &["value"],
+    handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("value").unwrap_or(0) * 100 })),
+);
+let runtime = Rc::new(ComposedNotebookRuntime::with(source, FnKernel::new()));
+let mut nb = ComposedPathContentsService::with_shared_runtime(runtime.clone());
+nb.register_ref("book-price", "$.store.book[*].price", fn_ref("normalize", entity_map! {}), SetMode::FailIfExists).unwrap();
+
+// entry point 1: the contents service's run_at, executed through the shared runtime
+let out = block_on(nb.run_at(&parse("$.store.book[0].price"), Some(&entity_map! { "value" => 5i64 }), false)).unwrap();
+assert_eq!(out.get_i64("value"), Some(500));
+
+// entry point 2: the default runtime's own pipeline — register the path store as a
+// contents service; {scheme:"path", …} references route to it by scheme
+runtime.contents_registry().register(Rc::new(nb));
+let out = block_on(runtime.run_with_args(
+    &entity_map! { REF_SCHEME => "path".to_string(), "path" => "$.store.book[1].price".to_string() },
+    &entity_map! { "value" => 2i64 },
+)).unwrap();
+assert_eq!(out.get_i64("value"), Some(200));
+
+// plain fn references still run on the same runtime (source fallback)
+let out = block_on(runtime.run(&fn_ref("normalize", entity_map! { "value" => 3i64 }))).unwrap();
+assert_eq!(out.get_i64("value"), Some(300));
 ```
 
 ## Inline handler references (in-program only)
@@ -144,4 +185,4 @@ An unknown `metadata.dynrt.kernel` hint is an explicit `NotFound` (never a silen
 
 ## Custom ports in a jsonpath-notebook
 
-`ComposedPathContentsService::new(source, dispatcher)` accepts ANY `SourceService` + `KernelDispatcher` — implement the ports as in [notebook-runtime.md](notebook-runtime.md) (custom store, custom executor, host capabilities via `Context`), register their references at paths, and the same `references_at` / `run_at` use cases work unchanged. Each consumer (schema validator/converter registries, metadatamodel hooks, UI event handlers) defines its own rules for its jsonpath-notebook — e.g. mixing callable fns and remotely-fetched script cells — by choosing its own sources/dispatchers.
+`ComposedPathContentsService::new(source, kernel)` accepts ANY `SourceService` + `Kernel` — implement the ports as in [notebook-runtime.md](notebook-runtime.md) (custom store, custom executor, host capabilities via `Context`), register their references at paths, and the same `references_at` / `run_at` use cases work unchanged. Each consumer (schema validator/converter registries, metadatamodel hooks, UI event handlers) defines its own rules for its jsonpath-notebook — e.g. mixing callable fns and remotely-fetched script cells — by choosing its own sources/dispatchers.

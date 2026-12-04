@@ -3,13 +3,18 @@
 //! patterns, query them score-ordered via the `PathContentsService` default
 //! methods, and `run_at` the best match through the runtime (fn kernel).
 
+use std::rc::Rc;
+
 use dyn_rt_jsonpath::{RegexPathTokenizer, SetMode, parse_path};
 use dyn_rt_jsonpath_notebook::adapters::composed::ComposedPathContentsService;
 use dyn_rt_jsonpath_notebook::domain::PathContentsService;
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_notebook_runtime::adapters::runtimes::{fn_inline, fn_ref, handler};
-use dyn_rt_notebook_runtime::entity_map;
-use dyn_rt_rust_fn::FnSource;
+use dyn_rt_notebook_runtime::adapters::keys::REF_SCHEME;
+use dyn_rt_notebook_runtime::adapters::runtimes::{
+    ComposedNotebookRuntime, fn_inline, fn_ref, handler,
+};
+use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map, kernel_id_of};
+use dyn_rt_rust_fn::{FN_ID, FnSource};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 fn normalize_kernel() -> FnSource {
@@ -302,6 +307,162 @@ fn composed_path_notebook_cases() {
     let mut report = TestReport::new(
         "composed_path_notebook_cases",
         "Adapter suite for src/adapters/composed.rs: ComposedPathContentsService end-to-end",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title);
+        let probe = (case.run)();
+        check(&mut report, &probe, &case.expected);
+    }
+    report.finish();
+}
+
+/// A case for the default-runtime integration suite.
+struct IntegrationCase {
+    test_title: Option<String>,
+    run: fn() -> Probe,
+    expected: ProbeExpect,
+}
+
+/// Integration with the ONE default runtime (ADR 0011 amendments 19/20): the
+/// path contents service SHARES the `ComposedNotebookRuntime` (via
+/// `with_shared_runtime`) and can also be REGISTERED into it as a contents
+/// service, so the runtime's own `run`/`prepare` pipeline resolves
+/// `{scheme: "path", path: …}` references through the path store.
+#[test]
+fn default_runtime_integration_cases() {
+    let test_data: Vec<IntegrationCase> = vec![
+        IntegrationCase {
+            test_title: Some(
+                "one shared default runtime serves both entry points: nb.run_at and runtime.run_with_args on a {scheme:path} reference"
+                    .to_string(),
+            ),
+            run: || {
+                let runtime = Rc::new(ComposedNotebookRuntime::with(
+                    normalize_kernel(),
+                    dyn_rt_rust_fn::FnKernel::new(),
+                ));
+                let nb = ComposedPathContentsService::with_shared_runtime(runtime.clone());
+                nb.register_ref(
+                    "book-price",
+                    "$.store.book[*].price",
+                    fn_ref("normalize", entity_map! {}),
+                    SetMode::FailIfExists,
+                )
+                .expect("register book-price");
+                let shared = Rc::ptr_eq(nb.runtime_rc(), &runtime);
+                let via_nb = block_on(nb.run_at(
+                    &path("$.store.book[0].price"),
+                    Some(&entity_map! { "value" => 5i64 }),
+                    false,
+                ))
+                .map(|result| result.get_i64("value").unwrap_or(-1))
+                .map_err(|err| err.to_string());
+                // register the path store into the default runtime's contents
+                // registry; {scheme:"path", …} references then route to it by scheme
+                runtime.contents_registry().register(Rc::new(nb));
+                let via_rt = block_on(runtime.run_with_args(
+                    &entity_map! {
+                        REF_SCHEME => "path".to_string(),
+                        "path" => "$.store.book[1].price".to_string(),
+                    },
+                    &entity_map! { "value" => 2i64 },
+                ))
+                .map(|result| result.get_i64("value").unwrap_or(-1))
+                .map_err(|err| err.to_string());
+                let render = |outcome: Result<i64, String>| match outcome {
+                    Ok(value) => format!("ok:{value}"),
+                    Err(err) => format!("err:{err}"),
+                };
+                Probe {
+                    match_names: vec![
+                        format!("shared={shared}"),
+                        format!("via_nb={}", render(via_nb)),
+                        format!("via_rt={}", render(via_rt)),
+                    ],
+                    ..empty_probe()
+                }
+            },
+            expected: ProbeExpect {
+                match_names: Some(vec![
+                    "shared=true".to_string(),
+                    "via_nb=ok:500".to_string(),
+                    "via_rt=ok:200".to_string(),
+                ]),
+                ..ProbeExpect::default()
+            },
+        },
+        IntegrationCase {
+            test_title: Some(
+                "plain fn references still run on the same default runtime (contents miss falls back to the source registry)"
+                    .to_string(),
+            ),
+            run: || {
+                let runtime = ComposedNotebookRuntime::with(normalize_kernel(), dyn_rt_rust_fn::FnKernel::new());
+                let outcome = block_on(runtime.run(&fn_ref("normalize", entity_map! { "value" => 3i64 })));
+                match outcome {
+                    Ok(result) => Probe {
+                        value: result.get_i64("value"),
+                        ..empty_probe()
+                    },
+                    Err(err) => Probe {
+                        error: Some(err.to_string()),
+                        ..empty_probe()
+                    },
+                }
+            },
+            expected: ProbeExpect {
+                value: Some(300),
+                ..ProbeExpect::default()
+            },
+        },
+        IntegrationCase {
+            test_title: Some(
+                "prepare on a {scheme:path} reference is the cheap executability check; the resolved kernel id is stamped on the cell"
+                    .to_string(),
+            ),
+            run: || {
+                let runtime = Rc::new(ComposedNotebookRuntime::with(
+                    normalize_kernel(),
+                    dyn_rt_rust_fn::FnKernel::new(),
+                ));
+                let nb = ComposedPathContentsService::with_shared_runtime(runtime.clone());
+                nb.register_ref(
+                    "book-price",
+                    "$.store.book[*].price",
+                    fn_ref("normalize", entity_map! {}),
+                    SetMode::FailIfExists,
+                )
+                .expect("register book-price");
+                runtime.contents_registry().register(Rc::new(nb));
+                let outcome = block_on(runtime.prepare(&entity_map! {
+                    REF_SCHEME => "path".to_string(),
+                    "path" => "$.store.book[0].price".to_string(),
+                }));
+                match outcome {
+                    Ok(prepared) => Probe {
+                        match_names: vec![format!(
+                            "kernel={}",
+                            kernel_id_of(&prepared.cell).unwrap_or("<none>")
+                        )],
+                        ..empty_probe()
+                    },
+                    Err(err) => Probe {
+                        error: Some(err.to_string()),
+                        ..empty_probe()
+                    },
+                }
+            },
+            expected: ProbeExpect {
+                match_names: Some(vec![format!("kernel={FN_ID}")]),
+                ..ProbeExpect::default()
+            },
+        },
+    ];
+
+    let mut report = TestReport::new(
+        "default_runtime_integration_cases",
+        "Integration with the default ComposedNotebookRuntime: shared runtime + {scheme:path} routing (ADR 0011 amd 19/20)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

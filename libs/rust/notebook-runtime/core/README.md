@@ -53,22 +53,18 @@ The `dyn-rt-rust-fn` crate (ADR 0011 amendment 12) ships `FnBackend`, which bund
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::FnBackend;
-use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
-use dyn_rt_notebook_runtime::adapters::runtimes::handler;
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref, handler};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
+use dyn_rt_rust_fn::{FnKernel, FnSource};
 
-let runtime = FnBackend::new()
-    .register("add", &["a", "b"], handler(|_ctx, args| {
-        Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
-    }))
-    .into_runtime();
+// the fn backend ships only leaf adapters; the ONE default runtime coordinates
+let source = FnSource::new().register("add", &["a", "b"], handler(|_ctx, args| {
+    Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
+}));
+let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
+// (dyn_rt_rust_fn::FnBackend::into_runtime() is the shortcut for this wiring)
 
-let result = block_on(runtime.run(&entity_map! {
-    REF_FN => "add".to_string(),
-    REF_ARGS => entity_map! { "a" => 1i64, "b" => 2i64 },
-}))
-.unwrap();
+let result = block_on(runtime.run(&fn_ref("add", entity_map! { "a" => 1i64, "b" => 2i64 }))).unwrap();
 assert_eq!(result.get_i64("value"), Some(3));
 ```
 

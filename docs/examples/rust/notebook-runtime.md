@@ -140,27 +140,24 @@ fn main() {
 
 Adapter-owned errors extend the base enums mechanically — define your own error enum and box it into `KernelError::Adapter(Box<dyn Error>)`; callers downcast via `std::error::Error::source()`.
 
-## FnBackend: register and call a function
+## The fn backend on the default runtime: register and call a function
 
-The in-program Rust function runtime: `register(slug, required_args, handler)` on a `FnBackend` (the registry lives in the `FnSource`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then `run({fn, args})`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
+The in-program Rust function backend: `register(slug, required_args, handler)` on the `FnSource` (the registry lives in the `FnSource`; the `FnKernel` only executes the function pointer the resolved cell carries — ADR 0011 amendment 15), then register the leaf ports into the ONE default `ComposedNotebookRuntime` (`with_contents(source.clone(), source, kernel)` — `FnBackend::into_runtime()` is the shortcut) and `run(fn_ref(...))`. `handler(…)` wraps a sync closure into the constant `Handler` signature `(ctx, args) → result entity`:
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnBackend, handler};
-use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref, handler};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
+use dyn_rt_rust_fn::{FnKernel, FnSource};
 
-let runtime = FnBackend::new()
-    .register("add", &["a", "b"], handler(|_ctx, args| {
-        Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
-    }))
-    .into_runtime();
+let source = FnSource::new().register("add", &["a", "b"], handler(|_ctx, args| {
+    Ok(entity_map! { "value" => args.get_i64("a").unwrap_or(0) + args.get_i64("b").unwrap_or(0) })
+}));
+// the ONE default runtime: fn source as default contents AND source, fn kernel as
+// default kernel (FnBackend::new()...into_runtime() is the shortcut for this wiring)
+let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
 
-let result = block_on(runtime.run(&entity_map! {
-    REF_FN => "add".to_string(),
-    REF_ARGS => entity_map! { "a" => 1i64, "b" => 2i64 },
-}))
-.unwrap();
+let result = block_on(runtime.run(&fn_ref("add", entity_map! { "a" => 1i64, "b" => 2i64 }))).unwrap();
 assert_eq!(result.get_i64("value"), Some(3));
 ```
 
@@ -170,8 +167,8 @@ assert_eq!(result.get_i64("value"), Some(3));
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnBackend, Handler};
-use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref};
+use dyn_rt_rust_fn::{FnKernel, FnSource, Handler};
 use dyn_rt_notebook_runtime::{Context, EntityMap, KernelError, NotebookRuntime, async_trait, entity_map};
 use dyn_rt_reflect::Reflect;
 
@@ -186,16 +183,11 @@ impl Handler for WhoAmI {
     }
 }
 
-let runtime = FnBackend::new()
-    .with_capability("app.name", "dyn-rt".to_string())
-    .register("whoami", &[], Box::new(WhoAmI))
-    .into_runtime();
+let source = FnSource::new().register("whoami", &[], Box::new(WhoAmI));
+let kernel = FnKernel::new().with_capability("app.name", "dyn-rt".to_string());
+let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, kernel);
 
-let result = block_on(runtime.run(&entity_map! {
-    REF_FN => "whoami".to_string(),
-    REF_ARGS => entity_map! {},
-}))
-.unwrap();
+let result = block_on(runtime.run(&fn_ref("whoami", entity_map! {}))).unwrap();
 assert_eq!(result.get_str("app"), Some("dyn-rt"));
 ```
 
@@ -206,11 +198,11 @@ Hooks are adapter policy: put a `dynrt:hooks` entity (built with `hooks_entity`)
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
 use dyn_rt_notebook_runtime::adapters::hooks::hooks_entity;
-use dyn_rt_rust_fn::{FnBackend, handler};
-use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref, handler};
+use dyn_rt_rust_fn::{FnKernel, FnSource};
 use dyn_rt_notebook_runtime::{SourceService, NotebookRuntime, entity_map};
 
-let fnrt = FnBackend::new()
+let source = FnSource::new()
     .register("log.begin", &[], handler(|_ctx, _args| {
         println!("begin");
         Ok(entity_map! {})
@@ -226,19 +218,15 @@ let fnrt = FnBackend::new()
     .register("work", &[], handler(|_ctx, _args| Ok(entity_map! { "value" => 5i64 })));
 
 // hook cells are located through the fn source (slug -> pointer in the cell)
-let hook_ref = |slug: &str| entity_map! { REF_FN => slug.to_string(), REF_ARGS => entity_map! {} };
 let hooks = hooks_entity(
-    Some(block_on(fnrt.source.retrieve(&hook_ref("log.begin"))).unwrap()),
-    Some(block_on(fnrt.source.retrieve(&hook_ref("log.output"))).unwrap()),
-    Some(block_on(fnrt.source.retrieve(&hook_ref("log.end"))).unwrap()),
+    Some(block_on(source.retrieve(&fn_ref("log.begin", entity_map! {}))).unwrap()),
+    Some(block_on(source.retrieve(&fn_ref("log.output", entity_map! {}))).unwrap()),
+    Some(block_on(source.retrieve(&fn_ref("log.end", entity_map! {}))).unwrap()),
 );
-let runtime = fnrt.with_capability("dynrt:hooks", hooks).into_runtime();
+let kernel = FnKernel::new().with_capability("dynrt:hooks", hooks);
+let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, kernel);
 
-let result = block_on(runtime.run(&entity_map! {
-    REF_FN => "work".to_string(),
-    REF_ARGS => entity_map! {},
-}))
-.unwrap();
+let result = block_on(runtime.run(&fn_ref("work", entity_map! {}))).unwrap();
 assert_eq!(result.get_i64("value"), Some(5));
 // prints: begin / output (input present: true) / end
 ```
@@ -249,30 +237,21 @@ Unserved kinds are never a silent fallback: an unknown slug is a `SourceError::N
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnBackend, handler};
-use dyn_rt_notebook_runtime::adapters::keys::{REF_ARGS, REF_FN};
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_ref, handler};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
+use dyn_rt_rust_fn::{FnKernel, FnSource};
 
-let runtime = FnBackend::new()
-    .register("add", &["a", "b"], handler(|_ctx, _args| Ok(entity_map! {})))
-    .into_runtime();
+let source = FnSource::new().register("add", &["a", "b"], handler(|_ctx, _args| Ok(entity_map! {})));
+let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
 
 // unknown slug -> NotFound at retrieve (the source owns the registry)
-let err = block_on(runtime.run(&entity_map! {
-    REF_FN => "nope".to_string(),
-    REF_ARGS => entity_map! {},
-}))
-.unwrap_err();
+let err = block_on(runtime.run(&fn_ref("nope", entity_map! {}))).unwrap_err();
 assert!(err.to_string().contains("no fn registered for slug \"nope\""));
 // displays as: contents: source: reference not found: no fn registered for slug "nope"
 // (the run pipeline resolves the cell through contents(), which falls back to the source)
 
 // missing required arg -> FnError::MissingArg
-let err = block_on(runtime.run(&entity_map! {
-    REF_FN => "add".to_string(),
-    REF_ARGS => entity_map! { "a" => 1i64 },
-}))
-.unwrap_err();
+let err = block_on(runtime.run(&fn_ref("add", entity_map! { "a" => 1i64 }))).unwrap_err();
 assert!(err.to_string().contains("missing required arg \"b\" for fn \"add\""));
 ```
 
@@ -287,11 +266,12 @@ never JSON-representable, so such references cannot cross a wire boundary.
 
 ```rust
 use dyn_rt_notebook_runtime::adapters::block_on::block_on;
-use dyn_rt_rust_fn::{FnBackend, handler};
-use dyn_rt_notebook_runtime::adapters::runtimes::fn_inline;
+use dyn_rt_notebook_runtime::adapters::runtimes::{ComposedNotebookRuntime, fn_inline, handler};
 use dyn_rt_notebook_runtime::{NotebookRuntime, entity_map};
+use dyn_rt_rust_fn::{FnKernel, FnSource};
 
-let runtime = FnBackend::new().into_runtime(); // empty registry — the handler rides in the reference
+let source = FnSource::new(); // empty registry — the handler rides in the reference
+let runtime = ComposedNotebookRuntime::with_contents(source.clone(), source, FnKernel::new());
 let result = block_on(runtime.run(&fn_inline(
     handler(|_ctx, args| Ok(entity_map! { "value" => args.get_i64("n").unwrap_or(0) + 1 })),
     entity_map! { "n" => 41i64 },
