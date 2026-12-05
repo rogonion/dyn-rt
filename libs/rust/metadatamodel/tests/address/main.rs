@@ -4,7 +4,8 @@
 //! cursor moves.
 
 use dyn_rt_metadatamodel::address::{
-    NodeId, children_of, field_id, find_by_id, linear_dive, next_in_dive, parent_of, prev_in_dive,
+    NodeId, RowKey, children_of, field_id, find_by_id, linear_dive, next_in_dive, parent_of,
+    prev_in_dive,
 };
 use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
@@ -221,6 +222,147 @@ fn address_cases() {
     let mut report = TestReport::new(
         "address_cases",
         "Suite for src/address: node ids (<depth>.<key>) + find/walk (find_by_id, linear_dive, parent/children/next/prev).",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title.clone());
+        let got = (case.run)();
+        match (&case.expected, &got) {
+            (Ok(want), Ok(got)) => {
+                if want == got {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!("expected {want:?}, got {got:?}"));
+                }
+            }
+            (Err(fragment), Err(message)) => {
+                if message.contains(fragment) {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!(
+                        "expected error containing {fragment:?}, got {message}"
+                    ));
+                }
+            }
+            _ => report.fail_case(format!("expected {:?}, got {:?}", case.expected, got)),
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// RowKey cases: the flattened row-key grammar (quoted tree id + view indices)
+// ---------------------------------------------------------------------------
+
+struct RowKeyCase {
+    test_title: Option<String>,
+    run: fn() -> Result<String, String>,
+    expected: Result<String, &'static str>,
+}
+
+macro_rules! rowkey_case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        RowKeyCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected,
+        }
+    };
+}
+
+fn roundtrip(key: RowKey) -> Result<String, String> {
+    let rendered = key.to_string();
+    match RowKey::parse(&rendered) {
+        Some(parsed) if parsed == key => Ok(rendered),
+        Some(parsed) => Ok(format!("MISMATCH {rendered:?} -> {parsed:?}")),
+        None => Ok(format!("PARSE-FAIL {rendered:?}")),
+    }
+}
+
+#[test]
+fn rowkey_cases() {
+    let test_data: Vec<RowKeyCase> = vec![
+        rowkey_case!(
+            || roundtrip(RowKey::new(NodeId::new("Name", 1))),
+            Ok("'1.Name'".to_string()),
+            test_title = "plain field row key"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey::with_field_index(NodeId::new("Skills", 1), 0)),
+            Ok("'1.Skills'@0".to_string()),
+            test_title = "field in separate columns: 0-based header index"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey {
+                id: NodeId::new("latitude", 4),
+                field_index: None,
+                groups: vec![(NodeId::new("Coords", 3), 0)],
+            }),
+            Ok("'4.latitude'='3.Coords'@0".to_string()),
+            test_title = "1-depth group in separate columns: innermost group first"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey {
+                id: NodeId::new("X", 4),
+                field_index: Some(2),
+                groups: vec![(NodeId::new("G", 3), 0), (NodeId::new("Coords", 1), 2)],
+            }),
+            Ok("'4.X'@2='3.G'@0|'1.Coords'@2".to_string()),
+            test_title = "n-depth group view: field index then group chain separated by |"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey::new(NodeId::new("a'b", 1))),
+            Ok("'1.a''b'".to_string()),
+            test_title = "single quotes are escaped by doubling, unconditionally"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey::new(NodeId::new("a@b=c|d.e", 2))),
+            Ok("'2.a@b=c|d.e'".to_string()),
+            test_title = "separator symbols and dots inside a key are inert within quotes"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey::new(NodeId::new("First.Name", 2))),
+            Ok("'2.First.Name'".to_string()),
+            test_title = "dotted key: depth parsed up to the first dot, key keeps the rest"
+        ),
+        rowkey_case!(
+            || roundtrip(RowKey::new(NodeId::new("名前", 1))),
+            Ok("'1.名前'".to_string()),
+            test_title = "non-ASCII keys round-trip"
+        ),
+        rowkey_case!(
+            || Ok(RowKey::parse("1.Name")
+                .map(|k| k.to_string())
+                .unwrap_or("<invalid>".to_string())),
+            Ok("<invalid>".to_string()),
+            test_title = "unquoted id is invalid"
+        ),
+        rowkey_case!(
+            || Ok(RowKey::parse("'1.Name'@x")
+                .map(|k| k.to_string())
+                .unwrap_or("<invalid>".to_string())),
+            Ok("<invalid>".to_string()),
+            test_title = "non-numeric index is invalid"
+        ),
+        rowkey_case!(
+            || Ok(RowKey::parse("'1.Name'@0junk")
+                .map(|k| k.to_string())
+                .unwrap_or("<invalid>".to_string())),
+            Ok("<invalid>".to_string()),
+            test_title = "trailing garbage is invalid"
+        ),
+        rowkey_case!(
+            || Ok(RowKey::parse("'1.Name'=")
+                .map(|k| k.to_string())
+                .unwrap_or("<invalid>".to_string())),
+            Ok("<invalid>".to_string()),
+            test_title = "dangling group separator is invalid"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "rowkey_cases",
+        "Suite for src/address/domain.rs RowKey: the flattened row-key grammar (quoted tree id + view indices).",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());
