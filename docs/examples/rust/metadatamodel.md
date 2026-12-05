@@ -165,11 +165,11 @@ let mut model = entity_map! {
             core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
         }],
         "Profile" => vec![entity_map! {
-            core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile".to_string(),
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile[*]".to_string(),
             core::props::GROUP_CARDINALITY => "single".to_string(),
             core::FIELDS_KEY => vec![entity_map! {
                 "Age" => vec![entity_map! {
-                    core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile['group:fields'][*].Age".to_string(),
+                    core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]".to_string(),
                     core::props::FIELD_CARDINALITY => "single".to_string(),
                 }],
             }],

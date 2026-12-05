@@ -190,6 +190,52 @@ pub fn validate_depths(model: &MetadataModel) -> Result<(), MetadatamodelError> 
     validate_depths_at(model, 0, "$")
 }
 
+/// Entry-point gate over a whole model: the mandatory `group:depth` record
+/// AND the canonical structural `group:path_key` templates (see
+/// [`validate_path_keys`]). Called at every subdomain entry point that
+/// receives a model.
+pub fn validate_model(model: &MetadataModel) -> Result<(), MetadatamodelError> {
+    validate_depths(model)?;
+    validate_path_keys(model)
+}
+
+/// Validates that every node's `group:path_key` is the CANONICAL structural
+/// template for its position in the model tree: root is `$`, and each child
+/// is `parent['group:fields'][*].<name>[*]` — the `[*]` runs all the way to
+/// the end, e.g. `$['group:fields'][*].Details[*]['group:fields'][*].Bio[*]`.
+/// Short data-path forms (`$.Details[*].Bio[*]`) are invalid at the model
+/// schema level: they do not address the model structure (`data_path`
+/// post-processing produces those, not the stored template).
+pub fn validate_path_keys(model: &MetadataModel) -> Result<(), MetadatamodelError> {
+    validate_path_keys_at(model, "$", "$")
+}
+
+fn validate_path_keys_at(
+    group: &MetadataModel,
+    expected_template: &str,
+    path: &str,
+) -> Result<(), MetadatamodelError> {
+    let actual = path_key_of(group)?;
+    if actual != expected_template {
+        return Err(MetadatamodelError::InvalidModel {
+            message: format!(
+                "{path}: {:?} is {actual:?}, not the canonical structural template {expected_template:?}",
+                props::GROUP_PATH_KEY
+            ),
+        });
+    }
+    if !is_group(group) {
+        return Ok(());
+    }
+    let fields = fields_of(group)?;
+    for (key, entry) in fields.iter() {
+        let field_props = props_of(entry)?;
+        let child_template = format!("{expected_template}['group:fields'][*].{key}[*]");
+        validate_path_keys_at(field_props, &child_template, &format!("{path}.{key}"))?;
+    }
+    Ok(())
+}
+
 fn validate_depths_at(
     group: &MetadataModel,
     depth: i64,

@@ -13,7 +13,7 @@ use dyn_rt_reflect::{EntityMap, Reflect, ReflectKind, ReflectRef};
 
 use super::conditions::default_filter_processors;
 use super::domain::{ConditionProcessor, FilterContext, LogicalOperator, query};
-use crate::core::application::{data_path_keep_wildcards, parse_template, validate_depths};
+use crate::core::application::{data_path_keep_wildcards, parse_template, validate_model};
 use crate::core::domain::MetadataModel;
 use crate::error::MetadatamodelError;
 
@@ -56,7 +56,7 @@ impl<'a> DataFilter<'a> {
         root_json_path_key: &str,
         root_json_path_to_value: &str,
     ) -> Result<Vec<usize>, MetadatamodelError> {
-        validate_depths(self.metadata_model)?;
+        validate_model(self.metadata_model)?;
         if !root_json_path_key.is_empty() {
             self.root_json_path_key = root_json_path_key.to_string();
         }

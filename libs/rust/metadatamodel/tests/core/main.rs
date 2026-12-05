@@ -400,13 +400,13 @@ fn depth_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "Name" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$.Name[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*].Name[*]".to_string(),
             }],
             "Details" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$.Details[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*].Details[*]".to_string(),
                 FIELDS_KEY => vec![entity_map! {
                     "Bio" => vec![entity_map! {
-                        props::GROUP_PATH_KEY => "$.Details[*].Bio[*]".to_string(),
+                        props::GROUP_PATH_KEY => "$['group:fields'][*].Details[*]['group:fields'][*].Bio[*]".to_string(),
                     }],
                 }],
             }],

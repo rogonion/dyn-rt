@@ -12,7 +12,7 @@ use dyn_rt_reflect::{EntityMap, Reflect, ReflectRefMut};
 
 use super::domain::{FilterDecision, Visit};
 use crate::core::application::{
-    fields_of, fields_of_mut, is_group, props_of, props_of_mut, read_order_of, validate_depths,
+    fields_of, fields_of_mut, is_group, props_of, props_of_mut, read_order_of, validate_model,
 };
 use crate::core::domain::{FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -23,7 +23,7 @@ pub fn for_each(
     group: &MetadataModel,
     callback: &mut dyn FnMut(&EntityMap) -> Visit,
 ) -> Result<(), MetadatamodelError> {
-    validate_depths(group)?;
+    validate_model(group)?;
     for_each_at(group, callback)
 }
 
@@ -61,7 +61,7 @@ pub fn filter(
     group: &mut MetadataModel,
     callback: &mut dyn FnMut(&EntityMap) -> FilterDecision,
 ) -> Result<(), MetadatamodelError> {
-    validate_depths(group)?;
+    validate_model(group)?;
     filter_at(group, callback)
 }
 
@@ -140,7 +140,7 @@ pub fn map(
     group: &mut MetadataModel,
     callback: &mut MapCallback<'_>,
 ) -> Result<(), MetadatamodelError> {
-    validate_depths(group)?;
+    validate_model(group)?;
     map_at(group, callback)
 }
 

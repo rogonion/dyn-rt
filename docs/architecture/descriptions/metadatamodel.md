@@ -26,6 +26,13 @@ Structural rules:
 - A **field entry** is likewise **always an array whose first element** is the
   props object. So a field's `group:path_key` template carries `[*]` all the
   way to the end, e.g. `$['group:fields'][*].Bio[*]`.
+- `group:path_key` values are ENFORCED to be the canonical structural template
+  for the node's position: root is `$`, each child is
+  `parent['group:fields'][*].<name>[*]` (e.g.
+  `$['group:fields'][*].Details[*]['group:fields'][*].Bio[*]`). Short data-path
+  forms (`$.Details[*].Bio[*]`) are invalid in a stored model — `validate_model`
+  (Rust: `core::application::validate_model`, run at every subdomain entry
+  point together with the `group:depth` check) rejects them.
 - Property keys are namespaced `<section>:<key>` — refinement of go's flat
   `FieldGroup*` / `Field*` / `Group*` / `Database*` names. Sections in use:
   `group:*`, `field:*`, `view:*`, `input:*`, `edit:*`, `query:*`, `extract:*`,

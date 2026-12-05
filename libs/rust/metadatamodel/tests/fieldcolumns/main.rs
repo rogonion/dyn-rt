@@ -3,7 +3,7 @@
 //! of model fields as flat 2D columns, skip, and reposition.
 
 use dyn_rt_metadatamodel::core::application::assign_depths;
-use dyn_rt_metadatamodel::core::application::set_prop;
+use dyn_rt_metadatamodel::core::application::{fields_of_mut, props_of_mut, set_prop};
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::fieldcolumns::{ColumnFields, ExtractOptions, PropMatch, extract};
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
@@ -350,6 +350,31 @@ fn extract_enforces_group_depth() {
             report.pass(new_test_title!(None::<String>))
         }
         other => report.fail_case(format!("expected wrong-depth error, got {other:?}")),
+    }
+
+    report.begin_case(new_test_title!(None::<String>));
+    // a short data-path form is NOT a valid stored group:path_key template
+    let mut short_key = stamped(sample_model());
+    if let Ok(fields) = fields_of_mut(&mut short_key)
+        && let Some(entry) = fields.get_mut("SourceId")
+        && let Ok(props) = props_of_mut(entry)
+    {
+        set_prop(
+            &mut *props,
+            props::GROUP_PATH_KEY,
+            box_reflect("$.SourceId[*]".to_string()),
+        );
+    }
+    let result = extract(&short_key, &ExtractOptions::default());
+    match result {
+        Err(err)
+            if err
+                .to_string()
+                .contains("not the canonical structural template") =>
+        {
+            report.pass(new_test_title!(None::<String>))
+        }
+        other => report.fail_case(format!("expected canonical-template error, got {other:?}")),
     }
 
     report.finish();
