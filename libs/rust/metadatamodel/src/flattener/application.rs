@@ -16,13 +16,17 @@ use dyn_rt_reflect::{Reflect, ReflectRef};
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 use super::domain::{ConversionNode, FlattenedRow, FlattenedTable};
+use crate::address::NodeId;
 use crate::core::application::{
     contains_nested_groups, data_path_model_aware, fields_of, is_group, parse_template,
     path_key_of, prop, props_of, read_order_of,
 };
 use crate::core::domain::{FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
-use crate::fieldcolumns::{ColumnFields, FieldColumnPosition, extract, max_flat_columns};
+use crate::fieldcolumns::{
+    ColumnFields, FieldColumnPosition, extract, field_row_key, field_separate_row_key,
+    group_leaf_row_key, max_flat_columns,
+};
 
 /// Converts objects into a 2D table (go's `Flattener`).
 pub struct Flattener<'a> {
@@ -38,9 +42,7 @@ impl<'a> Flattener<'a> {
     /// Creates a flattener, extracting the default column fields from the
     /// model (go's `NewFlattener` + default extraction in `Flatten`).
     pub fn new(model: &'a MetadataModel) -> Result<Self, MetadatamodelError> {
-        let mut column_fields = extract(model, &Default::default())?;
-        column_fields.reposition();
-        column_fields.update_index_in_repositioned();
+        let column_fields = extract(model, &Default::default())?;
         Self::with_column_fields(model, column_fields)
     }
 
@@ -48,9 +50,10 @@ impl<'a> Flattener<'a> {
     /// `WithColumnFields`).
     pub fn with_column_fields(
         model: &'a MetadataModel,
-        column_fields: ColumnFields,
+        mut column_fields: ColumnFields,
     ) -> Result<Self, MetadatamodelError> {
-        let tree = build_conversion_tree(model, "$", &column_fields, true)?;
+        column_fields.reposition();
+        let tree = build_conversion_tree(model, "$", &NodeId::root(), &column_fields, true)?;
         Ok(Flattener {
             model,
             column_fields,
@@ -118,10 +121,24 @@ impl<'a> Flattener<'a> {
         &self,
         destination: &mut DynObject<'_>,
     ) -> Result<(), MetadatamodelError> {
-        let read_order = self.column_fields.current_read_order();
+        // rows are in conversion-tree (extraction) order; the destination
+        // columns follow the unskipped repositioned read order, so map each
+        // destination column's RowKey back to its source position in the tree
+        let mut leaf_keys: Vec<String> = Vec::new();
+        collect_leaf_row_keys(&self.tree, &mut leaf_keys);
+        let columns = self.column_fields.columns();
         for (row_index, row) in self.result.iter().enumerate() {
-            for (dest_col, source_col) in read_order.iter().enumerate() {
-                let Some(source_col) = row.get(*source_col) else {
+            for (dest_col, position) in columns.iter().enumerate() {
+                let Some(source_col) = leaf_keys.iter().position(|key| key == &position.row_key)
+                else {
+                    return Err(MetadatamodelError::Flatten {
+                        message: format!(
+                            "column '{}' not found in the conversion tree (row {row_index})",
+                            position.row_key
+                        ),
+                    });
+                };
+                let Some(source_col) = row.get(source_col) else {
                     return Err(MetadatamodelError::Flatten {
                         message: format!(
                             "source column index {source_col} out of bounds (row {row_index}, row length {})",
@@ -146,17 +163,20 @@ impl<'a> Flattener<'a> {
 // conversion tree (go's recursiveInitRecursiveIndexTree)
 // ---------------------------------------------------------------------------
 
-/// Builds the conversion tree for `group` (root when `is_root`). A group
-/// with no usable fields is an error at the root and skipped when nested
-/// (go's `ErrNoGroupFields`).
+/// Builds the conversion tree for `group` (root when `is_root`, at tree
+/// position `node`). A group with no usable fields is an error at the root
+/// and skipped when nested (go's `ErrNoGroupFields`).
 fn build_conversion_tree(
     group: &MetadataModel,
     group_path_key: &str,
+    node: &NodeId,
     column_fields: &ColumnFields,
     is_root: bool,
 ) -> Result<ConversionNode, MetadatamodelError> {
-    let mut node = ConversionNode {
+    let mut node_out = ConversionNode {
         position: FieldColumnPosition {
+            row_key: crate::address::RowKey::new(node.clone()).to_string(),
+            node: node.clone(),
             path_key: group_path_key.to_string(),
             ..Default::default()
         },
@@ -174,6 +194,7 @@ fn build_conversion_tree(
             })?;
         let props = props_of(entry)?;
         let path_key = path_key_of(props)?.to_string();
+        let child_node = NodeId::new(key, node.depth + 1);
 
         if is_group(props) {
             let as_single = prop(props, props::EXTRACT_AS_SINGLE_FIELD)
@@ -192,23 +213,29 @@ fn build_conversion_tree(
                             }
                         })?;
                         let nested_key = path_key_of(props_of(nested_entry)?)?.to_string();
+                        let field_node = NodeId::new(nested_suffix, child_node.depth + 1);
                         let position = FieldColumnPosition {
+                            row_key: group_leaf_row_key(&child_node, column_index, &field_node),
+                            node: field_node,
                             path_key: nested_key,
-                            group_in_separate_columns: true,
-                            group_header_index: column_index,
-                            group_parent_path_key: path_key.clone(),
-                            field_key_suffix: nested_suffix.clone(),
-                            ..Default::default()
+                            field_header_index: None,
+                            group: Some(crate::fieldcolumns::GroupColumnRef {
+                                node: child_node.clone(),
+                                path_key: path_key.clone(),
+                                header_index: column_index,
+                                field_key_suffix: nested_suffix.clone(),
+                            }),
+                            position_before: false,
                         };
-                        push_leaf(&mut node, position, column_fields);
+                        push_leaf(&mut node_out, position, column_fields);
                     }
                 }
                 continue;
             }
 
             // nested group: a child node with its own children
-            match build_conversion_tree(props, &path_key, column_fields, false) {
-                Ok(child) => node.children.push(child),
+            match build_conversion_tree(props, &path_key, &child_node, column_fields, false) {
+                Ok(child) => node_out.children.push(child),
                 Err(err) if !is_root => {
                     // go's ErrNoGroupFields: skip empty nested groups
                     if !err.to_string().contains("no group fields") {
@@ -225,21 +252,29 @@ fn build_conversion_tree(
         if max_columns > 0 {
             for column_index in 0..max_columns as usize {
                 let position = FieldColumnPosition {
+                    row_key: field_separate_row_key(&child_node, column_index),
+                    node: child_node.clone(),
                     path_key: path_key.clone(),
-                    field_in_separate_columns: true,
-                    field_header_index: column_index,
-                    ..Default::default()
+                    field_header_index: Some(column_index),
+                    group: None,
+                    position_before: false,
                 };
-                push_leaf(&mut node, position, column_fields);
+                push_leaf(&mut node_out, position, column_fields);
             }
         } else {
             let position = FieldColumnPosition {
+                row_key: field_row_key(&child_node),
+                node: child_node.clone(),
                 path_key: path_key.clone(),
-                ..Default::default()
+                field_header_index: None,
+                group: None,
+                position_before: false,
             };
-            push_leaf(&mut node, position, column_fields);
+            push_leaf(&mut node_out, position, column_fields);
         }
     }
+
+    let node = node_out;
 
     if node.children.is_empty() {
         return Err(MetadatamodelError::Flatten {
@@ -265,6 +300,18 @@ fn push_leaf(
     }
 }
 
+/// Collects the leaf RowKeys in tree traversal order — the source column order
+/// of the rows `recursive_convert` produces.
+fn collect_leaf_row_keys(node: &ConversionNode, out: &mut Vec<String>) {
+    if node.children.is_empty() {
+        out.push(node.position.row_key.clone());
+        return;
+    }
+    for child in &node.children {
+        collect_leaf_row_keys(child, out);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // recursive convert (go's recursiveConvert)
 // ---------------------------------------------------------------------------
@@ -278,17 +325,19 @@ fn leaf_data_path(
     model: &MetadataModel,
     linear_indexes: &[usize],
 ) -> Result<RecursiveDescentSegments, MetadatamodelError> {
-    if position.group_in_separate_columns {
+    if position.group_in_separate_columns() {
         // parent group array indexed by the header index, then the bare suffix
+        let group = position.group.as_ref().expect("group in separate columns");
         let mut indexes = linear_indexes.to_vec();
-        indexes.push(position.group_header_index);
-        let parent = data_path_model_aware(&position.group_parent_path_key, model, &indexes, true)?;
-        return parse_template(&format!("{parent}.{}", position.field_key_suffix));
+        indexes.push(group.header_index);
+        let parent = data_path_model_aware(&group.path_key, model, &indexes, true)?;
+        return parse_template(&format!("{parent}.{}", group.field_key_suffix));
     }
-    if position.field_in_separate_columns {
+    if position.field_in_separate_columns() {
         // the field's own array indexed by the column header index
+        let header_index = position.field_header_index.expect("field header index");
         let mut indexes = linear_indexes.to_vec();
-        indexes.push(position.field_header_index);
+        indexes.push(header_index);
         return parse_template(&data_path_model_aware(
             &position.path_key,
             model,

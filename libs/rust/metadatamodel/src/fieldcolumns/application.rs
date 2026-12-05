@@ -1,7 +1,9 @@
 //! fieldcolumns application: extract the metadata model's fields as flat
-//! 2D table columns (port of go-metadatamodel/fieldcolumns extraction.go),
-//! plus the skip operation (column_fields.go).
+//! table columns (port of go-metadatamodel/fieldcolumns extraction.go), plus
+//! the skip operation (column_fields.go).
 //!
+//! REDONE around `address::NodeId`/`RowKey`: extraction threads the tree id
+//! from the root (`0.$`), and every column's identity is its RowKey string.
 //! Walk order is `group:read_order_of_fields` (default: the fields object's
 //! key order — Rust refinement, go errors when the prop is absent). A group
 //! is recursed into, unless `extract:as_single_field` is set or it expands
@@ -15,7 +17,8 @@ use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_schema::SchemaRuntime;
 
-use super::domain::{ColumnField, ColumnFields, FieldColumnPosition};
+use super::domain::{ColumnField, ColumnFields, ColumnMove, FieldColumnPosition, GroupColumnRef};
+use crate::address::{NodeId, RowKey};
 use crate::core::application::{
     cardinality_of, contains_nested_groups, data_path, fields_of, is_group, merge_props, name_of,
     path_key_of, prop, props_of, read_order_of, set_prop, validate_model,
@@ -116,8 +119,9 @@ impl std::fmt::Debug for ExtractOptions {
     }
 }
 
-/// Extracts the model's fields as columns. `model` is the root group's props
-/// object.
+/// Extracts the model's fields as columns, keyed by RowKey. `model` is the
+/// root group's props object. `view:column_position` instructions are recorded
+/// as pending moves — apply them with [`ColumnFields::reposition`].
 pub fn extract(
     model: &MetadataModel,
     options: &ExtractOptions,
@@ -125,15 +129,36 @@ pub fn extract(
     validate_model(model)?;
     let mut out = ColumnFields::default();
     let mut matching = EntityMap::new();
-    let mut next_position: Option<FieldColumnPosition> = None;
-    recursive_extract(model, &mut matching, &mut next_position, &mut out, options)?;
+    recursive_extract(model, &NodeId::root(), &mut matching, &mut out, options)?;
+    // recorded view:column_position moves stay pending until `reposition`
     Ok(out)
+}
+
+/// Builds the RowKey of a plain field column at `node`.
+pub fn field_row_key(node: &NodeId) -> String {
+    RowKey::new(node.clone()).to_string()
+}
+
+/// Builds the RowKey of a separate-columns field column (header index `i`).
+pub fn field_separate_row_key(node: &NodeId, column_index: usize) -> String {
+    RowKey::with_field_index(node.clone(), column_index as u64).to_string()
+}
+
+/// Builds the RowKey of a group-separate-columns leaf: the sub-field's node
+/// with the enclosing group (innermost) as the group chain.
+pub fn group_leaf_row_key(group_node: &NodeId, column_index: usize, field_node: &NodeId) -> String {
+    RowKey {
+        id: field_node.clone(),
+        field_index: None,
+        groups: vec![(group_node.clone(), column_index as u64)],
+    }
+    .to_string()
 }
 
 fn recursive_extract(
     group: &MetadataModel,
+    node: &NodeId,
     matching: &mut EntityMap,
-    next_position: &mut Option<FieldColumnPosition>,
     out: &mut ColumnFields,
     options: &ExtractOptions,
 ) -> Result<(), MetadatamodelError> {
@@ -147,6 +172,7 @@ fn recursive_extract(
                 message: format!("field {key_suffix:?} not found in {FIELDS_KEY}"),
             })?;
         let fg_props = props_of(entry)?;
+        let child_node = NodeId::new(key_suffix, node.depth + 1);
 
         // merge skip/add matches into the inherited matching props
         let mut fg_matching = matching.clone();
@@ -162,9 +188,7 @@ fn recursive_extract(
         }
 
         // position override from view:column_position, else inherited
-        if let Some(position) = extract_column_position(fg_props) {
-            *next_position = Some(position);
-        }
+        let position_override = extract_column_position(fg_props);
 
         let path_key = path_key_of(fg_props)?.to_string();
 
@@ -178,9 +202,10 @@ fn recursive_extract(
                 // becomes a column per value index
                 extract_group_as_columns(
                     fg_props,
+                    &child_node,
                     &path_key,
                     &fg_matching,
-                    next_position,
+                    position_override.as_ref(),
                     out,
                     options,
                     max_columns,
@@ -189,7 +214,7 @@ fn recursive_extract(
             }
 
             // recurse into the group
-            recursive_extract(fg_props, &mut fg_matching, next_position, out, options)?;
+            recursive_extract(fg_props, &child_node, &mut fg_matching, out, options)?;
             continue;
         }
 
@@ -202,17 +227,16 @@ fn recursive_extract(
                 merge_props(&mut new_field, &fg_matching);
                 add_flat_column_context(&mut new_field, column_index);
                 let position = FieldColumnPosition {
+                    row_key: field_separate_row_key(&child_node, column_index),
+                    node: child_node.clone(),
                     path_key: path_key.clone(),
-                    field_in_separate_columns: true,
-                    field_header_index: column_index,
-                    ..Default::default()
+                    field_header_index: Some(column_index),
+                    group: None,
+                    position_before: false,
                 };
                 append_field(&new_field, &position, out, options)?;
-                // one reposition instruction per position prop: consumed by
-                // the first column appended after it (go flows it onward;
-                // recording once avoids cascade drift)
-                if let Some(mut flowing) = next_position.take() {
-                    set_reposition(&mut flowing, out);
+                if let Some(override_pos) = &position_override {
+                    record_move(out, override_pos);
                 }
             }
             continue;
@@ -222,25 +246,45 @@ fn recursive_extract(
         let mut new_field = fg_props.clone();
         merge_props(&mut new_field, &fg_matching);
         let position = FieldColumnPosition {
+            row_key: field_row_key(&child_node),
+            node: child_node.clone(),
             path_key: path_key.clone(),
-            ..Default::default()
+            field_header_index: None,
+            group: None,
+            position_before: false,
         };
         append_field(&new_field, &position, out, options)?;
-        if let Some(mut flowing) = next_position.take() {
-            set_reposition(&mut flowing, out);
+        if let Some(override_pos) = &position_override {
+            record_move(out, override_pos);
         }
     }
 
     Ok(())
 }
 
+/// Records a reposition instruction: the last appended column moves
+/// before/after the `view:column_position` destination (identified by its
+/// `group:path_key` template).
+fn record_move(out: &mut ColumnFields, override_pos: &FieldColumnPosition) {
+    let Some(last) = out.order.last() else {
+        return;
+    };
+    out.push_move(ColumnMove {
+        moved_row_key: last.row_key.clone(),
+        destination_path_key: override_pos.path_key.clone(),
+        before: override_pos.position_before,
+    });
+}
+
 /// A non-nested group with separate columns: each sub-field becomes one
-/// column per value index, keyed `parent[i].suffix`.
+/// column per value index, keyed by the group-leaf RowKey.
+#[allow(clippy::too_many_arguments)]
 fn extract_group_as_columns(
     fg_props: &MetadataModel,
+    group_node: &NodeId,
     path_key: &str,
     fg_matching: &EntityMap,
-    next_position: &mut Option<FieldColumnPosition>,
+    position_override: Option<&FieldColumnPosition>,
     out: &mut ColumnFields,
     options: &ExtractOptions,
     max_columns: i64,
@@ -259,28 +303,27 @@ fn extract_group_as_columns(
             merge_props(&mut new_field, fg_matching);
             add_flat_column_context(&mut new_field, column_index);
             let nested_key = path_key_of(nested_props)?.to_string();
+            let field_node = NodeId::new(nested_suffix, group_node.depth + 1);
             let position = FieldColumnPosition {
-                path_key: nested_key.clone(),
-                group_in_separate_columns: true,
-                group_header_index: column_index,
-                group_parent_path_key: path_key.to_string(),
-                field_key_suffix: nested_suffix.clone(),
-                ..Default::default()
+                row_key: group_leaf_row_key(group_node, column_index, &field_node),
+                node: field_node,
+                path_key: nested_key,
+                field_header_index: None,
+                group: Some(GroupColumnRef {
+                    node: group_node.clone(),
+                    path_key: path_key.to_string(),
+                    header_index: column_index,
+                    field_key_suffix: nested_suffix.clone(),
+                }),
+                position_before: false,
             };
             append_field(&new_field, &position, out, options)?;
-            if let Some(mut flowing) = next_position.take() {
-                set_reposition(&mut flowing, out);
+            if let Some(override_pos) = position_override {
+                record_move(out, override_pos);
             }
         }
     }
     Ok(())
-}
-
-/// Records `position` as a reposition instruction with source = the column
-/// just appended (go's setRepositionForFieldColumn).
-fn set_reposition(position: &mut FieldColumnPosition, out: &mut ColumnFields) {
-    position.source_index = out.read_order.len().saturating_sub(1);
-    out.reposition.push(position.clone());
 }
 
 /// Maximum number of separate columns for a field/group: the
@@ -326,11 +369,6 @@ fn extract_column_position(fg_props: &MetadataModel) -> Option<FieldColumnPositi
             .get(props::VIEW_POSITION_BEFORE)
             .and_then(|value| value.reflect_scalar_bool())
             .unwrap_or(false),
-        field_header_index: obj
-            .get(props::VIEW_SEPARATE_COLUMNS_HEADER_INDEX)
-            .and_then(|value| value.reflect_scalar_f64())
-            .map(|value| value as usize)
-            .unwrap_or(0),
         ..Default::default()
     })
 }
@@ -396,14 +434,10 @@ fn append_field(
         props: field.clone(),
         converter,
         validator,
-        index_in_read_order: out.read_order.len(),
-        index_in_repositioned: 0,
         skip: false,
     };
-    out.fields.push((position.column_key(), column));
-    out.read_order.push(position.clone());
-    let index = out.read_order.len() - 1;
-    out.current.push(index);
+    out.fields.insert(position.row_key.clone(), column);
+    out.order.push(position.clone());
     Ok(())
 }
 
@@ -415,7 +449,7 @@ impl ColumnFields {
     /// Marks columns to skip: a valid skip-match skips the column; a valid
     /// add-match keeps it only when it matches.
     pub fn skip(&mut self, skip: Option<&PropMatch>, add: Option<&PropMatch>) {
-        for (_, field) in &mut self.fields {
+        for field in self.fields.values_mut() {
             field.skip = false;
             if let Some(skip) = skip.filter(|m| m.is_valid())
                 && skip.first_match(&field.props)
@@ -437,12 +471,13 @@ impl ColumnFields {
 // ---------------------------------------------------------------------------
 
 /// Fast lookup index identifying which columns to read at a group (go's
-/// `GroupColumnIndexes`).
+/// `GroupColumnIndexes`): indexes into the unskipped read order
+/// ([`ColumnFields::columns`]).
 #[derive(Debug, Clone, Default)]
 pub struct GroupColumnIndexes {
-    /// Primary key columns (indexes into the unskipped current read order).
+    /// Primary key columns.
     pub primary: Vec<usize>,
-    /// All columns of the group (same indexing).
+    /// All columns of the group.
     pub all: Vec<usize>,
 }
 
@@ -452,30 +487,46 @@ pub fn group_column_indexes(
     column_fields: &ColumnFields,
     group: &MetadataModel,
 ) -> Result<GroupColumnIndexes, MetadatamodelError> {
-    // no validate_depths here: this is also called on NESTED groups internally
+    group_column_indexes_at(column_fields, group, &NodeId::root())
+}
+
+/// Same as [`group_column_indexes`], but for the group at tree position `node`
+/// (used when recursing into nested groups, where the root id does not apply).
+pub fn group_column_indexes_at(
+    column_fields: &ColumnFields,
+    group: &MetadataModel,
+    node: &NodeId,
+) -> Result<GroupColumnIndexes, MetadatamodelError> {
+    // no validate_model here: this is also called on NESTED groups internally
     // (their depth is >= 1); the model was validated at `extract`
     let mut indexes = GroupColumnIndexes::default();
-    collect_group_column_indexes(column_fields, group, true, false, &mut indexes)?;
+    collect_group_column_indexes(column_fields, group, node, true, false, &mut indexes)?;
     Ok(indexes)
 }
 
 /// The leaf positions a field (or group-as-separate-columns) contributes:
 /// one per separate column when `max_flat_columns > 0`, else a single one.
-fn leaf_positions(path_key: &str, max_columns: i64) -> Vec<FieldColumnPosition> {
+fn leaf_positions(node: &NodeId, path_key: &str, max_columns: i64) -> Vec<FieldColumnPosition> {
     let mut positions = Vec::new();
     if max_columns > 0 {
         for column_index in 0..max_columns as usize {
             positions.push(FieldColumnPosition {
+                row_key: field_separate_row_key(node, column_index),
+                node: node.clone(),
                 path_key: path_key.to_string(),
-                field_in_separate_columns: true,
-                field_header_index: column_index,
-                ..Default::default()
+                field_header_index: Some(column_index),
+                group: None,
+                position_before: false,
             });
         }
     } else {
         positions.push(FieldColumnPosition {
+            row_key: field_row_key(node),
+            node: node.clone(),
             path_key: path_key.to_string(),
-            ..Default::default()
+            field_header_index: None,
+            group: None,
+            position_before: false,
         });
     }
     positions
@@ -488,21 +539,20 @@ fn append_column_index(
     is_all: bool,
     indexes: &mut GroupColumnIndexes,
 ) -> Result<(), MetadatamodelError> {
-    let field = column_fields
-        .get_by_key(&position.column_key())
-        .ok_or_else(|| MetadatamodelError::InvalidModel {
-            message: format!(
-                "column '{}' not found in column fields",
-                position.column_key()
-            ),
-        })?;
-    if is_all {
-        if let Some(index) = column_fields.index_in_unskipped(field.index_in_read_order) {
+    if column_fields.get_by_key(&position.row_key).is_none() {
+        return Err(MetadatamodelError::InvalidModel {
+            message: format!("column '{}' not found in column fields", position.row_key),
+        });
+    }
+    let unskipped_index = column_fields
+        .columns()
+        .iter()
+        .position(|p| p.row_key == position.row_key);
+    if let Some(index) = unskipped_index {
+        if is_all {
             indexes.all.push(index);
         }
-    }
-    if is_primary {
-        if let Some(index) = column_fields.index_in_unskipped(field.index_in_read_order) {
+        if is_primary {
             indexes.primary.push(index);
         }
     }
@@ -512,6 +562,7 @@ fn append_column_index(
 fn collect_group_column_indexes(
     column_fields: &ColumnFields,
     group: &MetadataModel,
+    node: &NodeId,
     is_all: bool,
     force_primary: bool,
     indexes: &mut GroupColumnIndexes,
@@ -526,6 +577,7 @@ fn collect_group_column_indexes(
                 message: format!("field {key:?} not found in {FIELDS_KEY}[0]"),
             })?;
         let props = props_of(entry)?;
+        let child_node = NodeId::new(key, node.depth + 1);
         let field_is_primary = force_primary
             || prop(props, props::GROUP_IS_PRIMARY_KEY)
                 .and_then(|value| value.reflect_scalar_bool())
@@ -549,13 +601,19 @@ fn collect_group_column_indexes(
                             }
                         })?;
                         let nested_key = path_key_of(props_of(nested_entry)?)?.to_string();
+                        let field_node = NodeId::new(nested_suffix, child_node.depth + 1);
                         let position = FieldColumnPosition {
+                            row_key: group_leaf_row_key(&child_node, column_index, &field_node),
+                            node: field_node,
                             path_key: nested_key,
-                            group_in_separate_columns: true,
-                            group_header_index: column_index,
-                            group_parent_path_key: path_key.clone(),
-                            field_key_suffix: nested_suffix.clone(),
-                            ..Default::default()
+                            field_header_index: None,
+                            group: Some(GroupColumnRef {
+                                node: child_node.clone(),
+                                path_key: path_key.clone(),
+                                header_index: column_index,
+                                field_key_suffix: nested_suffix.clone(),
+                            }),
+                            position_before: false,
                         };
                         append_column_index(
                             column_fields,
@@ -574,7 +632,14 @@ fn collect_group_column_indexes(
                 // nested group: contributes no columns itself; its primary
                 // keys bubble up when the group is primary
                 if field_is_primary {
-                    collect_group_column_indexes(column_fields, props, false, true, indexes)?;
+                    collect_group_column_indexes(
+                        column_fields,
+                        props,
+                        &child_node,
+                        false,
+                        true,
+                        indexes,
+                    )?;
                 }
                 continue;
             }
@@ -582,7 +647,7 @@ fn collect_group_column_indexes(
 
         // plain field (or group as single field)
         let max_columns = max_flat_columns(props)?;
-        for position in leaf_positions(&path_key, max_columns) {
+        for position in leaf_positions(&child_node, &path_key, max_columns) {
             append_column_index(column_fields, &position, field_is_primary, is_all, indexes)?;
         }
     }

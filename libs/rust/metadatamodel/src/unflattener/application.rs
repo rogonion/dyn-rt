@@ -17,6 +17,7 @@ use dyn_rt_reflect::{Reflect, ReflectRef};
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
 use super::domain::{GroupCollection, GroupIndexNode, GroupIndexTree, Signature, SingleCellMode};
+use crate::address::NodeId;
 use crate::core::application::{
     cardinality_of, contains_nested_groups, data_path_model_aware, fields_of, is_group,
     parse_template, path_key_of, prop, props_of, read_order_of,
@@ -24,7 +25,7 @@ use crate::core::application::{
 use crate::core::domain::{FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
 use crate::fieldcolumns::{
-    ColumnFields, FieldColumnPosition, extract, group_column_indexes, max_flat_columns,
+    ColumnFields, FieldColumnPosition, extract, group_column_indexes_at, max_flat_columns,
 };
 use crate::flattener::FlattenedTable;
 
@@ -51,19 +52,18 @@ impl<'a, 'd> Unflattener<'a, 'd> {
         model: &'a MetadataModel,
         destination: DynObject<'d>,
     ) -> Result<Self, MetadatamodelError> {
-        let mut column_fields = extract(model, &Default::default())?;
-        column_fields.reposition();
-        column_fields.update_index_in_repositioned();
+        let column_fields = extract(model, &Default::default())?;
         Self::with_column_fields(model, column_fields, destination)
     }
 
     /// Creates an unflattener with caller-provided column fields.
     pub fn with_column_fields(
         model: &'a MetadataModel,
-        column_fields: ColumnFields,
+        mut column_fields: ColumnFields,
         destination: DynObject<'d>,
     ) -> Result<Self, MetadatamodelError> {
-        let tree = build_group_index_tree(model, "$", &column_fields)?;
+        column_fields.reposition();
+        let tree = build_group_index_tree(model, "$", &NodeId::root(), &column_fields)?;
         Ok(Unflattener {
             model,
             column_fields,
@@ -100,9 +100,10 @@ impl<'a, 'd> Unflattener<'a, 'd> {
 fn build_group_index_tree(
     group: &MetadataModel,
     group_path_key: &str,
+    node: &NodeId,
     column_fields: &ColumnFields,
 ) -> Result<GroupIndexTree, MetadatamodelError> {
-    let column_indexes = group_column_indexes(column_fields, group)?;
+    let column_indexes = group_column_indexes_at(column_fields, group, node)?;
     let mut tree = GroupIndexTree {
         path_key: group_path_key.to_string(),
         suffix: String::new(),
@@ -134,7 +135,8 @@ fn build_group_index_tree(
                 // group-as-separate-columns: no child node (go skips it)
                 continue;
             }
-            match build_group_index_tree(props, &path_key, column_fields) {
+            let child_node = NodeId::new(key, node.depth + 1);
+            match build_group_index_tree(props, &path_key, &child_node, column_fields) {
                 Ok(mut child) => {
                     child.suffix = key.clone();
                     tree.children.push(child);
@@ -189,14 +191,11 @@ fn recursive_convert<'a, 'd>(
             if cell_is_empty(cell) {
                 continue;
             }
-            let Some(original) = column_fields.current_read_order().get(*col_index).copied() else {
+            // column_indexes address the unskipped read order directly
+            let Some(position) = column_fields.columns().get(*col_index).copied() else {
                 continue;
             };
-            let Some(position) = column_fields.read_order.get(original) else {
-                continue;
-            };
-            let Some(col_field) = column_fields.get_by_index_in_original_read_order(original)
-            else {
+            let Some(col_field) = column_fields.get_by_key(&position.row_key) else {
                 continue;
             };
 
@@ -259,19 +258,21 @@ fn leaf_target_path(
     };
 
     let mut indexes = rest.to_vec();
-    let index_last = if position.group_in_separate_columns {
-        indexes.push(position.group_header_index);
-        true
-    } else if position.field_in_separate_columns {
-        indexes.push(position.field_header_index);
-        true
-    } else {
-        false
-    };
+    let mut index_last = false;
+    let mut group_ref = None;
+    if position.group_in_separate_columns() {
+        let group = position.group.clone().expect("group in separate columns");
+        indexes.push(group.header_index);
+        index_last = true;
+        group_ref = Some(group);
+    } else if position.field_in_separate_columns() {
+        indexes.push(position.field_header_index.expect("field header index"));
+        index_last = true;
+    }
 
-    let path = if position.group_in_separate_columns {
-        let parent = data_path_model_aware(&position.group_parent_path_key, model, &indexes, true)?;
-        format!("{parent}.{}", position.field_key_suffix)
+    let path = if let Some(group) = &group_ref {
+        let parent = data_path_model_aware(&group.path_key, model, &indexes, true)?;
+        format!("{parent}.{}", group.field_key_suffix)
     } else {
         data_path_model_aware(&position.path_key, model, &indexes, index_last)?
     };

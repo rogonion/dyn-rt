@@ -1,43 +1,63 @@
 //! fieldcolumns domain: the metadata model's fields as columns of a flat
-//! 2D table (port of go-metadatamodel/fieldcolumns core.go).
+//! table (port of go-metadatamodel/fieldcolumns core.go), REDONE around
+//! `address::RowKey`: a column's identity is its RowKey string (`'1.Skills'@0`),
+//! and the read order is a plain `Vec` of positions — no index indirection,
+//! no reposition index bookkeeping.
+
+use std::collections::HashMap;
 
 use dyn_rt_reflect::EntityMap;
 
-/// Where a column sits: the field's `group:path_key`, optionally expanded
-/// into separate columns (one per value index) for fields/groups with
-/// `view:values_in_separate_columns`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+use crate::address::NodeId;
+
+/// Where a column sits: the field's `address::RowKey` (the column identity)
+/// plus the `group:path_key` template and separate-column bookkeeping used
+/// for data-path computation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FieldColumnPosition {
+    /// The column's RowKey string (e.g. `'1.Skills'@0`, `'4.latitude'='3.Coords'@0`) —
+    /// the key in [`ColumnFields::fields`] and the identity in [`ColumnFields::order`].
+    pub row_key: String,
+    /// The field/group's tree id (the RowKey's tree part).
+    pub node: NodeId,
     /// The field's `group:path_key` template.
     pub path_key: String,
-    pub field_in_separate_columns: bool,
-    pub field_header_index: usize,
-    pub group_in_separate_columns: bool,
-    pub group_header_index: usize,
-    pub group_parent_path_key: String,
-    pub field_key_suffix: String,
-    /// `view:position_before`: insert before the destination instead of after.
+    /// Some(i): this column is value index `i` of a field expanded into
+    /// separate columns (`view:values_in_separate_columns`).
+    pub field_header_index: Option<usize>,
+    /// Some(..): this column is a sub-field of a 1-depth group expanded into
+    /// separate columns.
+    pub group: Option<GroupColumnRef>,
+    /// `view:position_before`: insert before the destination instead of after
+    /// (reposition instruction only).
     pub position_before: bool,
-    /// Original read-order index of the source column (set when the
-    /// position is recorded as a reposition instruction).
-    pub source_index: usize,
+}
+
+/// The enclosing group of a group-separate-columns leaf.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupColumnRef {
+    /// The group's tree id.
+    pub node: NodeId,
+    /// The group's `group:path_key` template (parent path).
+    pub path_key: String,
+    /// The group's header index (which value instance this column shows).
+    pub header_index: usize,
+    /// The sub-field's key within the group.
+    pub field_key_suffix: String,
 }
 
 impl FieldColumnPosition {
-    /// The key identifying this column in [`ColumnFields::fields`]: for
-    /// group-separate-columns `parent[i].suffix`, for field-separate-columns
-    /// `path_key[i]`, else the plain `path_key`.
+    /// The key identifying this column in [`ColumnFields::fields`]: the RowKey.
     pub fn column_key(&self) -> String {
-        if self.group_in_separate_columns {
-            format!(
-                "{}[{}].{}",
-                self.group_parent_path_key, self.group_header_index, self.field_key_suffix
-            )
-        } else if self.field_in_separate_columns {
-            format!("{}[{}]", self.path_key, self.field_header_index)
-        } else {
-            self.path_key.clone()
-        }
+        self.row_key.clone()
+    }
+
+    pub fn field_in_separate_columns(&self) -> bool {
+        self.field_header_index.is_some()
+    }
+
+    pub fn group_in_separate_columns(&self) -> bool {
+        self.group.is_some()
     }
 }
 
@@ -53,119 +73,84 @@ pub struct ColumnField {
     /// The validator reference matched for the field's data path, when an
     /// extraction schema runtime was provided (from its validator registry).
     pub validator: Option<EntityMap>,
-    /// Index in the original read order (extraction order).
-    pub index_in_read_order: usize,
-    /// Index after repositioning (see [`ColumnFields::reposition`]).
-    pub index_in_repositioned: usize,
     /// Set by [`ColumnFields::skip`].
     pub skip: bool,
 }
 
-/// The extraction result: fields as columns in a flat 2D table.
+/// A reposition instruction (from `view:column_position`): move the column
+/// `moved_row_key` before/after the column whose `group:path_key` is
+/// `destination_path_key`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnMove {
+    pub moved_row_key: String,
+    pub destination_path_key: String,
+    pub before: bool,
+}
+
+/// The extraction result: fields as columns in a flat table. The store
+/// (`fields`) is keyed by RowKey; the read order (`order`) is a separate vec
+/// of positions — ordering never touches the store.
 #[derive(Debug, Clone, Default)]
 pub struct ColumnFields {
-    /// Column key → field, in insertion order.
-    pub fields: Vec<(String, ColumnField)>,
+    /// RowKey → column.
+    pub fields: HashMap<String, ColumnField>,
     /// Read order of the columns (positions, incl. separate-column expansion).
-    pub read_order: Vec<FieldColumnPosition>,
-    /// Current order as indexes into `read_order`; mutated by reposition.
-    pub current: Vec<usize>,
-    /// Reposition instructions (from `view:column_position` props).
-    pub reposition: Vec<FieldColumnPosition>,
+    pub order: Vec<FieldColumnPosition>,
+    /// Pending reposition instructions (applied by [`ColumnFields::reposition`]).
+    pending: Vec<ColumnMove>,
 }
 
 impl ColumnFields {
-    /// Looks a column up by its column key.
-    pub fn get_by_key(&self, column_key: &str) -> Option<&ColumnField> {
-        self.fields
+    /// Looks a column up by its RowKey.
+    pub fn get_by_key(&self, row_key: &str) -> Option<&ColumnField> {
+        self.fields.get(row_key)
+    }
+
+    /// The unskipped columns in read order.
+    pub fn columns(&self) -> Vec<&FieldColumnPosition> {
+        self.order
             .iter()
-            .find(|(key, _)| key == column_key)
-            .map(|(_, field)| field)
-    }
-
-    /// Looks a column up by index into the current (possibly repositioned)
-    /// read order.
-    pub fn get_by_index_in_current_read_order(&self, index: usize) -> Option<&ColumnField> {
-        let original = *self.current.get(index)?;
-        self.get_by_index_in_original_read_order(original)
-    }
-
-    /// Looks a column up by index into the original read order.
-    pub fn get_by_index_in_original_read_order(&self, index: usize) -> Option<&ColumnField> {
-        let position = self.read_order.get(index)?;
-        self.get_by_key(&position.column_key())
-    }
-
-    /// Current read order with skipped fields removed.
-    pub fn current_read_order(&self) -> Vec<usize> {
-        self.current
-            .iter()
-            .copied()
-            .filter(|original| {
-                self.get_by_index_in_original_read_order(*original)
+            .filter(|position| {
+                self.fields
+                    .get(&position.row_key)
                     .is_none_or(|field| !field.skip)
             })
             .collect()
     }
 
-    /// Applies the recorded reposition instructions to `current` (go's
-    /// Reposition): each instruction moves `source_index` (an original
-    /// read-order index) before/after the destination column.
+    /// Records a reposition instruction (applied by [`ColumnFields::reposition`]).
+    pub fn push_move(&mut self, mv: ColumnMove) {
+        self.pending.push(mv);
+    }
+
+    /// Applies the recorded reposition instructions to `order`: each move is a
+    /// plain remove+insert of positions in the vec — no index bookkeeping.
     pub fn reposition(&mut self) {
-        let total = self.current.len();
-        for instruction in self.reposition.clone() {
-            let Some(destination_original) = self
-                .read_order
+        let pending = std::mem::take(&mut self.pending);
+        for mv in pending {
+            let Some(destination) = self
+                .order
                 .iter()
-                .position(|p| p.column_key() == instruction.column_key())
+                .position(|p| p.path_key == mv.destination_path_key)
             else {
                 continue;
             };
-            let Some(destination_current) = self
-                .current
+            let Some(source) = self
+                .order
                 .iter()
-                .position(|original| *original == destination_original)
+                .position(|p| p.row_key == mv.moved_row_key)
             else {
                 continue;
             };
-            let Some(source_current) = self
-                .current
-                .iter()
-                .position(|original| *original == instruction.source_index)
-            else {
-                continue;
+            let destination = if mv.before || destination >= self.order.len() - 1 {
+                destination
+            } else {
+                destination + 1
             };
-            let destination_current =
-                if instruction.position_before || destination_current >= total - 1 {
-                    destination_current
-                } else {
-                    destination_current + 1
-                };
-            if destination_current != source_current {
-                let source = self.current.remove(source_current);
-                self.current
-                    .insert(destination_current.min(self.current.len()), source);
-            }
-        }
-    }
-
-    /// Position of `original_index` within the unskipped current read order
-    /// (go's `IndexInUnskippedColumnFields`).
-    pub fn index_in_unskipped(&self, original_index: usize) -> Option<usize> {
-        self.current_read_order()
-            .iter()
-            .position(|original| *original == original_index)
-    }
-
-    /// Updates each column's `index_in_repositioned` from `current`.
-    pub fn update_index_in_repositioned(&mut self) {
-        for (read_index, original) in self.current.iter().enumerate() {
-            if let Some((_, field)) = self
-                .fields
-                .iter_mut()
-                .find(|(_, f)| f.index_in_read_order == *original)
-            {
-                field.index_in_repositioned = read_index;
+            if destination != source {
+                let position = self.order.remove(source);
+                self.order
+                    .insert(destination.min(self.order.len()), position);
             }
         }
     }

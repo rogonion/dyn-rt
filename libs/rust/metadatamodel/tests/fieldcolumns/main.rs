@@ -154,19 +154,18 @@ macro_rules! fc_case {
     };
 }
 
-fn column_keys(fields: &ColumnFields, order: &[usize]) -> Vec<String> {
-    order
-        .iter()
-        .map(|original| fields.read_order[*original].column_key())
-        .collect()
+/// The unskipped column keys (RowKeys) in read order.
+fn column_keys(fields: &ColumnFields) -> Vec<String> {
+    fields.columns().iter().map(|p| p.column_key()).collect()
 }
 
-fn column_names(fields: &ColumnFields, order: &[usize]) -> Vec<String> {
-    order
+fn column_names(fields: &ColumnFields) -> Vec<String> {
+    fields
+        .columns()
         .iter()
-        .map(|original| {
+        .map(|p| {
             fields
-                .get_by_index_in_original_read_order(*original)
+                .get_by_key(&p.row_key)
                 .and_then(|f| f.props.get_str(props::GROUP_NAME))
                 .unwrap_or("<missing>")
                 .to_string()
@@ -180,16 +179,16 @@ fn fieldcolumns_cases() {
         fc_case!(
             FieldColumnsOp::Extract {
                 expected_keys: vec![
-                    "$['group:fields'][*]['SourceId'][*]",
-                    "$['group:fields'][*]['Bio'][*]",
-                    "$['group:fields'][*]['Skills'][*][0]",
-                    "$['group:fields'][*]['Skills'][*][1]",
-                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
-                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
-                    "$['group:fields'][*]['Geo'][*][0].Lat",
-                    "$['group:fields'][*]['Geo'][*][0].Lng",
-                    "$['group:fields'][*]['Geo'][*][1].Lat",
-                    "$['group:fields'][*]['Geo'][*][1].Lng",
+                    "'1.SourceId'",
+                    "'1.Bio'",
+                    "'1.Skills'@0",
+                    "'1.Skills'@1",
+                    "'2.Country'",
+                    "'2.City'",
+                    "'2.Lat'='1.Geo'@0",
+                    "'2.Lng'='1.Geo'@0",
+                    "'2.Lat'='1.Geo'@1",
+                    "'2.Lng'='1.Geo'@1",
                 ],
                 expected_names: vec![
                     "source id",
@@ -216,15 +215,15 @@ fn fieldcolumns_cases() {
                     )],
                 },
                 expected_keys: vec![
-                    "$['group:fields'][*]['SourceId'][*]",
-                    "$['group:fields'][*]['Skills'][*][0]",
-                    "$['group:fields'][*]['Skills'][*][1]",
-                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
-                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
-                    "$['group:fields'][*]['Geo'][*][0].Lat",
-                    "$['group:fields'][*]['Geo'][*][0].Lng",
-                    "$['group:fields'][*]['Geo'][*][1].Lat",
-                    "$['group:fields'][*]['Geo'][*][1].Lng",
+                    "'1.SourceId'",
+                    "'1.Skills'@0",
+                    "'1.Skills'@1",
+                    "'2.Country'",
+                    "'2.City'",
+                    "'2.Lat'='1.Geo'@0",
+                    "'2.Lng'='1.Geo'@0",
+                    "'2.Lat'='1.Geo'@1",
+                    "'2.Lng'='1.Geo'@1",
                 ],
             },
             test_title = "skip removes matching columns from the current read order"
@@ -232,16 +231,16 @@ fn fieldcolumns_cases() {
         fc_case!(
             FieldColumnsOp::ExtractReposition {
                 expected_keys: vec![
-                    "$['group:fields'][*]['Bio'][*]",
-                    "$['group:fields'][*]['SourceId'][*]",
-                    "$['group:fields'][*]['Skills'][*][0]",
-                    "$['group:fields'][*]['Skills'][*][1]",
-                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
-                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
-                    "$['group:fields'][*]['Geo'][*][0].Lat",
-                    "$['group:fields'][*]['Geo'][*][0].Lng",
-                    "$['group:fields'][*]['Geo'][*][1].Lat",
-                    "$['group:fields'][*]['Geo'][*][1].Lng",
+                    "'1.Bio'",
+                    "'1.SourceId'",
+                    "'1.Skills'@0",
+                    "'1.Skills'@1",
+                    "'2.Country'",
+                    "'2.City'",
+                    "'2.Lat'='1.Geo'@0",
+                    "'2.Lng'='1.Geo'@0",
+                    "'2.Lat'='1.Geo'@1",
+                    "'2.Lng'='1.Geo'@1",
                 ],
             },
             test_title = "view:column_position with position_before moves bio before source id"
@@ -269,7 +268,7 @@ fn fieldcolumns_cases() {
                 expected_keys,
                 expected_names,
             } => {
-                let keys = column_keys(&fields, &fields.current.clone());
+                let keys = column_keys(&fields);
                 if keys
                     != expected_keys
                         .iter()
@@ -278,7 +277,7 @@ fn fieldcolumns_cases() {
                 {
                     report.fail_case(format!("keys: expected {expected_keys:?}, got {keys:?}"));
                 }
-                let names = column_names(&fields, &fields.current.clone());
+                let names = column_names(&fields);
                 if names
                     != expected_names
                         .iter()
@@ -293,8 +292,7 @@ fn fieldcolumns_cases() {
                 expected_keys,
             } => {
                 fields.skip(Some(skip), None);
-                let order = fields.current_read_order();
-                let keys = column_keys(&fields, &order);
+                let keys = column_keys(&fields);
                 if keys
                     != expected_keys
                         .iter()
@@ -306,8 +304,7 @@ fn fieldcolumns_cases() {
             }
             FieldColumnsOp::ExtractReposition { expected_keys } => {
                 fields.reposition();
-                fields.update_index_in_repositioned();
-                let keys = column_keys(&fields, &fields.current.clone());
+                let keys = column_keys(&fields);
                 if keys
                     != expected_keys
                         .iter()
