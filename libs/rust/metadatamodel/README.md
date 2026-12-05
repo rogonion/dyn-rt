@@ -1,6 +1,6 @@
 # dyn-rt-metadatamodel
 
-The metadata model as an extensible `EntityMap` tree on top of the dynamic layer (props may hold any reflected value, e.g. hook references with real functions — not just JSON), with subdomains: `core` (model vocabulary, `<section>:<key>` props, path-template post-processing `data_path`/`schema_path`, cardinality single/array), `fieldcolumns`, `database`, `iter`, `filter` (query conditions), `flattener` / `unflattener` (nested data <-> 2D table), `groupindex`, `search` (node ids `<depth>.<key>` + find/walk by id, linear dive, cursor moves). Facade: `dyn_rt::metadatamodel`.
+The metadata model as an extensible `EntityMap` tree on top of the dynamic layer (props may hold any reflected value, e.g. hook references with real functions — not just JSON), with subdomains: `core` (model vocabulary, `<section>:<key>` props, path-template post-processing `data_path`/`schema_path`, cardinality single/array), `fieldcolumns`, `database`, `iter`, `filter` (query conditions), `flattener` / `unflattener` (nested data <-> 2D table), `groupindex`, `address` (node ids `<depth>.<key>` + find/walk by id, linear dive, cursor moves). Facade: `dyn_rt::metadatamodel`.
 
 ```rust
 use dyn_rt::metadatamodel::core;

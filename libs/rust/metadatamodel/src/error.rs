@@ -31,9 +31,9 @@ pub enum MetadatamodelError {
     Flatten { message: String },
     /// unflattener subdomain failed.
     Unflatten { message: String },
-    /// search subdomain: node-id parse/find/walk failed (invalid id, id not
+    /// address subdomain: node-id parse/find/walk failed (invalid id, id not
     /// found in the model, ...).
-    Search { message: String },
+    Address { message: String },
 }
 
 impl fmt::Display for MetadatamodelError {
@@ -69,8 +69,8 @@ impl fmt::Display for MetadatamodelError {
             MetadatamodelError::Unflatten { message } => {
                 write!(f, "unflatten failed: {message}")
             }
-            MetadatamodelError::Search { message } => {
-                write!(f, "search failed: {message}")
+            MetadatamodelError::Address { message } => {
+                write!(f, "address failed: {message}")
             }
         }
     }

@@ -11,6 +11,7 @@
 //! with real functions), and field/group property keys are namespaced
 //! `<section>:<key>`.
 
+pub mod address;
 pub mod core;
 pub mod database;
 pub mod error;
@@ -19,7 +20,6 @@ pub mod filter;
 pub mod flattener;
 pub mod groupindex;
 pub mod iter;
-pub mod search;
 pub mod unflattener;
 
 pub use error::MetadatamodelError;

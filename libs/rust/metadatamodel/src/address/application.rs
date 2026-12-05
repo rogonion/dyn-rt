@@ -1,4 +1,4 @@
-//! Search/walk use cases over node ids: find a field/group by its
+//! Address/walk use cases over node ids: find a field/group by its
 //! `<depth>.<key>` id, linear recursive dive, and cursor moves (parent /
 //! children / next / prev) relative to a position in the dive.
 //!
@@ -14,13 +14,13 @@ use crate::core::domain::MetadataModel;
 use crate::error::MetadatamodelError;
 
 fn invalid_id(id: &str) -> MetadatamodelError {
-    MetadatamodelError::Search {
+    MetadatamodelError::Address {
         message: format!("invalid node id {id:?} (expected <depth>.<key>, e.g. 2.Bio)"),
     }
 }
 
 fn not_found(id: &str) -> MetadatamodelError {
-    MetadatamodelError::Search {
+    MetadatamodelError::Address {
         message: format!("no field/group with id {id:?}"),
     }
 }
@@ -85,9 +85,11 @@ fn dive<'a>(
     }
     let fields = fields_of(group)?;
     for key in read_order_of(group)? {
-        let entry = fields.get(&key).ok_or_else(|| MetadatamodelError::Search {
-            message: format!("field {key:?} missing from group:fields[0] during dive"),
-        })?;
+        let entry = fields
+            .get(&key)
+            .ok_or_else(|| MetadatamodelError::Address {
+                message: format!("field {key:?} missing from group:fields[0] during dive"),
+            })?;
         let props = props_of(entry)?;
         dive(props, NodeId::new(&key, id.depth + 1), out)?;
     }
