@@ -1,23 +1,23 @@
 # dyn-rt-manipulation
 
-Dynamic manipulation of reflected data: `DynObject` (the entrypoint — borrowed-mut `new`, `read_only`, or `owned`) with `get` / `set` / `delete` / `for_each` at a JSONPath (string, parsed AST, or segment), plus `are_equal` deep comparison. Works on any `Reflect` type, not just `Value`. Facade: `dyn_rt::manipulation`.
+Dynamic manipulation of reflected data: `DynObject` (the entrypoint — borrowed-mut `new`, `read_only`, or `owned`) with `get` / `set` / `delete` / `for_each` at a JSONPath (string, parsed AST, or segment), plus `are_equal` deep comparison. Works on any `Reflect` type — `EntityMap`, native structs, `serde_json::Value` (feature `serde-json`), … Facade: `dyn_rt::manipulation`.
 
 ```rust
-use dyn_rt::json::Value;
 use dyn_rt::manipulation::DynObject;
+use dyn_rt::reflect::{box_reflect, entity_map};
 
-let mut doc = Value::object([
-    ("ID", Value::from(vec![Value::from(101i64), Value::from(102i64)])),
-    ("Address", Value::from(vec![Value::object([(
-        "City",
-        Value::from(vec![Value::from("Nairobi"), Value::from("Mombasa")]),
-    )])])),
-]);
+let mut doc = entity_map! {
+    "ID" => vec![101i64, 102i64],
+    "Address" => vec![entity_map! {
+        "City" => vec!["Nairobi".to_string(), "Mombasa".to_string()],
+    }],
+};
 
 let mut obj = DynObject::new(&mut doc);
 assert_eq!(obj.get("$.ID[*]").unwrap().len(), 2);
 assert_eq!(obj.get("$..City[*]").unwrap().len(), 2);
-obj.set("$.ID[0]", &Value::from(7i64)).unwrap();
+// set is async (a converter registry may execute):
+// block_on(obj.set("$.ID[0]", &box_reflect(7i64))).unwrap();
 obj.delete("$.ID[1]").unwrap();
 ```
 

@@ -6,17 +6,22 @@ with that data without knowing concrete types. It answers questions like
 "which fields exist, in what order, with which column in which database
 table, and how do I get/set the value of field X in this data".
 
-Module: `libs/rust/metadatamodel` (crate `dyn-rt-metadatamodel`) and
-`libs/typescript/metadatamodel` (npm `@dyn-rt/metadatamodel`, re-exported as
-the `metadatamodel` namespace of the `@dyn-rt/dyn-rt` façade). One subdomain
-per directory, each with `domain.ts` / `application.ts` / `index.ts` (Rust:
-`domain.rs` / `application.rs`).
+Module: `libs/rust/metadatamodel` (crate `dyn-rt-metadatamodel`, facade
+`dyn_rt::metadatamodel`) and `libs/typescript/metadatamodel` (npm
+`@dyn-rt/metadatamodel`, re-exported as the `metadatamodel` namespace of the
+`@dyn-rt/dyn-rt` façade — the TS port still predates the 2.x changes below;
+Rust is the reference). One subdomain per directory, each with
+`domain.ts` / `application.ts` / `index.ts` (Rust: `domain.rs` /
+`application.rs`).
 
-## The model is a JSON-like tree, not a concrete struct
+## The model is an entity-map tree, not a concrete struct
 
-The model is a `shared::Value` tree (Rust) / plain JS value (TS) — extensible
-by construction: unknown properties are carried along untouched, so the model
-can grow new `<section>:<key>` property vocabularies without code changes.
+In Rust the model is an `EntityMap` tree (ADR 0015; `shared::Value` is gone,
+ADR 0016) — extensible by construction: unknown properties are carried along
+untouched, and props may hold ANY reflected value (hook references with real
+functions included), so the model can grow new `<section>:<key>` property
+vocabularies without code changes. (The TS port still uses plain JS values;
+the EntityMap port is part of the planned 2.x TS mirror.)
 
 Structural rules:
 
@@ -57,13 +62,16 @@ Structural rules:
 An Employee model: root fields `ID` (primary key) and `Skills` (expanded into
 separate columns), plus a nested group `Profile` holding `Name`, `Age`, and a
 double-nested group `Address` (`Street`, `City`, `ZipCode`), all with the
-`db:*` mapping properties. Since the model IS a plain JSON value, here is the
-full document as it is stored/serialized (in code you write it as an object
-literal — the test suites do exactly that):
+`db:*` mapping properties and the mandatory `group:depth` record on every
+node. Since the model serializes as plain JSON (`EntityMap` is
+serde-serializable), here is the full document as it is stored/serialized
+(in code you write it as an `entity_map!` literal — the test suites do
+exactly that):
 
 ```json
 {
   "group:path_key": "$",
+  "group:depth": 0,
   "group:name": "Employee",
   "db:table_collection_uid": "Employee",
   "db:join_depth": 0,
@@ -74,6 +82,7 @@ literal — the test suites do exactly that):
       "ID": [
         {
           "group:path_key": "$['group:fields'][*]['ID'][*]",
+          "group:depth": 1,
           "group:name": "ID",
           "field:data_type": "Number",
           "group:is_primary_key": true,
@@ -86,6 +95,7 @@ literal — the test suites do exactly that):
       "Profile": [
         {
           "group:path_key": "$['group:fields'][*]['Profile'][*]",
+          "group:depth": 1,
           "group:name": "Profile",
           "db:table_collection_uid": "Profile",
           "db:join_depth": 1,
@@ -95,6 +105,7 @@ literal — the test suites do exactly that):
               "Name": [
                 {
                   "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Name'][*]",
+                  "group:depth": 2,
                   "group:name": "Name",
                   "field:data_type": "Text",
                   "db:table_collection_uid": "Profile",
@@ -106,6 +117,7 @@ literal — the test suites do exactly that):
               "Age": [
                 {
                   "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]",
+                  "group:depth": 2,
                   "group:name": "Age",
                   "field:data_type": "Number",
                   "db:table_collection_uid": "Profile",
@@ -117,6 +129,7 @@ literal — the test suites do exactly that):
               "Address": [
                 {
                   "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]",
+                  "group:depth": 2,
                   "group:name": "Address",
                   "db:table_collection_uid": "Address",
                   "db:join_depth": 2,
@@ -126,6 +139,7 @@ literal — the test suites do exactly that):
                       "Street": [
                         {
                           "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['Street'][*]",
+                          "group:depth": 3,
                           "group:name": "Street",
                           "field:data_type": "Text",
                           "db:table_collection_uid": "Address",
@@ -137,6 +151,7 @@ literal — the test suites do exactly that):
                       "City": [
                         {
                           "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]",
+                          "group:depth": 3,
                           "group:name": "City",
                           "field:data_type": "Text",
                           "db:table_collection_uid": "Address",
@@ -148,6 +163,7 @@ literal — the test suites do exactly that):
                       "ZipCode": [
                         {
                           "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['ZipCode'][*]",
+                          "group:depth": 3,
                           "group:name": "ZipCode",
                           "field:data_type": "Text",
                           "db:table_collection_uid": "Address",
@@ -167,6 +183,7 @@ literal — the test suites do exactly that):
       "Skills": [
         {
           "group:path_key": "$['group:fields'][*]['Skills'][*]",
+          "group:depth": 1,
           "group:name": "Skills",
           "field:data_type": "Text",
           "view:values_in_separate_columns": true,
@@ -183,9 +200,9 @@ literal — the test suites do exactly that):
 }
 ```
 
-Because the model is a plain value, it can itself be traversed with
-`path`/`manipulation` — e.g. `$.['group:fields'][0].Profile[0]` reaches the
-Profile group's props inside the model.
+Because the model is itself a reflected tree (`EntityMap`), it can be
+traversed with `path`/`manipulation` — e.g. `$.['group:fields'][0].Profile[0]`
+reaches the Profile group's props inside the model.
 
 ## Path templates: `group:path_key`
 
@@ -224,16 +241,18 @@ more than one value unless the mode is `TakeFirst`).
 
 ## Subdomains
 
-| Subdomain      | What it does                                                                                                                                                                                                   |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core`         | Property getters, template post-processing (`schemaPath`/`dataPath`/`dataPathModelAware`/`dataPathKeepWildcards`), strict cardinality check                                                                    |
-| `fieldcolumns` | Extract the model's fields as flat 2D table columns (read order, skip, reposition, separate columns, `groupColumnIndexes`)                                                                                     |
-| `database`     | `getColumnFields` — the columns of one `db:table_collection` (by uid or join_depth+name, with skip/add); `FieldValue` get/set/delete of a column's values in source data through its `group:path_key` template |
-| `iter`         | Recursive `forEach` / `filter` / `map` walks over fields/groups in read order (callbacks get the props object)                                                                                                 |
-| `filter`       | `DataFilter` — evaluate query conditions against a root sequence in source data, returning the excluded indexes (see below)                                                                                    |
-| `flattener`    | Nested collections → 2D table (cells are always arrays), branching per group-array element (Cartesian product); `writeToDestination`                                                                           |
-| `unflattener`  | 2D table → nested collection written to a destination, merging rows into instances by primary-key signature; cardinality-aware writes                                                                          |
-| `groupindex`   | The instance/signature machinery used by the unflattener: `GroupIndexNode`, `GroupCollection`, `Signature`                                                                                                     |
+| Subdomain      | What it does                                                                                                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`         | Property getters, template post-processing (`schemaPath`/`dataPath`/`dataPathModelAware`/`dataPathKeepWildcards`), strict cardinality check, `assign_depths` / `validate_model` (mandatory `group:depth` + canonical `group:path_key` enforcement)             |
+| `address`      | Node ids `<depth>.<key>` (`1.Name`, `2.Bio` — the mandatory `group:depth` + the key unique within the parent) and the flattened **RowKey** grammar (`'2.Lat'='1.Geo'@0`); find_by_id, linear dive, cursor moves (parent/children/next/prev)                    |
+| `fieldcolumns` | Extract the model's fields as flat table columns keyed by RowKey (`ColumnFields { fields: HashMap<RowKey, ColumnField>, order: Vec<FieldColumnPosition> }`); read order, skip, reposition (remove+insert of positions), separate columns, `groupColumnIndexes` |
+| `database`     | `getColumnFields` — the columns of one `db:table_collection` (by uid or join_depth+name, with skip/add), KEYED BY ROWKEY (`db:column_name` stays the SQL name in the props); `FieldValue` get/set/delete of a column's values in source data by row key        |
+| `iter`         | Recursive `forEach` / `filter` / `map` walks over fields/groups in read order (callbacks get the props object)                                                                                                                                                 |
+| `filter`       | `DataFilter` — evaluate query conditions (an `EntityMap` query document) against a root sequence in source data, returning the excluded indexes (see below)                                                                                                    |
+| `rows`         | `RowTable { columns: Vec<String>, rows: Vec<HashMap<String, Box<dyn Reflect>>> }` — the row-map 2D table with separate column order, stack/queue row ops, `from_2d`/`to_2d` (+ per-row helpers), streaming `RowTableWriter`/`RowTableReader`                   |
+| `flattener`    | Nested collections → a `rows::RowTable` SINK (columns = leaf RowKeys; cells are cloned `Box<dyn Reflect>` source values keyed by RowKey), branching per group-array element (Cartesian product); `writeToDestination`, `to_2d`                                 |
+| `unflattener`  | A `rows::RowTable` STAGING → nested collection written to a destination, reading cells by RowKey, merging rows into instances by primary-key signature; cardinality-aware writes                                                                               |
+| `groupindex`   | The instance/signature machinery used by the unflattener: `GroupIndexNode`, `GroupCollection`, `Signature` (cells read by column key, rendered via `Reflect::reflect_stable_string`)                                                                           |
 
 ## Filter query conditions
 
@@ -343,8 +362,9 @@ OR over a nested group's entry count and a nested field:
 ```
 
 Negated field condition with the root focused on one entry's group array —
-the query condition itself is plain JSON, and the focus is given by the two
-`filter()` arguments `rootJsonPathKey` / `rootJsonPathToValue`:
+the query condition itself is an `EntityMap` (serializes as plain JSON), and
+the focus is given by the two `filter()` arguments `rootJsonPathKey` /
+`rootJsonPathToValue`:
 
 ```json
 {
@@ -403,12 +423,24 @@ level:
 }
 ```
 
-## Flatten / unflatten
+## Flatten / unflatten (over `rows::RowTable`)
 
-`flattener.Flattener` converts a nested collection into a 2D table where every
-cell is an array (empty cells are empty arrays); nested group arrays branch
-into a Cartesian product of rows. `unflattener.Unflattener` converts the table
-back into a nested collection in a destination (attach a schema to the
-destination's `DynObject` to guide creation/coercion), merging rows that share
-a primary-key signature into one instance. Flatten → unflatten round-trips the
-original collection (covered by a test in `tests/unflattener.test.ts`).
+`flattener.Flattener` converts a nested collection into a `rows::RowTable` —
+rows are `HashMap<RowKey, Box<dyn Reflect>>` maps, the column read order is
+the separate `columns` vec, and every cell is a `reflect_clone` of the source
+value (any reflected type, never coerced into a JSON shape; a missing value
+is the empty-sequence placeholder). Nested group arrays branch into a
+Cartesian product of rows; fields/groups with `view:values_in_separate_columns`
+get one column per value index (`'1.Skills'@0`, `'1.Skills'@1`, or
+`'2.Lat'='1.Geo'@0` for a 1-depth group — the RowKey grammar of `address`).
+`writeToDestination` writes the table to a positional 2D destination
+(`$[row][col]`, following the column order); `rows::to_2d`/`from_2d` convert
+to/from the positional `FlattenedTable` form (e.g. CSV).
+
+`unflattener.Unflattener` stages FROM a `RowTable`, reading cells by RowKey,
+and converts it back into a nested collection in a destination (attach a
+schema runtime to the destination's `DynObject` to guide creation/coercion),
+merging rows that share a primary-key signature into one instance
+(`groupindex::Signature::generate_signature` over the row map).
+Flatten → unflatten round-trips the original collection (covered by a test in
+`tests/unflattener/main.rs`).

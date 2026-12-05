@@ -1,5 +1,6 @@
-//! `unflattener` subdomain: convert a 2D table back into a nested
-//! collection (port of go-metadatamodel/unflattener).
+//! `unflattener` subdomain: convert a `rows::RowTable` (cells read by RowKey)
+//! back into a nested collection (port of go-metadatamodel/unflattener,
+//! pivoted onto `rows`).
 
 pub mod application;
 pub mod domain;

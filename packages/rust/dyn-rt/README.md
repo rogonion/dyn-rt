@@ -10,15 +10,15 @@ via the `serde-json` feature (reflect's serde adapter), and dynamic maps are
 One crate, one cargo feature per module, so dependents only compile what they
 use (ADR 0003):
 
-| Feature (module)         | What it provides                                                                                                                                   |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `jsonpath` (default)     | JSONPath parsing/resolution over any reflected tree                                                                                                |
-| `reflect` (default)      | Runtime reflection over native types (`Reflect*` traits, `dyn-rt-reflect` + `reflect-derive`)                                                      |
-| `schema` (default)       | Converter/validator registries keyed by JSONPath (ADR 0014)                                                                                        |
-| `manipulation` (default) | `DynObject`: get / set / delete / for_each at a JSONPath; `are_equal`                                                                              |
-| `metadatamodel`          | The metadata model as an extensible `EntityMap` tree + subdomains (core, fieldcolumns, database, iter, filter, flattener, unflattener, groupindex) |
-| `serde-json`             | `serde_json::Value` as a reflected JSON value                                                                                                      |
-| `deser`                  | Text deserialization (serde json/yaml/toml) into reflect-able values                                                                               |
+| Feature (module)         | What it provides                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jsonpath` (default)     | JSONPath parsing/resolution over any reflected tree                                                                                                               |
+| `reflect` (default)      | Runtime reflection over native types (`Reflect*` traits, `dyn-rt-reflect` + `reflect-derive`)                                                                     |
+| `schema` (default)       | Converter/validator registries keyed by JSONPath (ADR 0014)                                                                                                       |
+| `manipulation` (default) | `DynObject`: get / set / delete / for_each at a JSONPath; `are_equal`                                                                                             |
+| `metadatamodel`          | The metadata model as an extensible `EntityMap` tree + subdomains (core, address, fieldcolumns, database, iter, filter, flattener, unflattener, groupindex, rows) |
+| `serde-json`             | `serde_json::Value` as a reflected JSON value                                                                                                                     |
+| `deser`                  | Text deserialization (serde json/yaml/toml) into reflect-able values                                                                                              |
 
 ```rust
 use dyn_rt::manipulation::DynObject;

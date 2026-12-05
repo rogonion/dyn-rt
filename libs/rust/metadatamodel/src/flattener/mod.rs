@@ -1,5 +1,6 @@
-//! `flattener` subdomain: convert nested objects/collections into a 2D
-//! table (port of go-metadatamodel/flattener).
+//! `flattener` subdomain: convert nested objects/collections into a
+//! `rows::RowTable` — a row-map table keyed by `address::RowKey` columns
+//! (port of go-metadatamodel/flattener, pivoted onto `rows`).
 
 pub mod application;
 pub mod domain;
