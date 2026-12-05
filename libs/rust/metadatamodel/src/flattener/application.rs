@@ -15,7 +15,7 @@ use dyn_rt_reflect::{Reflect, ReflectRef};
 /// (mirroring its structure), so the async fn is boxed (non-Send).
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
-use super::domain::{ConversionNode, FlattenedRow, FlattenedTable};
+use super::domain::{ConversionNode, FlattenedTable};
 use crate::address::NodeId;
 use crate::core::application::{
     contains_nested_groups, data_path_model_aware, fields_of, is_group, parse_template,
@@ -27,15 +27,18 @@ use crate::fieldcolumns::{
     ColumnFields, FieldColumnPosition, extract, field_row_key, field_separate_row_key,
     group_leaf_row_key, max_flat_columns,
 };
+use crate::rows::{Row, RowTable, clone_rows, empty_cell, to_2d};
 
-/// Converts objects into a 2D table (go's `Flattener`).
+/// Converts objects into a row-map table (go's `Flattener`, pivoted onto
+/// [`RowTable`]: rows are key→cell maps, the column key is the leaf's
+/// `address::RowKey`).
 pub struct Flattener<'a> {
     /// The metadata model describing the source data.
     pub model: &'a MetadataModel,
     /// Extracted (and repositioned) column fields driving column order/skip.
     pub column_fields: ColumnFields,
     tree: ConversionNode,
-    result: FlattenedTable,
+    result: RowTable,
 }
 
 impl<'a> Flattener<'a> {
@@ -54,22 +57,34 @@ impl<'a> Flattener<'a> {
     ) -> Result<Self, MetadatamodelError> {
         column_fields.reposition();
         let tree = build_conversion_tree(model, "$", &NodeId::root(), &column_fields, true)?;
+        let columns = column_fields
+            .columns()
+            .iter()
+            .map(|position| position.row_key.clone())
+            .collect();
         Ok(Flattener {
             model,
             column_fields,
             tree,
-            result: Vec::new(),
+            result: RowTable::new(columns),
         })
     }
 
-    /// The current flattened table (go's `GetResult`).
-    pub fn result(&self) -> &FlattenedTable {
+    /// The current flattened table (go's `GetResult`) — a row-map table whose
+    /// columns are the unskipped leaf RowKeys in read order.
+    pub fn result(&self) -> &RowTable {
         &self.result
+    }
+
+    /// The current result in the positional 2D form (following the column
+    /// read order).
+    pub fn to_2d(&self) -> FlattenedTable {
+        to_2d(&self.result)
     }
 
     /// Clears the current result (go's `Reset`).
     pub fn reset(&mut self) {
-        self.result = Vec::new();
+        self.result.rows.clear();
     }
 
     /// Flattens `source` and appends the rows to the result. When the source
@@ -97,7 +112,7 @@ impl<'a> Flattener<'a> {
                     Vec::new(),
                 ))
                 .await?;
-                self.result.extend(rows);
+                self.result.rows.extend(rows);
             }
         } else {
             let rows = Box::pin(recursive_convert(
@@ -108,7 +123,7 @@ impl<'a> Flattener<'a> {
                 Vec::new(),
             ))
             .await?;
-            self.result.extend(rows);
+            self.result.rows.extend(rows);
         }
         Ok(())
     }
@@ -121,38 +136,24 @@ impl<'a> Flattener<'a> {
         &self,
         destination: &mut DynObject<'_>,
     ) -> Result<(), MetadatamodelError> {
-        // rows are in conversion-tree (extraction) order; the destination
-        // columns follow the unskipped repositioned read order, so map each
-        // destination column's RowKey back to its source position in the tree
-        let mut leaf_keys: Vec<String> = Vec::new();
-        collect_leaf_row_keys(&self.tree, &mut leaf_keys);
-        let columns = self.column_fields.columns();
-        for (row_index, row) in self.result.iter().enumerate() {
-            for (dest_col, position) in columns.iter().enumerate() {
-                let Some(source_col) = leaf_keys.iter().position(|key| key == &position.row_key)
-                else {
-                    return Err(MetadatamodelError::Flatten {
-                        message: format!(
-                            "column '{}' not found in the conversion tree (row {row_index})",
-                            position.row_key
-                        ),
-                    });
-                };
-                let Some(source_col) = row.get(source_col) else {
-                    return Err(MetadatamodelError::Flatten {
-                        message: format!(
-                            "source column index {source_col} out of bounds (row {row_index}, row length {})",
-                            row.len()
-                        ),
-                    });
+        // rows are key→cell maps; the destination columns follow the table's
+        // column read order (the unskipped leaf RowKeys), so each cell is
+        // written straight from its key
+        let empty = empty_cell();
+        for (row_index, row) in self.result.rows.iter().enumerate() {
+            for (dest_col, key) in self.result.columns.iter().enumerate() {
+                let cell: &dyn Reflect = match row.get(key) {
+                    Some(cell) => cell.as_ref(),
+                    None => empty.as_ref(),
                 };
                 let target = parse_template(&format!("$[{row_index}][{dest_col}]"))?;
-                destination
-                    .set(&target, source_col.as_ref())
-                    .await
-                    .map_err(|err| MetadatamodelError::Manipulation {
-                        message: format!("write failed at row {row_index} col {dest_col}: {err}"),
-                    })?;
+                destination.set(&target, cell).await.map_err(|err| {
+                    MetadatamodelError::Manipulation {
+                        message: format!(
+                            "write failed at row {row_index} col {dest_col} ('{key}'): {err}"
+                        ),
+                    }
+                })?;
             }
         }
         Ok(())
@@ -300,18 +301,6 @@ fn push_leaf(
     }
 }
 
-/// Collects the leaf RowKeys in tree traversal order — the source column order
-/// of the rows `recursive_convert` produces.
-fn collect_leaf_row_keys(node: &ConversionNode, out: &mut Vec<String>) {
-    if node.children.is_empty() {
-        out.push(node.position.row_key.clone());
-        return;
-    }
-    for child in &node.children {
-        collect_leaf_row_keys(child, out);
-    }
-}
-
 // ---------------------------------------------------------------------------
 // recursive convert (go's recursiveConvert)
 // ---------------------------------------------------------------------------
@@ -376,12 +365,12 @@ fn recursive_convert<'a>(
     model: &'a MetadataModel,
     source: &'a dyn Reflect,
     linear_indexes: &'a [usize],
-    incoming_rows: FlattenedTable,
-) -> BoxFuture<'a, Result<FlattenedTable, MetadatamodelError>> {
+    incoming_rows: Vec<Row>,
+) -> BoxFuture<'a, Result<Vec<Row>, MetadatamodelError>> {
     Box::pin(async move {
         let mut current_rows = incoming_rows;
         if current_rows.is_empty() {
-            current_rows.push(Vec::new());
+            current_rows.push(Row::new());
         }
 
         for child in &node.children {
@@ -416,7 +405,7 @@ fn recursive_convert<'a>(
                         ReflectRef::Sequence(seq) => seq,
                         _ => unreachable!(),
                     };
-                    let mut collected: FlattenedTable = Vec::new();
+                    let mut collected: Vec<Row> = Vec::new();
                     for i in 0..sequence.reflect_length() {
                         let mut indexes = linear_indexes.to_vec();
                         indexes.push(i);
@@ -446,10 +435,10 @@ fn recursive_convert<'a>(
                 continue;
             }
 
-            // leaf: append the cell to every current row
+            // leaf: set the cell under the leaf's RowKey in every current row
             let cell = cell_value(field_data);
             for row in &mut current_rows {
-                row.push(cell.reflect_clone());
+                row.insert(child.position.row_key.clone(), cell.reflect_clone());
             }
         }
 
@@ -469,15 +458,9 @@ fn cell_value(field_data: Option<&dyn Reflect>) -> Box<dyn Reflect> {
 }
 
 /// Rows are cloned when branching (go's copyTable): each branch gets its own
-/// copy so appending cells in one branch does not affect the others. Cells
+/// copy so setting cells in one branch does not affect the others. Cells
 /// are `Box<dyn Reflect>` (not `Clone`), so the clone is a structural
-/// `reflect_clone` per cell.
-pub fn copy_table(source: &FlattenedTable) -> FlattenedTable {
-    source
-        .iter()
-        .map(|row| row.iter().map(|cell| cell.reflect_clone()).collect())
-        .collect()
+/// `reflect_clone` per cell — see [`crate::rows::clone_rows`].
+pub fn copy_table(source: &[Row]) -> Vec<Row> {
+    clone_rows(source)
 }
-
-/// Re-exported row type alias for callers building tables by hand.
-pub type Row = FlattenedRow;

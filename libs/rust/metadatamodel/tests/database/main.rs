@@ -220,7 +220,7 @@ struct GetColumnFieldsCase {
     test_title: Option<String>,
     model: fn() -> MetadataModel,
     options: GetColumnFieldsOptions,
-    /// expected column names in read order, each with the field's path_key
+    /// expected column RowKeys in read order, each with the field's path_key
     expected: Option<Vec<(&'static str, &'static str)>>,
     expect_error: Option<&'static str>,
 }
@@ -268,9 +268,9 @@ fn get_column_fields_cases() {
             product_model,
             uid_options("Product"),
             expected = vec![
-                ("ID", "$['group:fields'][*]['ID'][*]"),
-                ("Name", "$['group:fields'][*]['Name'][*]"),
-                ("Price", "$['group:fields'][*]['Price'][*]"),
+                ("'1.ID'", "$['group:fields'][*]['ID'][*]"),
+                ("'1.Name'", "$['group:fields'][*]['Name'][*]"),
+                ("'1.Price'", "$['group:fields'][*]['Price'][*]"),
             ],
             test_title = "Product model by table_collection_uid"
         ),
@@ -278,16 +278,16 @@ fn get_column_fields_cases() {
             product_model,
             depth_name_options(0, "Product"),
             expected = vec![
-                ("ID", "$['group:fields'][*]['ID'][*]"),
-                ("Name", "$['group:fields'][*]['Name'][*]"),
-                ("Price", "$['group:fields'][*]['Price'][*]"),
+                ("'1.ID'", "$['group:fields'][*]['ID'][*]"),
+                ("'1.Name'", "$['group:fields'][*]['Name'][*]"),
+                ("'1.Price'", "$['group:fields'][*]['Price'][*]"),
             ],
             test_title = "Product model by join_depth 0 + table_collection_name"
         ),
         gcf_case!(
             employee_model,
             uid_options("Employee"),
-            expected = vec![("ID", "$['group:fields'][*]['ID'][*]"),],
+            expected = vec![("'1.ID'", "$['group:fields'][*]['ID'][*]"),],
             test_title =
                 "Employee model by uid Employee collects only root fields (groups not collected)"
         ),
@@ -296,11 +296,11 @@ fn get_column_fields_cases() {
             uid_options("Profile"),
             expected = vec![
                 (
-                    "Age",
+                    "'2.Age'",
                     "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
                 ),
                 (
-                    "Bio",
+                    "'2.Bio'",
                     "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Bio'][*]"
                 ),
             ],
@@ -311,11 +311,11 @@ fn get_column_fields_cases() {
             depth_name_options(1, "Profile"),
             expected = vec![
                 (
-                    "Age",
+                    "'2.Age'",
                     "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
                 ),
                 (
-                    "Bio",
+                    "'2.Bio'",
                     "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Bio'][*]"
                 ),
             ],
@@ -334,7 +334,7 @@ fn get_column_fields_cases() {
                 ..Default::default()
             },
             expected = vec![(
-                "Age",
+                "'2.Age'",
                 "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
             ),],
             test_title = "Employee model uid Profile with add db:column_name=Age collects only Age"
@@ -352,7 +352,7 @@ fn get_column_fields_cases() {
                 ..Default::default()
             },
             expected = vec![(
-                "Age",
+                "'2.Age'",
                 "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
             ),],
             test_title = "Employee model uid Profile with skip group:name=Bio skips Bio"
@@ -547,7 +547,7 @@ enum FieldValueOp {
         expected_count: usize,
         expected_source: fn() -> Box<dyn Reflect>,
     },
-    /// get with an unknown column name errors
+    /// get with an unknown row key errors
     GetUnknownColumn { column: &'static str },
 }
 
@@ -583,7 +583,7 @@ fn field_value_cases() {
             product_with_id,
             None,
             FieldValueOp::Get {
-                column: "ID",
+                column: "'1.ID'",
                 suffix: "",
                 indices: vec![],
                 expected_count: 1,
@@ -598,7 +598,7 @@ fn field_value_cases() {
             product_with_id,
             None,
             FieldValueOp::Set {
-                column: "Name",
+                column: "'1.Name'",
                 value: Box::new("Twinkies".to_string()),
                 suffix: "",
                 indices: vec![],
@@ -614,7 +614,7 @@ fn field_value_cases() {
             product_with_price,
             None,
             FieldValueOp::Delete {
-                column: "Price",
+                column: "'1.Price'",
                 suffix: "",
                 indices: vec![],
                 expected_count: 1,
@@ -630,7 +630,7 @@ fn field_value_cases() {
             employee_with_empty_profile,
             None,
             FieldValueOp::Set {
-                column: "Age",
+                column: "'2.Age'",
                 value: Box::new(16i64),
                 suffix: "",
                 indices: vec![],
@@ -646,7 +646,7 @@ fn field_value_cases() {
             products_vec_with_id_7,
             None,
             FieldValueOp::Get {
-                column: "ID",
+                column: "'1.ID'",
                 suffix: "",
                 indices: vec![0],
                 expected_count: 1,
@@ -661,7 +661,7 @@ fn field_value_cases() {
             name_meta_value,
             None,
             FieldValueOp::Get {
-                column: "Name",
+                column: "'1.Name'",
                 suffix: "x.y",
                 indices: vec![],
                 expected_count: 1,
@@ -674,8 +674,8 @@ fn field_value_cases() {
             uid_options("Product"),
             product_with_id,
             None,
-            FieldValueOp::GetUnknownColumn { column: "Nope" },
-            test_title = "get with an unknown column name is an error"
+            FieldValueOp::GetUnknownColumn { column: "'9.Nope'" },
+            test_title = "get with an unknown row key is an error"
         ),
     ];
 

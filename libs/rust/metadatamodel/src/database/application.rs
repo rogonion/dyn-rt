@@ -16,6 +16,7 @@ use dyn_rt_reflect::{Reflect, ReflectKind};
 use dyn_rt_schema::SchemaRuntime;
 
 use super::domain::ColumnFields;
+use crate::address::{NodeId, RowKey};
 use crate::core::application::{
     cardinality_of, data_path, fields_of, is_group, parse_template, path_key_of, prop, prop_str,
     props_of, read_order_of, validate_model,
@@ -63,14 +64,15 @@ pub fn get_column_fields(
     }
 
     let mut out = ColumnFields::new();
-    walk_fields(model, options, &mut out)?;
+    walk_fields(model, &NodeId::root(), options, &mut out)?;
     Ok(out)
 }
 
-/// Recursive walk over every field/group of `model` in read order (go's
-/// `iter.ForEach` as used by `GetColumnFields.Get`).
+/// Recursive walk over every field/group of `model` (at tree position `node`)
+/// in read order (go's `iter.ForEach` as used by `GetColumnFields.Get`).
 fn walk_fields(
     model: &MetadataModel,
+    node: &NodeId,
     options: &GetColumnFieldsOptions,
     out: &mut ColumnFields,
 ) -> Result<(), MetadatamodelError> {
@@ -84,6 +86,7 @@ fn walk_fields(
                 message: format!("field {key:?} not found in {FIELDS_KEY}[0]"),
             })?;
         let props = props_of(entry)?;
+        let child_node = NodeId::new(key, node.depth + 1);
 
         // skip / add affect collection only — descent into groups continues
         let skipped = options
@@ -96,7 +99,7 @@ fn walk_fields(
             .is_some_and(|add| add.is_valid() && !add.first_match(props));
         if skipped || not_added {
             if is_group(props) {
-                walk_fields(props, options, out)?;
+                walk_fields(props, &child_node, options, out)?;
             }
             continue;
         }
@@ -118,23 +121,30 @@ fn walk_fields(
         }
 
         if is_group(props) {
-            walk_fields(props, options, out)?;
+            walk_fields(props, &child_node, options, out)?;
             continue;
         }
 
+        // the SQL column name must be present and unique (duplicate detection
+        // stays on db:column_name); the column KEY is the field's RowKey
         let column_name = prop_str(props, props::DB_COLUMN_NAME).unwrap_or("");
         if column_name.is_empty() {
             return Err(MetadatamodelError::GetColumnFields {
                 message: format!("db:column_name not found in field/group property {key:?}"),
             });
         }
-        if out.get(column_name).is_some() {
+        if out
+            .fields
+            .iter()
+            .any(|(_, p)| prop_str(p, props::DB_COLUMN_NAME) == Some(column_name))
+        {
             return Err(MetadatamodelError::GetColumnFields {
                 message: format!("duplicate db:column_name '{column_name}' found"),
             });
         }
-        out.read_order.push(column_name.to_string());
-        out.fields.push((column_name.to_string(), props.clone()));
+        let row_key = RowKey::new(child_node).to_string();
+        out.read_order.push(row_key.clone());
+        out.fields.push((row_key, props.clone()));
     }
 
     Ok(())
@@ -153,20 +163,20 @@ fn walk_fields(
 /// template's wildcards.
 pub fn field_value_path(
     column_fields: &ColumnFields,
-    column_name: &str,
+    row_key: &str,
     suffix_path: &str,
     indices: &[usize],
     source_is_array: bool,
 ) -> Result<RecursiveDescentSegments, MetadatamodelError> {
-    if column_name.is_empty() {
+    if row_key.is_empty() {
         return Err(MetadatamodelError::FieldValue {
-            message: "column field name is empty".to_string(),
+            message: "column row key is empty".to_string(),
         });
     }
     let props = column_fields
-        .get(column_name)
+        .get(row_key)
         .ok_or_else(|| MetadatamodelError::FieldValue {
-            message: format!("field with db:column_name '{column_name}' not found"),
+            message: format!("column with row key '{row_key}' not found"),
         })?;
     let template = path_key_of(props)?;
     let cardinality = cardinality_of(props);
@@ -223,28 +233,28 @@ impl<'a> FieldValue<'a> {
 
     fn path_segments(
         &self,
-        column_name: &str,
+        row_key: &str,
         suffix_path: &str,
         indices: &[usize],
     ) -> Result<RecursiveDescentSegments, MetadatamodelError> {
         field_value_path(
             self.column_fields,
-            column_name,
+            row_key,
             suffix_path,
             indices,
             self.source_is_array,
         )
     }
 
-    /// Gets the value(s) of column `column_name` (go's `FieldValue.Get`).
+    /// Gets the value(s) of the column with this RowKey (go's `FieldValue.Get`).
     /// Returns one entry per path match.
     pub fn get<'b>(
         &'b self,
-        column_name: &str,
+        row_key: &str,
         suffix_path: &str,
         indices: &[usize],
     ) -> Result<Vec<&'b dyn Reflect>, MetadatamodelError> {
-        let segments = self.path_segments(column_name, suffix_path, indices)?;
+        let segments = self.path_segments(row_key, suffix_path, indices)?;
         self.obj
             .get(&segments)
             .map_err(|err| MetadatamodelError::Manipulation {
@@ -252,18 +262,18 @@ impl<'a> FieldValue<'a> {
             })
     }
 
-    /// Sets `value` at column `column_name` (go's `FieldValue.Set`). A schema
+    /// Sets `value` at the column with this RowKey (go's `FieldValue.Set`). A schema
     /// runtime's converter registry guides coercion at the concrete path.
     /// Returns how many values were set.
     pub async fn set(
         &mut self,
-        column_name: &str,
+        row_key: &str,
         value: &dyn Reflect,
         suffix_path: &str,
         indices: &[usize],
         runtime: Option<&dyn SchemaRuntime>,
     ) -> Result<usize, MetadatamodelError> {
-        let segments = self.path_segments(column_name, suffix_path, indices)?;
+        let segments = self.path_segments(row_key, suffix_path, indices)?;
         self.obj
             .set_with_runtime(&segments, value, runtime)
             .await
@@ -272,15 +282,15 @@ impl<'a> FieldValue<'a> {
             })
     }
 
-    /// Deletes the value(s) of column `column_name` (go's `FieldValue.Delete`).
+    /// Deletes the value(s) of the column with this RowKey (go's `FieldValue.Delete`).
     /// Returns how many values were deleted.
     pub fn delete(
         &mut self,
-        column_name: &str,
+        row_key: &str,
         suffix_path: &str,
         indices: &[usize],
     ) -> Result<usize, MetadatamodelError> {
-        let segments = self.path_segments(column_name, suffix_path, indices)?;
+        let segments = self.path_segments(row_key, suffix_path, indices)?;
         self.obj
             .delete(&segments)
             .map_err(|err| MetadatamodelError::Manipulation {

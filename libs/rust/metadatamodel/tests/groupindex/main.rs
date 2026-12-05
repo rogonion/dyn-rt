@@ -217,10 +217,18 @@ fn render_stable_string_cases() {
     report.finish();
 }
 
+/// Builds a row map (column key → cell) for signature cases.
+fn row_map(entries: Vec<(&str, Box<dyn Reflect>)>) -> HashMap<String, Box<dyn Reflect>> {
+    entries
+        .into_iter()
+        .map(|(key, cell)| (key.to_string(), cell))
+        .collect()
+}
+
 struct SignatureCase {
     test_title: Option<String>,
-    row: Vec<Box<dyn Reflect>>,
-    columns: Vec<usize>,
+    row: HashMap<String, Box<dyn Reflect>>,
+    columns: Vec<String>,
     expected: String,
 }
 
@@ -239,31 +247,40 @@ macro_rules! signature_case {
 fn generate_signature_cases() {
     let test_data: Vec<_> = vec![
         signature_case!(
-            vec![box_reflect(1i64), box_reflect("Alice".to_string())],
-            vec![0],
+            row_map(vec![
+                ("'1.ID'", box_reflect(1i64)),
+                ("'1.Name'", box_reflect("Alice".to_string())),
+            ]),
+            vec!["'1.ID'".to_string()],
             "1",
-            test_title = "signature joins the selected columns with |"
+            test_title = "signature reads the selected column by key and joins with |"
         ),
         signature_case!(
-            vec![
-                box_reflect(Point { x: 1, y: 2 }),
-                box_reflect(vec!["a".to_string(), "b".to_string()])
-            ],
-            vec![0, 1],
+            row_map(vec![
+                ("'1.P'", box_reflect(Point { x: 1, y: 2 })),
+                ("'1.S'", box_reflect(vec!["a".to_string(), "b".to_string()])),
+            ]),
+            vec!["'1.P'".to_string(), "'1.S'".to_string()],
             "groupindex::Point#{X:1,Y:2}|[a|b]",
             test_title = "struct and sequence cells render structurally in the signature"
         ),
         signature_case!(
-            vec![box_reflect(9i64)],
+            row_map(vec![("'1.ID'", box_reflect(9i64))]),
             vec![],
             "",
             test_title = "empty column selection yields an empty signature"
+        ),
+        signature_case!(
+            row_map(vec![("'1.ID'", box_reflect(9i64))]),
+            vec!["'2.Missing'".to_string()],
+            "nil",
+            test_title = "a column key absent from the row renders as nil"
         ),
     ];
 
     let mut report = TestReport::new(
         "generate_signature_cases",
-        "Signature::generate_signature over boxed reflected rows (src/groupindex/domain.rs)",
+        "Signature::generate_signature over row maps, cells read by key (src/groupindex/domain.rs)",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

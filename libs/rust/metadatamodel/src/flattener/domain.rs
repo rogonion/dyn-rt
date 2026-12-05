@@ -5,15 +5,16 @@ use dyn_rt_reflect::Reflect;
 
 use crate::fieldcolumns::FieldColumnPosition;
 
-/// A single row of a flattened table. Every cell is a cloned reflected source
-/// value (`Box<dyn Reflect>`) — any Reflect type, not just JSON-shaped ones;
-/// a missing value is the empty-sequence placeholder (go's `FlattenedRow` /
-/// `DefaultEmptyColumn`).
+/// A single row of a flattened table, positional form. Every cell is a
+/// cloned reflected source value (`Box<dyn Reflect>`) — any Reflect type,
+/// not just JSON-shaped ones; a missing value is the empty-sequence
+/// placeholder (go's `FlattenedRow` / `DefaultEmptyColumn`).
 pub type FlattenedRow = Vec<Box<dyn Reflect>>;
 
-/// A 2D linear collection — the result of flattening an object (go's
-/// `FlattenedTable`).
-pub type FlattenedTable = Vec<FlattenedRow>;
+/// A 2D linear collection, positional form (go's `FlattenedTable`) — the
+/// shape [`crate::rows::from_2d`] / [`crate::rows::to_2d`] convert to/from
+/// the row-map [`crate::rows::RowTable`] the flattener now sinks into.
+pub type FlattenedTable = crate::rows::Table2d;
 
 /// A node of the conversion tree (go's `RecursiveIndexTree`): the column
 /// position of a field, plus child nodes for a nested group.

@@ -4,7 +4,9 @@
 //!
 //! Subdomains (port order): `core`, `fieldcolumns`, `database`, `filter`,
 //! `iter`, `flattener`, `unflattener`, plus the reusable `groupindex`
-//! (instance/signature machinery extracted from `unflattener`).
+//! (instance/signature machinery extracted from `unflattener`), the
+//! `address` node-id/walk module, and `rows` (the row-map table the
+//! flattener/unflattener pivot onto).
 //!
 //! The metadata model is an `EntityMap` tree, not a concrete struct
 //! (extensibility; props may hold any reflected value, e.g. hook references
@@ -20,6 +22,7 @@ pub mod filter;
 pub mod flattener;
 pub mod groupindex;
 pub mod iter;
+pub mod rows;
 pub mod unflattener;
 
 pub use error::MetadatamodelError;

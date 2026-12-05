@@ -582,11 +582,12 @@ fn flatten_cases() {
             Ok(mut flattener) => {
                 match block_on(flattener.flatten(&DynObject::read_only(source.as_ref()))) {
                     Ok(()) => {
-                        if !are_equal(flattener.result(), &case.expected) {
+                        let got = flattener.to_2d();
+                        if !are_equal(&got, &case.expected) {
                             report.fail_case(format!(
                                 "table: expected {}, got {}",
                                 render_table(&case.expected),
-                                render_table(flattener.result())
+                                render_table(&got)
                             ));
                         }
                     }

@@ -104,13 +104,23 @@ fn main() {
 
     let mut flattener = Flattener::new(&model).unwrap();
     block_on(flattener.flatten(&DynObject::read_only(&user))).unwrap();
-    // cells are cloned reflected values now — render them stably for display
-    let table: Vec<Vec<String>> = flattener
-        .result()
+    // the result is a row-map table: columns are the leaf RowKeys, cells are
+    // cloned reflected values — render them stably for display
+    let result = flattener.result();
+    println!("metadatamodel columns: {:?}", result.columns);
+    let table: Vec<Vec<String>> = result
+        .rows
         .iter()
         .map(|row| {
-            row.iter()
-                .map(|cell| dyn_rt::metadatamodel::groupindex::render_stable_string(cell.as_ref()))
+            result
+                .columns
+                .iter()
+                .map(|key| match row.get(key) {
+                    Some(cell) => {
+                        dyn_rt::metadatamodel::groupindex::render_stable_string(cell.as_ref())
+                    }
+                    None => "<missing>".to_string(),
+                })
                 .collect()
         })
         .collect();

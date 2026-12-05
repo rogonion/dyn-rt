@@ -34,6 +34,8 @@ pub enum MetadatamodelError {
     /// address subdomain: node-id parse/find/walk failed (invalid id, id not
     /// found in the model, ...).
     Address { message: String },
+    /// rows subdomain failed (2D/row-map conversion width mismatch, ...).
+    Rows { message: String },
 }
 
 impl fmt::Display for MetadatamodelError {
@@ -71,6 +73,9 @@ impl fmt::Display for MetadatamodelError {
             }
             MetadatamodelError::Address { message } => {
                 write!(f, "address failed: {message}")
+            }
+            MetadatamodelError::Rows { message } => {
+                write!(f, "rows failed: {message}")
             }
         }
     }

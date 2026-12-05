@@ -77,15 +77,17 @@ impl Default for Signature {
 }
 
 impl Signature {
-    /// A deterministic key for `row` over the given column indexes. Cells are
-    /// rendered with [`render_stable_string`] and joined with `join_symbol`.
-    pub fn generate_signature(&self, row: &[Box<dyn Reflect>], columns: &[usize]) -> String {
+    /// A deterministic key for `row` over the given column KEYS (RowKey
+    /// strings). Cells are read by key from the row map, rendered with
+    /// [`render_stable_string`], and joined with `join_symbol`; a missing key
+    /// renders as `nil`.
+    pub fn generate_signature(&self, row: &crate::rows::Row, columns: &[String]) -> String {
         if columns.is_empty() {
             return String::new();
         }
         let mut parts: Vec<String> = Vec::new();
-        for col in columns {
-            let Some(cell) = row.get(*col) else {
+        for key in columns {
+            let Some(cell) = row.get(key) else {
                 parts.push("nil".to_string());
                 continue;
             };

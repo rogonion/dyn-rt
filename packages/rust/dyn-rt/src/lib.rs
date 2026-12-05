@@ -84,8 +84,10 @@ pub mod manipulation {
 #[cfg(feature = "metadatamodel")]
 pub mod metadatamodel {
     //! Metadata model on top of the dynamic layer: one submodule per
-    //! subdomain (core, fieldcolumns, database, filter, iter, flattener,
-    //! unflattener, groupindex), each with domain/application/adapters.
+    //! subdomain (core, address, fieldcolumns, database, filter, iter,
+    //! flattener, unflattener, groupindex, rows), each with
+    //! domain/application/adapters.
+    pub use dyn_rt_metadatamodel::address;
     pub use dyn_rt_metadatamodel::core;
     pub use dyn_rt_metadatamodel::database;
     pub use dyn_rt_metadatamodel::error::MetadatamodelError;
@@ -94,6 +96,7 @@ pub mod metadatamodel {
     pub use dyn_rt_metadatamodel::flattener;
     pub use dyn_rt_metadatamodel::groupindex;
     pub use dyn_rt_metadatamodel::iter;
+    pub use dyn_rt_metadatamodel::rows;
     pub use dyn_rt_metadatamodel::unflattener;
 }
 

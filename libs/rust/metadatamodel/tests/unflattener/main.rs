@@ -8,7 +8,9 @@
 use dyn_rt_manipulation::application::{DynObject, are_equal};
 use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
+use dyn_rt_metadatamodel::fieldcolumns::{ExtractOptions, extract};
 use dyn_rt_metadatamodel::flattener::{FlattenedTable, Flattener};
+use dyn_rt_metadatamodel::rows::{RowTable, from_2d};
 use dyn_rt_metadatamodel::unflattener::{SingleCellMode, Unflattener};
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -17,6 +19,19 @@ use dyn_rt_test_support::{TestReport, new_test_title};
 fn stamped(mut model: MetadataModel) -> MetadataModel {
     assign_depths(&mut model).expect("assign_depths");
     model
+}
+
+/// Converts a positional case table into a row-map table, keyed by the
+/// model's extracted column RowKeys in (repositioned) read order.
+fn as_row_table(model: &MetadataModel, table: &FlattenedTable) -> RowTable {
+    let mut column_fields = extract(model, &ExtractOptions::default()).expect("extract");
+    column_fields.reposition();
+    let columns: Vec<String> = column_fields
+        .columns()
+        .iter()
+        .map(|position| position.row_key.clone())
+        .collect();
+    from_2d(&columns, table).expect("from_2d")
 }
 
 // ---------------------------------------------------------------------------
@@ -482,7 +497,7 @@ fn unflatten_cases() {
                         continue;
                     }
                 };
-                match block_on(unflattener.unflatten(table)) {
+                match block_on(unflattener.unflatten(&as_row_table(&model, table))) {
                     Ok(()) => {
                         if !are_equal(&dest, expected) {
                             report.fail_case(format!("dest: expected {expected:?}, got {dest:?}"));
@@ -503,7 +518,7 @@ fn unflatten_cases() {
                         continue;
                     }
                 };
-                match block_on(unflattener.unflatten(table)) {
+                match block_on(unflattener.unflatten(&as_row_table(&model, table))) {
                     Ok(()) => {
                         if !are_equal(&dest, expected) {
                             report.fail_case(format!("dest: expected {expected:?}, got {dest:?}"));
@@ -530,7 +545,7 @@ fn unflatten_cases() {
                     }
                 };
                 unflattener.single_cell_mode = *mode;
-                match block_on(unflattener.unflatten(table)) {
+                match block_on(unflattener.unflatten(&as_row_table(&model, table))) {
                     Ok(()) => match (expected, expect_error) {
                         (Some(expected), None) => {
                             if !are_equal(&dest, expected) {

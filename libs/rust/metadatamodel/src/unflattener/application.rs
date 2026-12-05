@@ -27,7 +27,7 @@ use crate::error::MetadatamodelError;
 use crate::fieldcolumns::{
     ColumnFields, FieldColumnPosition, extract, group_column_indexes_at, max_flat_columns,
 };
-use crate::flattener::FlattenedTable;
+use crate::rows::{Row, RowTable};
 
 /// Converts a 2D table into a nested collection written to `destination`
 /// (go's `Unflattener`). The destination root is always a collection.
@@ -75,8 +75,10 @@ impl<'a, 'd> Unflattener<'a, 'd> {
     }
 
     /// Processes every row of `table` into the destination (go's `Unflatten`).
-    pub async fn unflatten(&mut self, table: &FlattenedTable) -> Result<(), MetadatamodelError> {
-        for row in table {
+    /// The table is a row-map [`RowTable`] (e.g. from the flattener, or staged
+    /// via [`crate::rows::from_2d`]); cells are read by column key (RowKey).
+    pub async fn unflatten(&mut self, table: &RowTable) -> Result<(), MetadatamodelError> {
+        for row in &table.rows {
             Box::pin(recursive_convert(
                 &self.tree,
                 self.model,
@@ -165,16 +167,23 @@ fn recursive_convert<'a, 'd>(
     single_cell_mode: SingleCellMode,
     parent_collection: &'a mut GroupCollection,
     linear_indexes: &'a [usize],
-    row: &'a [Box<dyn Reflect>],
+    row: &'a Row,
 ) -> BoxFuture<'a, Result<(), MetadatamodelError>> {
     Box::pin(async move {
-        // 1. signature from primary key columns (else all columns)
-        let signature_columns = if !tree.column_indexes.primary.is_empty() {
-            &tree.column_indexes.primary
-        } else {
-            &tree.column_indexes.all
+        // 1. signature from primary key columns (else all columns), read by key
+        let columns = column_fields.columns();
+        let signature_keys: Vec<String> = {
+            let indexes = if !tree.column_indexes.primary.is_empty() {
+                &tree.column_indexes.primary
+            } else {
+                &tree.column_indexes.all
+            };
+            indexes
+                .iter()
+                .filter_map(|col_index| columns.get(*col_index).map(|p| p.row_key.clone()))
+                .collect()
         };
-        let signature = Signature::default().generate_signature(row, signature_columns);
+        let signature = Signature::default().generate_signature(row, &signature_keys);
 
         // 2. get/create the instance
         let (instance_index, node) =
@@ -182,19 +191,18 @@ fn recursive_convert<'a, 'd>(
         let mut current_path_indexes = linear_indexes.to_vec();
         current_path_indexes.push(instance_index);
 
-        // 3. write this group's field columns
+        // 3. write this group's field columns (read by RowKey)
         for col_index in &tree.column_indexes.all {
-            let Some(cell) = row.get(*col_index) else {
+            let Some(position) = column_fields.columns().get(*col_index).copied() else {
+                continue;
+            };
+            let Some(cell) = row.get(&position.row_key) else {
                 continue;
             };
             let cell: &dyn Reflect = cell.as_ref();
             if cell_is_empty(cell) {
                 continue;
             }
-            // column_indexes address the unskipped read order directly
-            let Some(position) = column_fields.columns().get(*col_index).copied() else {
-                continue;
-            };
             let Some(col_field) = column_fields.get_by_key(&position.row_key) else {
                 continue;
             };
