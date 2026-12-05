@@ -130,9 +130,9 @@ fn user_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         props::GROUP_NAME => "User".to_string(),
         FIELDS_KEY => vec![fields_map(vec![
-            ("ID", fld_primary("$['group:fields'][*].ID[*]", "ID", "Number")),
-            ("Name", fld("$['group:fields'][*].Name[*]", "Name", "Text")),
-            ("Email", fld("$['group:fields'][*].Email[*]", "Email", "Text")),
+            ("ID", fld_primary("$['group:fields'][*]['ID'][*]", "ID", "Number")),
+            ("Name", fld("$['group:fields'][*]['Name'][*]", "Name", "Text")),
+            ("Email", fld("$['group:fields'][*]['Email'][*]", "Email", "Text")),
         ])],
     }
 }
@@ -142,17 +142,17 @@ fn employee_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         props::GROUP_NAME => "Employee".to_string(),
         FIELDS_KEY => vec![fields_map(vec![
-            ("ID", fld_primary("$['group:fields'][*].ID[*]", "ID", "Number")),
+            ("ID", fld_primary("$['group:fields'][*]['ID'][*]", "ID", "Number")),
             (
                 "Profile",
                 grp(
-                    "$['group:fields'][*].Profile[*]",
+                    "$['group:fields'][*]['Profile'][*]",
                     "Profile",
                     vec![
                         (
                             "Name",
                             fld(
-                                "$['group:fields'][*].Profile[*]['group:fields'][*].Name[*]",
+                                "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Name'][*]",
                                 "Name",
                                 "Text",
                             ),
@@ -160,7 +160,7 @@ fn employee_model() -> MetadataModel {
                         (
                             "Age",
                             fld(
-                                "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
+                                "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]",
                                 "Age",
                                 "Number",
                             ),
@@ -168,13 +168,13 @@ fn employee_model() -> MetadataModel {
                         (
                             "Address",
                             grp(
-                                "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]",
+                                "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]",
                                 "Address",
                                 vec![
                                     (
                                         "Street",
                                         fld(
-                                            "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
+                                            "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['Street'][*]",
                                             "Street",
                                             "Text",
                                         ),
@@ -182,7 +182,7 @@ fn employee_model() -> MetadataModel {
                                     (
                                         "City",
                                         fld(
-                                            "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].City[*]",
+                                            "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]",
                                             "City",
                                             "Text",
                                         ),
@@ -190,7 +190,7 @@ fn employee_model() -> MetadataModel {
                                     (
                                         "ZipCode",
                                         fld(
-                                            "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].ZipCode[*]",
+                                            "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['ZipCode'][*]",
                                             "ZipCode",
                                             "Text",
                                         ),
@@ -201,7 +201,7 @@ fn employee_model() -> MetadataModel {
                     ],
                 ),
             ),
-            ("Skills", fld("$['group:fields'][*].Skills[*]", "Skills", "Text")),
+            ("Skills", fld("$['group:fields'][*]['Skills'][*]", "Skills", "Text")),
         ])],
     }
 }
@@ -211,8 +211,8 @@ fn user_bio_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         props::GROUP_NAME => "User".to_string(),
         FIELDS_KEY => vec![fields_map(vec![
-            ("ID", fld_primary("$['group:fields'][*].ID[*]", "ID", "Number")),
-            ("Bio", fld_single("$['group:fields'][*].Bio[*]", "Bio", "Boolean")),
+            ("ID", fld_primary("$['group:fields'][*]['ID'][*]", "ID", "Number")),
+            ("Bio", fld_single("$['group:fields'][*]['Bio'][*]", "Bio", "Boolean")),
         ])],
     }
 }

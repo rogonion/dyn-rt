@@ -10,15 +10,18 @@
 //! an array whose first element is the map mapping field-name →
 //! field/group. Field props are likewise always an array (one props map), so
 //! a field's `group:path_key` template carries `[*]` all the way to the end,
-//! e.g. `$['group:fields'][*].Bio[*]`. The same template fetches the
+//! e.g. `$['group:fields'][*]['Bio'][*]`. The same template fetches the
 //! field/group props (schema path, with indices substituted) and is
-//! post-processed into the actual path to data (see `application`).
+//! post-processed into the actual path to data (see `application`). Name
+//! segments use the bracket form — `$['group:fields'][*]['Bio'][*]` — so keys
+//! of any shape work; alphanumeric keys are RECOMMENDED (not mandatory) since
+//! they also map to native struct fields.
 
 use dyn_rt_reflect::EntityMap;
 
 /// Structural key holding a group's fields (always an array in the model).
 /// Namespaced like the other keys, so templates use the bracket form:
-/// `$['group:fields'][*].Bio[*]`.
+/// `$['group:fields'][*]['Bio'][*]`.
 pub const FIELDS_KEY: &str = "group:fields";
 
 /// Property keys, namespaced `<section>:<key>` (refinement of go's flat

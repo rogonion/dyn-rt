@@ -4,7 +4,7 @@
 //! check.
 //!
 //! Templates keep `[*]` all the way to the end (e.g.
-//! `$['group:fields'][*].Bio[*]`): [`schema_path`] substitutes indices into
+//! `$['group:fields'][*]['Bio'][*]`): [`schema_path`] substitutes indices into
 //! every wildcard to address the field/group props inside the model, and
 //! [`data_path`] additionally strips the `group:fields[*]` structure segments
 //! and resolves the remaining wildcards against the data to get the actual
@@ -201,11 +201,13 @@ pub fn validate_model(model: &MetadataModel) -> Result<(), MetadatamodelError> {
 
 /// Validates that every node's `group:path_key` is the CANONICAL structural
 /// template for its position in the model tree: root is `$`, and each child
-/// is `parent['group:fields'][*].<name>[*]` — the `[*]` runs all the way to
-/// the end, e.g. `$['group:fields'][*].Details[*]['group:fields'][*].Bio[*]`.
-/// Short data-path forms (`$.Details[*].Bio[*]`) are invalid at the model
-/// schema level: they do not address the model structure (`data_path`
-/// post-processing produces those, not the stored template).
+/// is `parent['group:fields'][*]['<name>'][*]` — name segments in BRACKET form
+/// (so keys of any shape work) and the `[*]` running all the way to the end,
+/// e.g. `$['group:fields'][*]['Details'][*]['group:fields'][*]['Bio'][*]`.
+/// (Recommendation, not a rule: alphanumeric keys, since they also map to
+/// native struct fields.) Short data-path forms (`$.Details[*].Bio[*]`) are
+/// invalid at the model schema level: they do not address the model structure
+/// (`data_path` post-processing produces those, not the stored template).
 pub fn validate_path_keys(model: &MetadataModel) -> Result<(), MetadatamodelError> {
     validate_path_keys_at(model, "$", "$")
 }
@@ -230,7 +232,7 @@ fn validate_path_keys_at(
     let fields = fields_of(group)?;
     for (key, entry) in fields.iter() {
         let field_props = props_of(entry)?;
-        let child_template = format!("{expected_template}['group:fields'][*].{key}[*]");
+        let child_template = format!("{expected_template}['group:fields'][*]['{key}'][*]");
         validate_path_keys_at(field_props, &child_template, &format!("{path}.{key}"))?;
     }
     Ok(())

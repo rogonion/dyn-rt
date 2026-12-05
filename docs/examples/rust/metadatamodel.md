@@ -12,7 +12,7 @@ hook source reference carrying a real function). Field/group properties use
 `<section>:<key>` names (`core::props`). Structural keys are always arrays:
 `group:fields` is an array whose `[0]` is the fields map; each field entry is
 an array whose `[0]` is the field's props map. `group:path_key` templates
-keep their `[*]` placeholders (e.g. `$['group:fields'][*].ID[*]`);
+keep their `[*]` placeholders (e.g. `$['group:fields'][*]['ID'][*]`);
 `core::data_path` post-processes a template into the actual path to data.
 (Query-condition documents and flattened table cells remain plain JSON
 `Value`s — they are data, not model.)
@@ -40,13 +40,13 @@ let mut model = entity_map! {
     core::props::GROUP_PATH_KEY => "$".to_string(),
     core::FIELDS_KEY => vec![entity_map! { // "group:fields" array, [0] = fields map
         "ID" => vec![entity_map! {
-            core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*]['ID'][*]".to_string(),
             core::props::GROUP_IS_PRIMARY_KEY => true,
             core::props::DB_TABLE_COLLECTION_UID => "users".to_string(),
             core::props::DB_COLUMN_NAME => "id".to_string(),
         }],
         "Name" => vec![entity_map! {
-            core::props::GROUP_PATH_KEY => "$['group:fields'][*].Name[*]".to_string(),
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*]['Name'][*]".to_string(),
             core::props::DB_TABLE_COLLECTION_UID => "users".to_string(),
             core::props::DB_COLUMN_NAME => "name".to_string(),
         }],
@@ -67,15 +67,15 @@ use dyn_rt::metadatamodel::core;
 
 // template -> actual path to DATA: structural group:fields segments are
 // removed, each remaining [*] is replaced by the given indices (default 0)
-let p = core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Array).unwrap();
+let p = core::data_path("$['group:fields'][*]['ID'][*]", &[], core::Cardinality::Array).unwrap();
 assert_eq!(p, "$.ID[0]");
 
 // Single cardinality trims the trailing [*] instead of indexing it
-let p = core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Single).unwrap();
+let p = core::data_path("$['group:fields'][*]['ID'][*]", &[], core::Cardinality::Single).unwrap();
 assert_eq!(p, "$.ID");
 
 // template -> path to the field/group's SCHEMA (structure kept)
-let p = core::schema_path("$['group:fields'][*].ID[*]", &[0]).unwrap();
+let p = core::schema_path("$['group:fields'][*]['ID'][*]", &[0]).unwrap();
 assert_eq!(p, "$['group:fields'][0].ID[0]");
 ```
 
@@ -162,14 +162,14 @@ let mut model = entity_map! {
     core::props::GROUP_PATH_KEY => "$".to_string(),
     core::FIELDS_KEY => vec![entity_map! {
         "ID" => vec![entity_map! {
-            core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*]['ID'][*]".to_string(),
         }],
         "Profile" => vec![entity_map! {
-            core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile[*]".to_string(),
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*]['Profile'][*]".to_string(),
             core::props::GROUP_CARDINALITY => "single".to_string(),
             core::FIELDS_KEY => vec![entity_map! {
                 "Age" => vec![entity_map! {
-                    core::props::GROUP_PATH_KEY => "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]".to_string(),
+                    core::props::GROUP_PATH_KEY => "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]".to_string(),
                     core::props::FIELD_CARDINALITY => "single".to_string(),
                 }],
             }],
@@ -208,7 +208,7 @@ let query = entity_map! {
     filter::domain::query::TYPE => filter::domain::query::TYPE_FIELD_GROUP.to_string(),
     filter::domain::query::NEGATE => false,
     filter::domain::query::VALUE => entity_map! {
-        "$['group:fields'][*].Name[*]" => entity_map! {
+        "$['group:fields'][*]['Name'][*]" => entity_map! {
             filter::domain::condition::EQUAL_TO => entity_map! {
                 filter::domain::condition_props::ASSUMED_FIELD_TYPE => filter::domain::field_type::TEXT.to_string(),
                 filter::domain::condition_props::VALUE => "Alice".to_string(),
@@ -239,7 +239,7 @@ iter::for_each(&model, &mut |props| {
     iter::Visit::default() // set terminate/skip_fields to control the walk
 })
 .unwrap();
-// keys == ["$['group:fields'][*].ID[*]", "$['group:fields'][*].Name[*]"]
+// keys == ["$['group:fields'][*]['ID'][*]", "$['group:fields'][*]['Name'][*]"]
 ```
 
 `iter::filter(&mut model, callback)` removes fields/groups in place;

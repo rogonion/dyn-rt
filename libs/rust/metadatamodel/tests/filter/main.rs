@@ -82,10 +82,10 @@ fn product_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         props::GROUP_NAME => "Product".to_string(),
         FIELDS_KEY => vec![entity_map! {
-            "ID" => fld("$['group:fields'][*].ID[*]", "ID", "Number"),
-            "Name" => fld("$['group:fields'][*].Name[*]", "Name", "Text"),
-            "Price" => fld("$['group:fields'][*].Price[*]", "Price", "Number"),
-            "Created" => fld("$['group:fields'][*].Created[*]", "Created", "Timestamp"),
+            "ID" => fld("$['group:fields'][*]['ID'][*]", "ID", "Number"),
+            "Name" => fld("$['group:fields'][*]['Name'][*]", "Name", "Text"),
+            "Price" => fld("$['group:fields'][*]['Price'][*]", "Price", "Number"),
+            "Created" => fld("$['group:fields'][*]['Created'][*]", "Created", "Timestamp"),
         }],
     }
 }
@@ -97,19 +97,19 @@ fn user_profile_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         props::GROUP_NAME => "UserProfile".to_string(),
         FIELDS_KEY => vec![entity_map! {
-            "Name" => fld("$['group:fields'][*].Name[*]", "Name", "Text"),
-            "Age" => fld("$['group:fields'][*].Age[*]", "Age", "Number"),
+            "Name" => fld("$['group:fields'][*]['Name'][*]", "Name", "Text"),
+            "Age" => fld("$['group:fields'][*]['Age'][*]", "Age", "Number"),
             "Address" => grp(
-                "$['group:fields'][*].Address[*]",
+                "$['group:fields'][*]['Address'][*]",
                 "Address",
                 entity_map! {
                     "Street" => fld(
-                        "$['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
+                        "$['group:fields'][*]['Address'][*]['group:fields'][*]['Street'][*]",
                         "Street",
                         "Text",
                     ),
                     "City" => fld(
-                        "$['group:fields'][*].Address[*]['group:fields'][*].City[*]",
+                        "$['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]",
                         "City",
                         "Text",
                     ),
@@ -274,11 +274,11 @@ macro_rules! filter_case {
 
 #[test]
 fn filter_data_cases() {
-    let id_key = "$['group:fields'][*].ID[*]";
-    let name_key = "$['group:fields'][*].Name[*]";
-    let created_key = "$['group:fields'][*].Created[*]";
-    let address_key = "$['group:fields'][*].Address[*]";
-    let city_key = "$['group:fields'][*].Address[*]['group:fields'][*].City[*]";
+    let id_key = "$['group:fields'][*]['ID'][*]";
+    let name_key = "$['group:fields'][*]['Name'][*]";
+    let created_key = "$['group:fields'][*]['Created'][*]";
+    let address_key = "$['group:fields'][*]['Address'][*]";
+    let city_key = "$['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]";
 
     let test_data: Vec<FilterCase> = vec![
         // go case 1: Product model, AND(ID > 0 AND ID < 3, Name EndsWith "2")
@@ -345,7 +345,7 @@ fn filter_data_cases() {
                 vec![(city_key, text_cond(condition::BEGINS_WITH, "City 4"))],
             ),
             vec![1],
-            root_key = "$['group:fields'][*].Address[*]",
+            root_key = "$['group:fields'][*]['Address'][*]",
             root_to_value = "$[2].Address",
             test_title = "UserProfile focus on $[2].Address, negated City BeginsWith 'City 4' excludes [1] (go case 3)"
         ),

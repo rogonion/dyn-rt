@@ -10,13 +10,13 @@ let model = entity_map! {
     core::props::GROUP_PATH_KEY => "$".to_string(),
     core::FIELDS_KEY => vec![entity_map! {
         "ID" => vec![entity_map! {
-            core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+            core::props::GROUP_PATH_KEY => "$['group:fields'][*]['ID'][*]".to_string(),
         }],
     }],
 };
 
 // template -> actual path to data:
-let path = core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Array).unwrap();
+let path = core::data_path("$['group:fields'][*]['ID'][*]", &[], core::Cardinality::Array).unwrap();
 assert_eq!(path, "$.ID[0]");
 ```
 

@@ -88,14 +88,18 @@ fn main() {
         core::props::GROUP_PATH_KEY => "$".to_string(),
         core::FIELDS_KEY => vec![entity_map! {
             "ID" => vec![entity_map! {
-                core::props::GROUP_PATH_KEY => "$['group:fields'][*].ID[*]".to_string(),
+                core::props::GROUP_PATH_KEY => "$['group:fields'][*]['ID'][*]".to_string(),
                 core::props::GROUP_IS_PRIMARY_KEY => true,
             }],
         }],
     };
     core::application::assign_depths(&mut model).unwrap();
-    let data_path =
-        core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Array).unwrap();
+    let data_path = core::data_path(
+        "$['group:fields'][*]['ID'][*]",
+        &[],
+        core::Cardinality::Array,
+    )
+    .unwrap();
     println!("metadatamodel data_path: {data_path}");
 
     let mut flattener = Flattener::new(&model).unwrap();

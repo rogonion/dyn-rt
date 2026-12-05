@@ -4,8 +4,8 @@
 //! and the strict cardinality rule.
 
 use dyn_rt_metadatamodel::core::application::{
-    assign_depths, cardinality_of, check_value_cardinality, data_path, depth_of, fields_of,
-    name_of, path_key_of, prop, props_of, schema_path, set_prop,
+    assign_depths, cardinality_of, check_value_cardinality, data_path, data_path_model_aware,
+    depth_of, fields_of, name_of, path_key_of, prop, props_of, schema_path, set_prop,
 };
 use dyn_rt_metadatamodel::core::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
 use dyn_rt_reflect::{Reflect, box_reflect, entity_map};
@@ -61,7 +61,7 @@ fn template_cases() {
     let test_data: Vec<TemplateCase> = vec![
         // schema path: every [*] replaced by an index, nothing trimmed
         template_case!(
-            "$['group:fields'][*].Bio[*]",
+            "$['group:fields'][*]['Bio'][*]",
             TemplateOp::SchemaPath {
                 indices: vec![0, 0]
             },
@@ -69,7 +69,7 @@ fn template_cases() {
             test_title = "schema path of a field substitutes all wildcards"
         ),
         template_case!(
-            "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
+            "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
             TemplateOp::SchemaPath {
                 indices: vec![0, 1, 0, 2]
             },
@@ -79,7 +79,7 @@ fn template_cases() {
         // data path, array cardinality: group:fields + its [*] trimmed,
         // remaining [*] indexed
         template_case!(
-            "$['group:fields'][*].Bio[*]",
+            "$['group:fields'][*]['Bio'][*]",
             TemplateOp::DataPath {
                 indices: vec![2],
                 cardinality: Cardinality::Array
@@ -89,7 +89,7 @@ fn template_cases() {
         ),
         // data path, single cardinality: trailing [*] trimmed, no index
         template_case!(
-            "$['group:fields'][*].Bio[*]",
+            "$['group:fields'][*]['Bio'][*]",
             TemplateOp::DataPath {
                 indices: vec![],
                 cardinality: Cardinality::Single
@@ -98,7 +98,7 @@ fn template_cases() {
             test_title = "data path of a single field trims the trailing [*]"
         ),
         template_case!(
-            "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
+            "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
             TemplateOp::DataPath {
                 indices: vec![1, 2],
                 cardinality: Cardinality::Array
@@ -117,13 +117,13 @@ fn template_cases() {
         ),
         // go behavior: missing indices default to 0
         template_case!(
-            "$['group:fields'][*].Bio[*]",
+            "$['group:fields'][*]['Bio'][*]",
             TemplateOp::SchemaPath { indices: vec![0] },
             "$['group:fields'][0].Bio[0]",
             test_title = "schema path defaults missing indices to 0"
         ),
         template_case!(
-            "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
+            "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
             TemplateOp::DataPath {
                 indices: vec![1],
                 cardinality: Cardinality::Array
@@ -183,21 +183,21 @@ fn sample_model() -> MetadataModel {
         props::GROUP_NAME => "Vector Data".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "SourceId" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$['group:fields'][*].SourceId[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['SourceId'][*]".to_string(),
                 props::GROUP_NAME => "source id".to_string(),
                 props::FIELD_DATA_TYPE => "Number".to_string(),
                 props::FIELD_CARDINALITY => "single".to_string(),
             }],
             "Bio" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$['group:fields'][*].Bio[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['Bio'][*]".to_string(),
                 props::FIELD_DATA_TYPE => "Boolean".to_string(),
             }],
             "Site" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$['group:fields'][*].Site[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['Site'][*]".to_string(),
                 props::GROUP_CARDINALITY => "array".to_string(),
                 FIELDS_KEY => vec![entity_map! {
                     "Country" => vec![entity_map! {
-                        props::GROUP_PATH_KEY => "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]".to_string(),
+                        props::GROUP_PATH_KEY => "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]".to_string(),
                         props::FIELD_DATA_TYPE => "Text".to_string(),
                     }],
                 }],
@@ -400,13 +400,13 @@ fn depth_model() -> MetadataModel {
         props::GROUP_PATH_KEY => "$".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "Name" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$['group:fields'][*].Name[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['Name'][*]".to_string(),
             }],
             "Details" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$['group:fields'][*].Details[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['Details'][*]".to_string(),
                 FIELDS_KEY => vec![entity_map! {
                     "Bio" => vec![entity_map! {
-                        props::GROUP_PATH_KEY => "$['group:fields'][*].Details[*]['group:fields'][*].Bio[*]".to_string(),
+                        props::GROUP_PATH_KEY => "$['group:fields'][*]['Details'][*]['group:fields'][*]['Bio'][*]".to_string(),
                     }],
                 }],
             }],
@@ -510,6 +510,211 @@ fn depth_cases() {
     let mut report = TestReport::new(
         "depth_cases",
         "Suite for src/core/application.rs: the mandatory group:depth tree-depth record (assign_depths/depth_of).",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title.clone());
+        let got = (case.run)();
+        match (&case.expected, &got) {
+            (Ok(want), Ok(got)) => {
+                if want == got {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!("expected {want:?}, got {got:?}"));
+                }
+            }
+            (Err(fragment), Err(message)) => {
+                if message.contains(fragment) {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!(
+                        "expected error containing {fragment:?}, got {message}"
+                    ));
+                }
+            }
+            _ => report.fail_case(format!("expected {:?}, got {:?}", case.expected, got)),
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// canonical template -> schema path (DynObject into the model) vs data path
+// ---------------------------------------------------------------------------
+
+/// Root with a single-cardinality group `Profile` holding a single field
+/// `Age` — all path keys canonical (trailing [*] kept even for single).
+fn single_nested_model(age_cardinality: &str) -> MetadataModel {
+    let mut model = entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "Profile" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['Profile'][*]".to_string(),
+                props::GROUP_CARDINALITY => "single".to_string(),
+                FIELDS_KEY => vec![entity_map! {
+                    "Age" => vec![entity_map! {
+                        props::GROUP_PATH_KEY => "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]".to_string(),
+                        props::FIELD_CARDINALITY => age_cardinality.to_string(),
+                    }],
+                }],
+            }],
+        }],
+    };
+    assign_depths(&mut model).unwrap();
+    model
+}
+
+const AGE_TEMPLATE: &str = "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]";
+
+struct PathCase {
+    test_title: Option<String>,
+    run: fn() -> Result<String, String>,
+    expected: String,
+}
+
+macro_rules! path_case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        PathCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected.to_string(),
+        }
+    };
+}
+
+#[test]
+fn canonical_template_schema_vs_data_paths() {
+    let test_data: Vec<PathCase> = vec![
+        path_case!(
+            || schema_path(AGE_TEMPLATE, &[3]).map_err(|e| e.to_string()),
+            "$['group:fields'][3].Profile[0]['group:fields'][0].Age[0]",
+            test_title = "schema_path substitutes every [*] — the DynObject path to the field's props in the model itself"
+        ),
+        path_case!(
+            || {
+                let model = single_nested_model("single");
+                data_path_model_aware(AGE_TEMPLATE, &model, &[], false).map_err(|e| e.to_string())
+            },
+            "$.Profile.Age",
+            test_title = "model-aware data path: single nodes' [*] become plain member access (.)"
+        ),
+        path_case!(
+            || {
+                let model = single_nested_model("array");
+                data_path_model_aware(AGE_TEMPLATE, &model, &[4], true).map_err(|e| e.to_string())
+            },
+            "$.Profile.Age[4]",
+            test_title =
+                "model-aware data path: array leaf's [*] is indexed, single group's [*] dropped"
+        ),
+        path_case!(
+            || {
+                let model = single_nested_model("array");
+                data_path_model_aware(AGE_TEMPLATE, &model, &[4], false).map_err(|e| e.to_string())
+            },
+            "$.Profile.Age",
+            test_title = "index_last_wildcard=false reads the whole leaf value (flattener/unflattener cell reads)"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "canonical_template_schema_vs_data_paths",
+        "Suite for src/core/application.rs: canonical group:path_key templates — schema_path (model props via DynObject) vs data_path_model_aware (data).",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title.clone());
+        match (case.run)() {
+            Ok(got) => {
+                if got == case.expected {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!("expected {:?}, got {got:?}", case.expected));
+                }
+            }
+            Err(err) => report.fail_case(format!("unexpected error: {err}")),
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// validate_model: canonical bracket-form path keys + mandatory depth
+// ---------------------------------------------------------------------------
+
+/// A model whose field key has a space — valid because the canonical template
+/// uses the bracket form: `$['group:fields'][*]['First Name'][*]`.
+fn odd_key_model(dot_form: bool) -> MetadataModel {
+    let key_template = if dot_form {
+        "$['group:fields'][*].First Name[*]".to_string()
+    } else {
+        "$['group:fields'][*]['First Name'][*]".to_string()
+    };
+    let mut model = entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "First Name" => vec![entity_map! {
+                props::GROUP_PATH_KEY => key_template,
+            }],
+        }],
+    };
+    assign_depths(&mut model).unwrap();
+    model
+}
+
+struct ValidateCase {
+    test_title: Option<String>,
+    run: fn() -> Result<String, String>,
+    expected: Result<String, &'static str>,
+}
+
+macro_rules! validate_case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        ValidateCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected,
+        }
+    };
+}
+
+#[test]
+fn validate_model_cases() {
+    let test_data: Vec<ValidateCase> = vec![
+        validate_case!(
+            || {
+                dyn_rt_metadatamodel::core::application::validate_model(&odd_key_model(false))
+                    .map(|_| "ok".to_string())
+                    .map_err(|e| e.to_string())
+            },
+            Ok("ok".to_string()),
+            test_title = "bracket-form name segments allow keys of any shape (e.g. 'First Name')"
+        ),
+        validate_case!(
+            || {
+                dyn_rt_metadatamodel::core::application::validate_model(&odd_key_model(true))
+                    .map(|_| "ok".to_string())
+                    .map_err(|e| e.to_string())
+            },
+            Err("not the canonical structural template"),
+            test_title = "dot-form name segments are rejected (not canonical)"
+        ),
+        validate_case!(
+            || {
+                let mut model = odd_key_model(false);
+                model.remove(props::GROUP_DEPTH);
+                dyn_rt_metadatamodel::core::application::validate_model(&model)
+                    .map(|_| "ok".to_string())
+                    .map_err(|e| e.to_string())
+            },
+            Err("missing mandatory"),
+            test_title = "missing group:depth is rejected at the gate"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "validate_model_cases",
+        "Suite for src/core/application.rs validate_model: canonical bracket-form group:path_key + mandatory group:depth.",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title.clone());

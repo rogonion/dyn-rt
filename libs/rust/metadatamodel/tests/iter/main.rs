@@ -86,22 +86,22 @@ fn user_information_model() -> MetadataModel {
         FIELDS_KEY => vec![fields_map(vec![
             (
                 "ID",
-                fld_primary("$['group:fields'][*].ID[*]", "Primary ID", "Text"),
+                fld_primary("$['group:fields'][*]['ID'][*]", "Primary ID", "Text"),
             ),
             (
                 "Name",
-                fld("$['group:fields'][*].Name[*]", "User Name", "Text"),
+                fld("$['group:fields'][*]['Name'][*]", "User Name", "Text"),
             ),
             (
                 "Details",
                 grp(
-                    "$['group:fields'][*].Details[*]",
+                    "$['group:fields'][*]['Details'][*]",
                     "Address Details",
                     vec![
                         (
                             "City",
                             fld_depth(
-                                "$['group:fields'][*].Details[*]['group:fields'][*].City[*]",
+                                "$['group:fields'][*]['Details'][*]['group:fields'][*]['City'][*]",
                                 "City Name",
                                 "Text",
                                 1,
@@ -110,7 +110,7 @@ fn user_information_model() -> MetadataModel {
                         (
                             "ZipCode",
                             fld_depth(
-                                "$['group:fields'][*].Details[*]['group:fields'][*].ZipCode[*]",
+                                "$['group:fields'][*]['Details'][*]['group:fields'][*]['ZipCode'][*]",
                                 "Postal Code",
                                 "Number",
                                 1,
@@ -134,17 +134,17 @@ fn filtered_no_name_suffix() -> MetadataModel {
         FIELDS_KEY => vec![fields_map(vec![
             (
                 "ID",
-                fld_primary("$['group:fields'][*].ID[*]", "Primary ID", "Text"),
+                fld_primary("$['group:fields'][*]['ID'][*]", "Primary ID", "Text"),
             ),
             (
                 "Details",
                 grp(
-                    "$['group:fields'][*].Details[*]",
+                    "$['group:fields'][*]['Details'][*]",
                     "Address Details",
                     vec![(
                         "ZipCode",
                         fld_depth(
-                            "$['group:fields'][*].Details[*]['group:fields'][*].ZipCode[*]",
+                            "$['group:fields'][*]['Details'][*]['group:fields'][*]['ZipCode'][*]",
                             "Postal Code",
                             "Number",
                             1,
@@ -166,11 +166,11 @@ fn filtered_no_groups() -> MetadataModel {
         FIELDS_KEY => vec![fields_map(vec![
             (
                 "ID",
-                fld_primary("$['group:fields'][*].ID[*]", "Primary ID", "Text"),
+                fld_primary("$['group:fields'][*]['ID'][*]", "Primary ID", "Text"),
             ),
             (
                 "Name",
-                fld("$['group:fields'][*].Name[*]", "User Name", "Text"),
+                fld("$['group:fields'][*]['Name'][*]", "User Name", "Text"),
             ),
         ])],
         props::GROUP_READ_ORDER_OF_FIELDS => str_array(&["ID", "Name"]),
@@ -186,22 +186,22 @@ fn mapped_name_suffix_found() -> MetadataModel {
         FIELDS_KEY => vec![fields_map(vec![
             (
                 "ID",
-                fld_primary("$['group:fields'][*].ID[*]", "Primary ID", "Text"),
+                fld_primary("$['group:fields'][*]['ID'][*]", "Primary ID", "Text"),
             ),
             (
                 "Name",
-                fld("$['group:fields'][*].Name[*]", "User Name Found", "Text"),
+                fld("$['group:fields'][*]['Name'][*]", "User Name Found", "Text"),
             ),
             (
                 "Details",
                 grp(
-                    "$['group:fields'][*].Details[*]",
+                    "$['group:fields'][*]['Details'][*]",
                     "Address Details",
                     vec![
                         (
                             "City",
                             fld_depth(
-                                "$['group:fields'][*].Details[*]['group:fields'][*].City[*]",
+                                "$['group:fields'][*]['Details'][*]['group:fields'][*]['City'][*]",
                                 "City Name Found",
                                 "Text",
                                 1,
@@ -210,7 +210,7 @@ fn mapped_name_suffix_found() -> MetadataModel {
                         (
                             "ZipCode",
                             fld_depth(
-                                "$['group:fields'][*].Details[*]['group:fields'][*].ZipCode[*]",
+                                "$['group:fields'][*]['Details'][*]['group:fields'][*]['ZipCode'][*]",
                                 "Postal Code",
                                 "Number",
                                 1,

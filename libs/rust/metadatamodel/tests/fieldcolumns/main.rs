@@ -40,19 +40,19 @@ fn field(path_key: &str, name: &str, data_type: &str) -> Vec<EntityMap> {
 /// - Site: nested group with fields Country, City
 /// - Geo: non-nested group expanded into 2 separate columns (Lat, Lng)
 fn sample_model() -> MetadataModel {
-    let source_id = field("$['group:fields'][*].SourceId[*]", "source id", "Number");
+    let source_id = field("$['group:fields'][*]['SourceId'][*]", "source id", "Number");
 
-    let mut bio_props = field_props("$['group:fields'][*].Bio[*]", "bio", "Boolean");
+    let mut bio_props = field_props("$['group:fields'][*]['Bio'][*]", "bio", "Boolean");
     bio_props.insert(
         props::VIEW_COLUMN_POSITION,
         box_reflect(entity_map! {
-            props::GROUP_PATH_KEY => "$['group:fields'][*].SourceId[*]".to_string(),
+            props::GROUP_PATH_KEY => "$['group:fields'][*]['SourceId'][*]".to_string(),
             props::VIEW_POSITION_BEFORE => true,
         }),
     );
     let bio = vec![bio_props];
 
-    let mut skills_props = field_props("$['group:fields'][*].Skills[*]", "skill", "Text");
+    let mut skills_props = field_props("$['group:fields'][*]['Skills'][*]", "skill", "Text");
     skills_props.insert(props::VIEW_VALUES_IN_SEPARATE_COLUMNS, box_reflect(true));
     skills_props.insert(
         props::VIEW_MAX_VALUES_IN_SEPARATE_COLUMNS,
@@ -65,16 +65,16 @@ fn sample_model() -> MetadataModel {
     let skills = vec![skills_props];
 
     let site = vec![entity_map! {
-        props::GROUP_PATH_KEY => "$['group:fields'][*].Site[*]".to_string(),
+        props::GROUP_PATH_KEY => "$['group:fields'][*]['Site'][*]".to_string(),
         props::GROUP_NAME => "site".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "Country" => field(
-                "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
+                "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
                 "country",
                 "Text",
             ),
             "City" => field(
-                "$['group:fields'][*].Site[*]['group:fields'][*].City[*]",
+                "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
                 "city",
                 "Text",
             ),
@@ -82,18 +82,18 @@ fn sample_model() -> MetadataModel {
     }];
 
     let geo_inner = entity_map! {
-        props::GROUP_PATH_KEY => "$['group:fields'][*].Geo[*]".to_string(),
+        props::GROUP_PATH_KEY => "$['group:fields'][*]['Geo'][*]".to_string(),
         props::GROUP_NAME => "geo".to_string(),
         props::VIEW_VALUES_IN_SEPARATE_COLUMNS => true,
         props::VIEW_MAX_VALUES_IN_SEPARATE_COLUMNS => 2i64,
         FIELDS_KEY => vec![entity_map! {
             "Lat" => field(
-                "$['group:fields'][*].Geo[*]['group:fields'][*].Lat[*]",
+                "$['group:fields'][*]['Geo'][*]['group:fields'][*]['Lat'][*]",
                 "lat",
                 "Number",
             ),
             "Lng" => field(
-                "$['group:fields'][*].Geo[*]['group:fields'][*].Lng[*]",
+                "$['group:fields'][*]['Geo'][*]['group:fields'][*]['Lng'][*]",
                 "lng",
                 "Number",
             ),
@@ -180,16 +180,16 @@ fn fieldcolumns_cases() {
         fc_case!(
             FieldColumnsOp::Extract {
                 expected_keys: vec![
-                    "$['group:fields'][*].SourceId[*]",
-                    "$['group:fields'][*].Bio[*]",
-                    "$['group:fields'][*].Skills[*][0]",
-                    "$['group:fields'][*].Skills[*][1]",
-                    "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
-                    "$['group:fields'][*].Site[*]['group:fields'][*].City[*]",
-                    "$['group:fields'][*].Geo[*][0].Lat",
-                    "$['group:fields'][*].Geo[*][0].Lng",
-                    "$['group:fields'][*].Geo[*][1].Lat",
-                    "$['group:fields'][*].Geo[*][1].Lng",
+                    "$['group:fields'][*]['SourceId'][*]",
+                    "$['group:fields'][*]['Bio'][*]",
+                    "$['group:fields'][*]['Skills'][*][0]",
+                    "$['group:fields'][*]['Skills'][*][1]",
+                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
+                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
+                    "$['group:fields'][*]['Geo'][*][0].Lat",
+                    "$['group:fields'][*]['Geo'][*][0].Lng",
+                    "$['group:fields'][*]['Geo'][*][1].Lat",
+                    "$['group:fields'][*]['Geo'][*][1].Lng",
                 ],
                 expected_names: vec![
                     "source id",
@@ -216,15 +216,15 @@ fn fieldcolumns_cases() {
                     )],
                 },
                 expected_keys: vec![
-                    "$['group:fields'][*].SourceId[*]",
-                    "$['group:fields'][*].Skills[*][0]",
-                    "$['group:fields'][*].Skills[*][1]",
-                    "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
-                    "$['group:fields'][*].Site[*]['group:fields'][*].City[*]",
-                    "$['group:fields'][*].Geo[*][0].Lat",
-                    "$['group:fields'][*].Geo[*][0].Lng",
-                    "$['group:fields'][*].Geo[*][1].Lat",
-                    "$['group:fields'][*].Geo[*][1].Lng",
+                    "$['group:fields'][*]['SourceId'][*]",
+                    "$['group:fields'][*]['Skills'][*][0]",
+                    "$['group:fields'][*]['Skills'][*][1]",
+                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
+                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
+                    "$['group:fields'][*]['Geo'][*][0].Lat",
+                    "$['group:fields'][*]['Geo'][*][0].Lng",
+                    "$['group:fields'][*]['Geo'][*][1].Lat",
+                    "$['group:fields'][*]['Geo'][*][1].Lng",
                 ],
             },
             test_title = "skip removes matching columns from the current read order"
@@ -232,16 +232,16 @@ fn fieldcolumns_cases() {
         fc_case!(
             FieldColumnsOp::ExtractReposition {
                 expected_keys: vec![
-                    "$['group:fields'][*].Bio[*]",
-                    "$['group:fields'][*].SourceId[*]",
-                    "$['group:fields'][*].Skills[*][0]",
-                    "$['group:fields'][*].Skills[*][1]",
-                    "$['group:fields'][*].Site[*]['group:fields'][*].Country[*]",
-                    "$['group:fields'][*].Site[*]['group:fields'][*].City[*]",
-                    "$['group:fields'][*].Geo[*][0].Lat",
-                    "$['group:fields'][*].Geo[*][0].Lng",
-                    "$['group:fields'][*].Geo[*][1].Lat",
-                    "$['group:fields'][*].Geo[*][1].Lng",
+                    "$['group:fields'][*]['Bio'][*]",
+                    "$['group:fields'][*]['SourceId'][*]",
+                    "$['group:fields'][*]['Skills'][*][0]",
+                    "$['group:fields'][*]['Skills'][*][1]",
+                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['Country'][*]",
+                    "$['group:fields'][*]['Site'][*]['group:fields'][*]['City'][*]",
+                    "$['group:fields'][*]['Geo'][*][0].Lat",
+                    "$['group:fields'][*]['Geo'][*][0].Lng",
+                    "$['group:fields'][*]['Geo'][*][1].Lat",
+                    "$['group:fields'][*]['Geo'][*][1].Lng",
                 ],
             },
             test_title = "view:column_position with position_before moves bio before source id"

@@ -86,7 +86,7 @@ fn product_model() -> MetadataModel {
         props::DB_TABLE_COLLECTION_NAME => "Product".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "ID" => db_field(
-                "$['group:fields'][*].ID[*]",
+                "$['group:fields'][*]['ID'][*]",
                 "ID",
                 "ID",
                 "Product",
@@ -95,7 +95,7 @@ fn product_model() -> MetadataModel {
                 true,
             ),
             "Name" => db_field(
-                "$['group:fields'][*].Name[*]",
+                "$['group:fields'][*]['Name'][*]",
                 "Name",
                 "Name",
                 "Product",
@@ -104,7 +104,7 @@ fn product_model() -> MetadataModel {
                 false,
             ),
             "Price" => db_field(
-                "$['group:fields'][*].Price[*]",
+                "$['group:fields'][*]['Price'][*]",
                 "Price",
                 "Price",
                 "Product",
@@ -128,7 +128,7 @@ fn employee_model() -> MetadataModel {
         props::DB_TABLE_COLLECTION_NAME => "Employee".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "ID" => db_field(
-                "$['group:fields'][*].ID[*]",
+                "$['group:fields'][*]['ID'][*]",
                 "ID",
                 "ID",
                 "Employee",
@@ -137,14 +137,14 @@ fn employee_model() -> MetadataModel {
                 true,
             ),
             "Profile" => db_group(
-                "$['group:fields'][*].Profile[*]",
+                "$['group:fields'][*]['Profile'][*]",
                 "Profile",
                 "Profile",
                 1,
                 "Profile",
                 entity_map! {
                     "Age" => db_field(
-                        "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
+                        "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]",
                         "Age",
                         "Age",
                         "Profile",
@@ -153,7 +153,7 @@ fn employee_model() -> MetadataModel {
                         false,
                     ),
                     "Bio" => db_field(
-                        "$['group:fields'][*].Profile[*]['group:fields'][*].Bio[*]",
+                        "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Bio'][*]",
                         "Bio",
                         "Bio",
                         "Profile",
@@ -175,7 +175,7 @@ fn no_column_name_model() -> MetadataModel {
         props::DB_TABLE_COLLECTION_UID => "Broken".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "A" => vec![entity_map! {
-                props::GROUP_PATH_KEY => "$['group:fields'][*].A[*]".to_string(),
+                props::GROUP_PATH_KEY => "$['group:fields'][*]['A'][*]".to_string(),
                 props::GROUP_NAME => "A".to_string(),
                 props::DB_TABLE_COLLECTION_UID => "Broken".to_string(),
             }],
@@ -191,7 +191,7 @@ fn duplicate_column_model() -> MetadataModel {
         props::DB_TABLE_COLLECTION_UID => "Dup".to_string(),
         FIELDS_KEY => vec![entity_map! {
             "A" => db_field(
-                "$['group:fields'][*].A[*]",
+                "$['group:fields'][*]['A'][*]",
                 "A",
                 "Dup",
                 "Dup",
@@ -200,7 +200,7 @@ fn duplicate_column_model() -> MetadataModel {
                 false,
             ),
             "B" => db_field(
-                "$['group:fields'][*].B[*]",
+                "$['group:fields'][*]['B'][*]",
                 "B",
                 "Dup",
                 "Dup",
@@ -268,9 +268,9 @@ fn get_column_fields_cases() {
             product_model,
             uid_options("Product"),
             expected = vec![
-                ("ID", "$['group:fields'][*].ID[*]"),
-                ("Name", "$['group:fields'][*].Name[*]"),
-                ("Price", "$['group:fields'][*].Price[*]"),
+                ("ID", "$['group:fields'][*]['ID'][*]"),
+                ("Name", "$['group:fields'][*]['Name'][*]"),
+                ("Price", "$['group:fields'][*]['Price'][*]"),
             ],
             test_title = "Product model by table_collection_uid"
         ),
@@ -278,16 +278,16 @@ fn get_column_fields_cases() {
             product_model,
             depth_name_options(0, "Product"),
             expected = vec![
-                ("ID", "$['group:fields'][*].ID[*]"),
-                ("Name", "$['group:fields'][*].Name[*]"),
-                ("Price", "$['group:fields'][*].Price[*]"),
+                ("ID", "$['group:fields'][*]['ID'][*]"),
+                ("Name", "$['group:fields'][*]['Name'][*]"),
+                ("Price", "$['group:fields'][*]['Price'][*]"),
             ],
             test_title = "Product model by join_depth 0 + table_collection_name"
         ),
         gcf_case!(
             employee_model,
             uid_options("Employee"),
-            expected = vec![("ID", "$['group:fields'][*].ID[*]"),],
+            expected = vec![("ID", "$['group:fields'][*]['ID'][*]"),],
             test_title =
                 "Employee model by uid Employee collects only root fields (groups not collected)"
         ),
@@ -297,11 +297,11 @@ fn get_column_fields_cases() {
             expected = vec![
                 (
                     "Age",
-                    "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]"
+                    "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
                 ),
                 (
                     "Bio",
-                    "$['group:fields'][*].Profile[*]['group:fields'][*].Bio[*]"
+                    "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Bio'][*]"
                 ),
             ],
             test_title = "Employee model by uid Profile collects nested group fields"
@@ -312,11 +312,11 @@ fn get_column_fields_cases() {
             expected = vec![
                 (
                     "Age",
-                    "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]"
+                    "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
                 ),
                 (
                     "Bio",
-                    "$['group:fields'][*].Profile[*]['group:fields'][*].Bio[*]"
+                    "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Bio'][*]"
                 ),
             ],
             test_title = "Employee model by join_depth 1 + name Profile"
@@ -335,7 +335,7 @@ fn get_column_fields_cases() {
             },
             expected = vec![(
                 "Age",
-                "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]"
+                "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
             ),],
             test_title = "Employee model uid Profile with add db:column_name=Age collects only Age"
         ),
@@ -353,7 +353,7 @@ fn get_column_fields_cases() {
             },
             expected = vec![(
                 "Age",
-                "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]"
+                "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]"
             ),],
             test_title = "Employee model uid Profile with skip group:name=Bio skips Bio"
         ),

@@ -25,11 +25,14 @@ Structural rules:
   object mapping field-name → field/group.
 - A **field entry** is likewise **always an array whose first element** is the
   props object. So a field's `group:path_key` template carries `[*]` all the
-  way to the end, e.g. `$['group:fields'][*].Bio[*]`.
+  way to the end, e.g. `$['group:fields'][*]['Bio'][*]`.
 - `group:path_key` values are ENFORCED to be the canonical structural template
   for the node's position: root is `$`, each child is
-  `parent['group:fields'][*].<name>[*]` (e.g.
-  `$['group:fields'][*].Details[*]['group:fields'][*].Bio[*]`). Short data-path
+  `parent['group:fields'][*]['<name>'][*]` — name segments in bracket form so
+  keys of any shape work (e.g.
+  `$['group:fields'][*]['Details'][*]['group:fields'][*]['Bio'][*]`).
+  Recommendation (not a rule): alphanumeric keys, since they also map to
+  native struct fields. Short data-path
   forms (`$.Details[*].Bio[*]`) are invalid in a stored model — `validate_model`
   (Rust: `core::application::validate_model`, run at every subdomain entry
   point together with the `group:depth` check) rejects them.
@@ -70,7 +73,7 @@ literal — the test suites do exactly that):
     {
       "ID": [
         {
-          "group:path_key": "$['group:fields'][*].ID[*]",
+          "group:path_key": "$['group:fields'][*]['ID'][*]",
           "group:name": "ID",
           "field:data_type": "Number",
           "group:is_primary_key": true,
@@ -82,7 +85,7 @@ literal — the test suites do exactly that):
       ],
       "Profile": [
         {
-          "group:path_key": "$['group:fields'][*].Profile[*]",
+          "group:path_key": "$['group:fields'][*]['Profile'][*]",
           "group:name": "Profile",
           "db:table_collection_uid": "Profile",
           "db:join_depth": 1,
@@ -91,7 +94,7 @@ literal — the test suites do exactly that):
             {
               "Name": [
                 {
-                  "group:path_key": "$['group:fields'][*].Profile[*]['group:fields'][*].Name[*]",
+                  "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Name'][*]",
                   "group:name": "Name",
                   "field:data_type": "Text",
                   "db:table_collection_uid": "Profile",
@@ -102,7 +105,7 @@ literal — the test suites do exactly that):
               ],
               "Age": [
                 {
-                  "group:path_key": "$['group:fields'][*].Profile[*]['group:fields'][*].Age[*]",
+                  "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Age'][*]",
                   "group:name": "Age",
                   "field:data_type": "Number",
                   "db:table_collection_uid": "Profile",
@@ -113,7 +116,7 @@ literal — the test suites do exactly that):
               ],
               "Address": [
                 {
-                  "group:path_key": "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]",
+                  "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]",
                   "group:name": "Address",
                   "db:table_collection_uid": "Address",
                   "db:join_depth": 2,
@@ -122,7 +125,7 @@ literal — the test suites do exactly that):
                     {
                       "Street": [
                         {
-                          "group:path_key": "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].Street[*]",
+                          "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['Street'][*]",
                           "group:name": "Street",
                           "field:data_type": "Text",
                           "db:table_collection_uid": "Address",
@@ -133,7 +136,7 @@ literal — the test suites do exactly that):
                       ],
                       "City": [
                         {
-                          "group:path_key": "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].City[*]",
+                          "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]",
                           "group:name": "City",
                           "field:data_type": "Text",
                           "db:table_collection_uid": "Address",
@@ -144,7 +147,7 @@ literal — the test suites do exactly that):
                       ],
                       "ZipCode": [
                         {
-                          "group:path_key": "$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].ZipCode[*]",
+                          "group:path_key": "$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['ZipCode'][*]",
                           "group:name": "ZipCode",
                           "field:data_type": "Text",
                           "db:table_collection_uid": "Address",
@@ -163,7 +166,7 @@ literal — the test suites do exactly that):
       ],
       "Skills": [
         {
-          "group:path_key": "$['group:fields'][*].Skills[*]",
+          "group:path_key": "$['group:fields'][*]['Skills'][*]",
           "group:name": "Skills",
           "field:data_type": "Text",
           "view:values_in_separate_columns": true,
@@ -189,7 +192,7 @@ Profile group's props inside the model.
 Each field/group carries a **templated JSONPath** that keeps `[*]` everywhere:
 
 ```
-$['group:fields'][*].Profile[*]['group:fields'][*].Address[*]['group:fields'][*].City[*]
+$['group:fields'][*]['Profile'][*]['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]
 ```
 
 Core (`src/core/application.ts`) post-processes the template three ways:
@@ -276,7 +279,7 @@ indexes `[0, 1, 3]` for products with IDs 0..3 where only "Product 2" matches:
       "Type": "FieldGroup",
       "Negate": false,
       "Value": {
-        "$['group:fields'][*].ID[*]": {
+        "$['group:fields'][*]['ID'][*]": {
           "GreaterThan": {
             "AssumedFieldType": "Number",
             "Value": 0,
@@ -292,7 +295,7 @@ indexes `[0, 1, 3]` for products with IDs 0..3 where only "Product 2" matches:
       "Type": "FieldGroup",
       "Negate": false,
       "Value": {
-        "$['group:fields'][*].Name[*]": {
+        "$['group:fields'][*]['Name'][*]": {
           "EndsWith": {
             "AssumedFieldType": "Text",
             "Value": "2",
@@ -316,7 +319,7 @@ OR over a nested group's entry count and a nested field:
       "Type": "FieldGroup",
       "Negate": false,
       "Value": {
-        "$['group:fields'][*].Address[*]": {
+        "$['group:fields'][*]['Address'][*]": {
           "NoOfEntriesGreaterThan": {
             "Value": 1,
           },
@@ -327,7 +330,7 @@ OR over a nested group's entry count and a nested field:
       "Type": "FieldGroup",
       "Negate": false,
       "Value": {
-        "$['group:fields'][*].Address[*]['group:fields'][*].City[*]": {
+        "$['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]": {
           "BeginsWith": {
             "AssumedFieldType": "Text",
             "Value": "Streete",
@@ -348,7 +351,7 @@ the query condition itself is plain JSON, and the focus is given by the two
   "Type": "FieldGroup",
   "Negate": true,
   "Value": {
-    "$['group:fields'][*].Address[*]['group:fields'][*].City[*]": {
+    "$['group:fields'][*]['Address'][*]['group:fields'][*]['City'][*]": {
       "BeginsWith": {
         "AssumedFieldType": "Text",
         "Value": "City 4"
@@ -358,7 +361,7 @@ the query condition itself is plain JSON, and the focus is given by the two
 }
 ```
 
-Called as `filter.filter(query, "$['group:fields'][*].Address[*]", "$[2].Address")`
+Called as `filter.filter(query, "$['group:fields'][*]['Address'][*]", "$[2].Address")`
 against a `UserProfileRow[]`, this evaluates the condition per entry of
 `$[2].Address` and returns `[1]` — only the second address entry (City
 "City 4") fails the negated condition.
@@ -370,7 +373,7 @@ Timestamp condition compared at `yyyy-mm-dd` granularity:
   "Type": "FieldGroup",
   "Negate": false,
   "Value": {
-    "$['group:fields'][*].Created[*]": {
+    "$['group:fields'][*]['Created'][*]": {
       "GreaterThan": {
         "AssumedFieldType": "Timestamp",
         "DateTimeFormat": "yyyy-mm-dd",
@@ -389,7 +392,7 @@ level:
   "Type": "FieldGroup",
   "Negate": true,
   "Value": {
-    "$['group:fields'][*].Name[*]": {
+    "$['group:fields'][*]['Name'][*]": {
       "EqualTo": {
         "AssumedFieldType": "Text",
         "CaseInsensitive": true,
