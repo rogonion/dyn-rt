@@ -27,6 +27,12 @@ pub const FIELDS_KEY: &str = "group:fields";
 pub mod props {
     // group section
     pub const GROUP_PATH_KEY: &str = "group:path_key";
+    /// Mandatory record of the node's depth in the metadata model tree: the
+    /// root group is `0`, its direct fields/groups `1`, and so on. Recorded
+    /// automatically by `application::assign_depths`; read strictly with
+    /// `application::depth_of` (a missing value is an error). Distinct from
+    /// `db:join_depth`, which selects database table collections.
+    pub const GROUP_DEPTH: &str = "group:depth";
     pub const GROUP_NAME: &str = "group:name";
     pub const GROUP_DESCRIPTION: &str = "group:description";
     pub const GROUP_MAX_ENTRIES: &str = "group:max_entries";

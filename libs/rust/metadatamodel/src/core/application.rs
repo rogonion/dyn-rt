@@ -14,7 +14,7 @@ use dyn_rt_jsonpath::{
     AccessStrategy, PathSegment, PathSelector, RecursiveDescentSegment, RecursiveDescentSegments,
     RegexPathTokenizer, parse_path,
 };
-use dyn_rt_reflect::{EntityMap, Reflect, ReflectRef};
+use dyn_rt_reflect::{EntityMap, Reflect, ReflectRef, box_reflect};
 
 use super::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -158,6 +158,49 @@ pub fn cardinality_of(field_group: &MetadataModel) -> Cardinality {
         }
     }
     Cardinality::default()
+}
+
+/// The node's depth in the metadata model tree (`group:depth`, root group =
+/// `0`). Mandatory: a missing or non-integer value is an error.
+pub fn depth_of(field_group: &MetadataModel) -> Result<i64, MetadatamodelError> {
+    let value = field_group
+        .get(props::GROUP_DEPTH)
+        .ok_or(MetadatamodelError::MissingProperty {
+            key: props::GROUP_DEPTH,
+        })?;
+    value
+        .reflect_scalar_i64()
+        .ok_or_else(|| MetadatamodelError::InvalidModel {
+            message: format!("{:?} is not an integer depth", props::GROUP_DEPTH),
+        })
+}
+
+/// Stamps the mandatory `group:depth` on every group/field of the model tree
+/// (root = `0`, direct fields/groups = `1`, …) — the auto depth record.
+/// Existing values are overwritten.
+pub fn assign_depths(model: &mut MetadataModel) -> Result<(), MetadatamodelError> {
+    assign_depths_at(model, 0)
+}
+
+fn assign_depths_at(group: &mut MetadataModel, depth: i64) -> Result<(), MetadatamodelError> {
+    set_prop(group, props::GROUP_DEPTH, box_reflect(depth));
+    if !is_group(group) {
+        return Ok(()); // leaf field: depth stamped, no children
+    }
+    let keys: Vec<String> = {
+        let fields = fields_of_mut(group)?;
+        fields.iter().map(|(key, _)| key.to_string()).collect()
+    };
+    for key in keys {
+        let entry = fields_of_mut(group)?.get_mut(&key).ok_or_else(|| {
+            MetadatamodelError::InvalidModel {
+                message: format!("field {key:?} disappeared during depth assignment"),
+            }
+        })?;
+        let field_props = props_of_mut(entry)?;
+        assign_depths_at(field_props, depth + 1)?;
+    }
+    Ok(())
 }
 
 /// Strict cardinality check: the value's shape must match the declaration —

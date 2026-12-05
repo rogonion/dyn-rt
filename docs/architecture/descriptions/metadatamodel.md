@@ -30,6 +30,12 @@ Structural rules:
   `FieldGroup*` / `Field*` / `Group*` / `Database*` names. Sections in use:
   `group:*`, `field:*`, `view:*`, `input:*`, `edit:*`, `query:*`, `extract:*`,
   `db:*` (see `src/core/domain.ts` for the full list).
+- Every group/field node — including the root — carries the **mandatory**
+  `group:depth` property: its depth number in the metadata model tree, root =
+  `0`. It is recorded automatically by `assign_depths` (Rust:
+  `core::application::assign_depths`) and read strictly via `depth_of`
+  (missing/non-integer is an error). It is distinct from `db:join_depth`,
+  which selects database table collections.
 
 ## Comprehensive nested example (full JSON)
 

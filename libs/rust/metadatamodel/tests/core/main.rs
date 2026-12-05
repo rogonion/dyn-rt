@@ -4,11 +4,11 @@
 //! and the strict cardinality rule.
 
 use dyn_rt_metadatamodel::core::application::{
-    cardinality_of, check_value_cardinality, data_path, fields_of, name_of, path_key_of, prop,
-    props_of, schema_path,
+    assign_depths, cardinality_of, check_value_cardinality, data_path, depth_of, fields_of,
+    name_of, path_key_of, prop, props_of, schema_path, set_prop,
 };
 use dyn_rt_metadatamodel::core::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
-use dyn_rt_reflect::{Reflect, entity_map};
+use dyn_rt_reflect::{Reflect, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 // ---------------------------------------------------------------------------
@@ -384,6 +384,155 @@ fn model_cases() {
                     (None, Ok(())) => {}
                 }
             }
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// group:depth cases (mandatory tree-depth record, root = 0)
+// ---------------------------------------------------------------------------
+
+/// A nested model: root with a leaf field `Name` and a nested group
+/// `Details` containing `Bio`.
+fn depth_model() -> MetadataModel {
+    entity_map! {
+        props::GROUP_PATH_KEY => "$".to_string(),
+        FIELDS_KEY => vec![entity_map! {
+            "Name" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$.Name[*]".to_string(),
+            }],
+            "Details" => vec![entity_map! {
+                props::GROUP_PATH_KEY => "$.Details[*]".to_string(),
+                FIELDS_KEY => vec![entity_map! {
+                    "Bio" => vec![entity_map! {
+                        props::GROUP_PATH_KEY => "$.Details[*].Bio[*]".to_string(),
+                    }],
+                }],
+            }],
+        }],
+    }
+}
+
+fn collect_depths(group: &MetadataModel, path: &str, out: &mut Vec<(String, i64)>) {
+    out.push((path.to_string(), depth_of(group).unwrap_or(-1)));
+    if let Ok(fields) = fields_of(group) {
+        for (key, entry) in fields.iter() {
+            if let Ok(field_props) = props_of(entry) {
+                collect_depths(field_props, &format!("{path}.{key}"), out);
+            }
+        }
+    }
+}
+
+fn render_depths(model: &MetadataModel) -> String {
+    let mut out = Vec::new();
+    collect_depths(model, "$", &mut out);
+    out.iter()
+        .map(|(path, depth)| format!("{path}={depth}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+struct DepthCase {
+    test_title: Option<String>,
+    run: fn() -> Result<String, String>,
+    expected: Result<String, &'static str>,
+}
+
+macro_rules! depth_case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        DepthCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected,
+        }
+    };
+}
+
+#[test]
+fn depth_cases() {
+    let test_data: Vec<DepthCase> = vec![
+        depth_case!(
+            || {
+                let mut model = depth_model();
+                assign_depths(&mut model).map_err(|e| e.to_string())?;
+                Ok(render_depths(&model))
+            },
+            Ok("$=0,$.Name=1,$.Details=1,$.Details.Bio=2".to_string()),
+            test_title = "assign_depths stamps group:depth on every group/field, root = 0"
+        ),
+        depth_case!(
+            || {
+                let mut model = depth_model();
+                assign_depths(&mut model).map_err(|e| e.to_string())?;
+                depth_of(&model)
+                    .map(|d| d.to_string())
+                    .map_err(|e| e.to_string())
+            },
+            Ok("0".to_string()),
+            test_title = "depth_of reads the stamped root depth"
+        ),
+        depth_case!(
+            || depth_of(&depth_model())
+                .map(|d| d.to_string())
+                .map_err(|e| e.to_string()),
+            Err("missing property"),
+            test_title = "depth_of is mandatory: a missing group:depth is an error"
+        ),
+        depth_case!(
+            || {
+                let mut model = depth_model();
+                set_prop(&mut model, props::GROUP_DEPTH, box_reflect(99i64));
+                assign_depths(&mut model).map_err(|e| e.to_string())?;
+                Ok(render_depths(&model))
+            },
+            Ok("$=0,$.Name=1,$.Details=1,$.Details.Bio=2".to_string()),
+            test_title = "assign_depths overwrites stale depth values"
+        ),
+        depth_case!(
+            || {
+                let mut model = depth_model();
+                set_prop(
+                    &mut model,
+                    props::GROUP_DEPTH,
+                    box_reflect("deep".to_string()),
+                );
+                depth_of(&model)
+                    .map(|d| d.to_string())
+                    .map_err(|e| e.to_string())
+            },
+            Err("invalid metadata model"),
+            test_title = "depth_of rejects a non-integer group:depth"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "depth_cases",
+        "Suite for src/core/application.rs: the mandatory group:depth tree-depth record (assign_depths/depth_of).",
+    );
+    for case in &test_data {
+        let title = new_test_title!(case.test_title.clone());
+        report.begin_case(title.clone());
+        let got = (case.run)();
+        match (&case.expected, &got) {
+            (Ok(want), Ok(got)) => {
+                if want == got {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!("expected {want:?}, got {got:?}"));
+                }
+            }
+            (Err(fragment), Err(message)) => {
+                if message.contains(fragment) {
+                    report.pass(title.clone());
+                } else {
+                    report.fail_case(format!(
+                        "expected error containing {fragment:?}, got {message}"
+                    ));
+                }
+            }
+            _ => report.fail_case(format!("expected {:?}, got {:?}", case.expected, got)),
         }
     }
     report.finish();
