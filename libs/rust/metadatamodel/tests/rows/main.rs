@@ -4,8 +4,8 @@
 
 use dyn_rt_metadatamodel::groupindex::render_stable_string;
 use dyn_rt_metadatamodel::rows::{
-    Row, RowTable, RowTableReader, RowTableWriter, Table2d, clone_row, clone_rows, empty_cell,
-    from_2d, row_from_2d, row_to_2d, to_2d,
+    FlattenedTable, Row, RowTable, RowTableReader, RowTableWriter, clone_row, clone_rows,
+    empty_cell, from_2d, row_from_2d, row_to_2d, to_2d,
 };
 use dyn_rt_reflect::{Reflect, box_reflect};
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -48,7 +48,7 @@ enum RowOp {
 enum RowsOp {
     /// from_2d then read back positionally via to_2d — roundtrip render
     From2dRoundtrip {
-        table: Table2d,
+        table: FlattenedTable,
         expected: Vec<Vec<String>>,
     },
     /// from_2d with a width mismatch — error needle
@@ -217,7 +217,7 @@ fn rows_cases() {
                 }
             }
             RowsOp::From2dWidthError { needle } => {
-                let bad: Table2d = vec![cells(vec![
+                let bad: FlattenedTable = vec![cells(vec![
                     box_reflect(1i64),
                     box_reflect("Ann".to_string()),
                     box_reflect("rust".to_string()),
@@ -251,7 +251,7 @@ fn rows_cases() {
             }
             RowsOp::WriterReaderStream { expected } => {
                 let mut writer = RowTableWriter::new(columns());
-                let rows_in: Table2d = vec![
+                let rows_in: FlattenedTable = vec![
                     cells(vec![
                         box_reflect(1i64),
                         box_reflect("Ann".to_string()),

@@ -1,12 +1,12 @@
 //! `rows` subdomain application: converting between the positional 2D form
-//! (`Table2d`, e.g. CSV-like) and the row-map form ([`RowTable`]), plus the
+//! ([`FlattenedTable`], the positional 2D form, e.g. CSV-like) and the row-map form ([`RowTable`]), plus the
 //! streaming writer/reader so a `RowTable` can sit in the middle of a row
 //! pipeline (source rows → from_2d → RowTable → unflatten → tree → flatten
 //! → RowTable → to_2d → destination rows).
 
 use dyn_rt_reflect::Reflect;
 
-use super::domain::{Row, RowTable, Table2d, clone_row};
+use super::domain::{FlattenedRow, FlattenedTable, Row, RowTable, clone_row};
 use crate::error::MetadatamodelError;
 
 /// The placeholder cell for a missing value: an empty sequence (go's
@@ -40,7 +40,7 @@ pub fn row_from_2d(
 /// Converts ONE map row into its positional 2D form, following `columns`
 /// order; a missing key becomes the empty-sequence placeholder
 /// ([`empty_cell`]).
-pub fn row_to_2d(columns: &[String], row: &Row) -> Vec<Box<dyn Reflect>> {
+pub fn row_to_2d(columns: &[String], row: &Row) -> FlattenedRow {
     columns
         .iter()
         .map(|key| match row.get(key) {
@@ -53,7 +53,7 @@ pub fn row_to_2d(columns: &[String], row: &Row) -> Vec<Box<dyn Reflect>> {
 /// Converts a positional 2D table into a row-map table: `columns[i]` names
 /// positional cell `i` of every row. Errors when a row's width differs from
 /// `columns.len()`.
-pub fn from_2d(columns: &[String], table: &Table2d) -> Result<RowTable, MetadatamodelError> {
+pub fn from_2d(columns: &[String], table: &FlattenedTable) -> Result<RowTable, MetadatamodelError> {
     let mut out = RowTable::new(columns.to_vec());
     for (row_index, cells) in table.iter().enumerate() {
         let row = row_from_2d(columns, cells).map_err(|err| match err {
@@ -70,7 +70,7 @@ pub fn from_2d(columns: &[String], table: &Table2d) -> Result<RowTable, Metadata
 /// Converts a row-map table into the positional 2D form, following
 /// `table.columns` order; a missing key becomes the empty-sequence
 /// placeholder ([`empty_cell`]).
-pub fn to_2d(table: &RowTable) -> Table2d {
+pub fn to_2d(table: &RowTable) -> FlattenedTable {
     table
         .rows
         .iter()

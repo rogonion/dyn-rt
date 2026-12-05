@@ -13,9 +13,16 @@ use dyn_rt_reflect::Reflect;
 /// rendered positionally, see [`crate::rows::to_2d`]).
 pub type Row = HashMap<String, Box<dyn Reflect>>;
 
-/// The positional 2D form (CSV-like `Vec<Vec<cell>>`) — what
-/// [`crate::rows::from_2d`] / [`crate::rows::to_2d`] convert to/from.
-pub type Table2d = Vec<Vec<Box<dyn Reflect>>>;
+/// One row of the positional 2D form (go's `FlattenedRow`): cells in column
+/// order. Every cell is a cloned reflected source value (`Box<dyn Reflect>`)
+/// — any Reflect type, not just JSON-shaped ones; a missing value is the
+/// empty-sequence placeholder.
+pub type FlattenedRow = Vec<Box<dyn Reflect>>;
+
+/// The positional 2D form (go's `FlattenedTable`, CSV-like
+/// `Vec<Vec<cell>>`) — what [`crate::rows::from_2d`] / [`crate::rows::to_2d`]
+/// convert to/from the row-map [`RowTable`].
+pub type FlattenedTable = Vec<FlattenedRow>;
 
 /// A 2D table as ordered rows of key→cell maps. Acts as the sink for the
 /// flattener and the staging ground for the unflattener — and as a generic
