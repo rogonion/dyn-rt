@@ -34,8 +34,9 @@ use dyn_rt::metadatamodel::core;
 use dyn_rt::reflect::entity_map;
 
 // the model is an EntityMap tree (props may hold ANY reflected value, e.g. a
-// hook reference with a real function — not just JSON scalars)
-let model = entity_map! {
+// hook reference with a real function — not just JSON scalars); assign_depths
+// stamps the mandatory group:depth record (root = 0) that entry points enforce
+let mut model = entity_map! {
     core::props::GROUP_PATH_KEY => "$".to_string(),
     core::FIELDS_KEY => vec![entity_map! { // "group:fields" array, [0] = fields map
         "ID" => vec![entity_map! {
@@ -51,6 +52,8 @@ let model = entity_map! {
         }],
     }],
 };
+
+core::application::assign_depths(&mut model).unwrap(); // mandatory group:depth, root = 0
 
 assert_eq!(core::path_key_of(&model).unwrap(), "$");
 assert!(core::fields_of(&model).is_ok());
@@ -155,7 +158,7 @@ A nested group with `group:cardinality: "single"` whose field is also
 use dyn_rt::metadatamodel::core;
 use dyn_rt::reflect::entity_map;
 
-let model = entity_map! {
+let mut model = entity_map! {
     core::props::GROUP_PATH_KEY => "$".to_string(),
     core::FIELDS_KEY => vec![entity_map! {
         "ID" => vec![entity_map! {
@@ -173,6 +176,7 @@ let model = entity_map! {
         }],
     }],
 };
+core::application::assign_depths(&mut model).unwrap(); // mandatory group:depth, root = 0
 
 // Single trims the trailing [*]: "$.Profile.Age" (vs "$.ID[0]" for array)
 let p = core::data_path(

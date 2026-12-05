@@ -5,11 +5,18 @@
 //! (port of go-metadatamodel/filter's filter_data_test.go).
 
 use dyn_rt_manipulation::application::DynObject;
+use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::filter::DataFilter;
 use dyn_rt_metadatamodel::filter::domain::{condition, condition_props, field_type, query};
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Stamps the mandatory `group:depth` record (enforced at subdomain entry points).
+fn stamped(mut model: MetadataModel) -> MetadataModel {
+    assign_depths(&mut model).expect("assign_depths");
+    model
+}
 
 // ---------------------------------------------------------------------------
 // source data shapes (go's testdata.Product / testdata.UserProfile with
@@ -413,7 +420,7 @@ fn filter_data_cases() {
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
         let source = (case.source)();
-        let model = (case.model)();
+        let model = stamped((case.model)());
         let mut data_filter = DataFilter::new(DynObject::read_only(source.as_ref()), &model);
         data_filter.silence_errors = case.silence_errors;
         match data_filter.filter(

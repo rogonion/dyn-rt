@@ -6,11 +6,18 @@
 //! take-first) and a flatten->unflatten round-trip.
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
+use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::flattener::{FlattenedTable, Flattener};
 use dyn_rt_metadatamodel::unflattener::{SingleCellMode, Unflattener};
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Stamps the mandatory `group:depth` record (enforced at subdomain entry points).
+fn stamped(mut model: MetadataModel) -> MetadataModel {
+    assign_depths(&mut model).expect("assign_depths");
+    model
+}
 
 // ---------------------------------------------------------------------------
 // destination shapes (same as the flattener suite's source shapes)
@@ -461,7 +468,7 @@ fn unflatten_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let model = (case.model)();
+        let model = stamped((case.model)());
         match &case.op {
             UnflattenOp::Users { table, expected } => {
                 let mut dest: Vec<UserRow> = Vec::new();
@@ -563,7 +570,7 @@ fn flatten_unflatten_roundtrip_case() {
     );
     report.begin_case("cartesian employees round-trip");
 
-    let model = employee_model();
+    let model = stamped(employee_model());
     let source = vec![
         EmployeeRow {
             id: vec![100],

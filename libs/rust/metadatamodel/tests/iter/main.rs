@@ -5,11 +5,18 @@
 //! nested Details group).
 
 use dyn_rt_manipulation::application::are_equal;
+use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::application::{fields_of_mut, is_group, props_of_mut, set_prop};
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::iter::{FilterDecision, Visit, filter, for_each, map};
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Stamps the mandatory `group:depth` record (enforced at subdomain entry points).
+fn stamped(mut model: MetadataModel) -> MetadataModel {
+    assign_depths(&mut model).expect("assign_depths");
+    model
+}
 
 // ---------------------------------------------------------------------------
 // sample model (port of go iter's UserInformationMetadataModel, with
@@ -220,7 +227,7 @@ fn mapped_name_suffix_found() -> MetadataModel {
 
 /// The model after appending " Found" to group names (go map test case 3).
 fn mapped_group_name_found() -> MetadataModel {
-    let mut model = user_information_model();
+    let mut model = stamped(user_information_model());
     if let Ok(fields) = fields_of_mut(&mut model)
         && let Some(details) = fields.get_mut("Details")
         && let Ok(details_props) = props_of_mut(details)
@@ -367,7 +374,7 @@ fn iter_cases() {
         match &case.op {
             IterOp::ForEachCount { expected } => {
                 let mut count = 0usize;
-                let result = for_each(&user_information_model(), &mut |_props| {
+                let result = for_each(&stamped(user_information_model()), &mut |_props| {
                     count += 1;
                     Visit::CONTINUE
                 });
@@ -383,7 +390,7 @@ fn iter_cases() {
             IterOp::ForEachTerminateAfter { n, expected } => {
                 let mut count = 0usize;
                 let n = *n;
-                let result = for_each(&user_information_model(), &mut |_props| {
+                let result = for_each(&stamped(user_information_model()), &mut |_props| {
                     count += 1;
                     if count >= n {
                         Visit::TERMINATE
@@ -402,7 +409,7 @@ fn iter_cases() {
             }
             IterOp::ForEachSkipGroups { expected } => {
                 let mut count = 0usize;
-                let result = for_each(&user_information_model(), &mut |props| {
+                let result = for_each(&stamped(user_information_model()), &mut |props| {
                     count += 1;
                     let skip = is_group(props);
                     Visit {
@@ -421,7 +428,7 @@ fn iter_cases() {
             }
             IterOp::ForEachNames { expected } => {
                 let mut names: Vec<String> = Vec::new();
-                let result = for_each(&user_information_model(), &mut |props| {
+                let result = for_each(&stamped(user_information_model()), &mut |props| {
                     names.push(name_of(props).unwrap_or_else(|| "<missing>".to_string()));
                     Visit::CONTINUE
                 });
@@ -440,7 +447,7 @@ fn iter_cases() {
             IterOp::FilterKeepAll { expected }
             | IterOp::FilterRemoveNameSuffix { expected }
             | IterOp::FilterRemoveGroups { expected } => {
-                let mut model = user_information_model();
+                let mut model = stamped(user_information_model());
                 let result = filter(&mut model, &mut |props| {
                     let retain = match case.op {
                         IterOp::FilterRemoveNameSuffix { .. } => {
@@ -456,7 +463,7 @@ fn iter_cases() {
                 });
                 match result {
                     Ok(()) => {
-                        let expected = expected();
+                        let expected = stamped(expected());
                         if !are_equal(&model, &expected) {
                             report
                                 .fail_case(format!("model: expected {expected:?}, got {model:?}"));
@@ -468,7 +475,7 @@ fn iter_cases() {
             IterOp::MapIdentity { expected }
             | IterOp::MapNameSuffixFound { expected }
             | IterOp::MapGroupNameFound { expected } => {
-                let mut model = user_information_model();
+                let mut model = stamped(user_information_model());
                 let result = map(&mut model, &mut |props| {
                     let entry = match case.op {
                         IterOp::MapNameSuffixFound { .. } => match name_of(props) {
@@ -488,7 +495,7 @@ fn iter_cases() {
                 });
                 match result {
                     Ok(()) => {
-                        let expected = expected();
+                        let expected = stamped(expected());
                         if !are_equal(&model, &expected) {
                             report
                                 .fail_case(format!("model: expected {expected:?}, got {model:?}"));

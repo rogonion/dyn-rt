@@ -82,8 +82,9 @@ fn main() {
     println!("manipulation after set/delete: {{{}}}", rendered.join(", "));
 
     // -- metadatamodel: templated group:path_key + flatten to a 2D table ----
-    // the model is an EntityMap tree now (props may hold any reflected value)
-    let model = entity_map! {
+    // the model is an EntityMap tree now (props may hold any reflected value);
+    // assign_depths stamps the mandatory group:depth record (root = 0)
+    let mut model = entity_map! {
         core::props::GROUP_PATH_KEY => "$".to_string(),
         core::FIELDS_KEY => vec![entity_map! {
             "ID" => vec![entity_map! {
@@ -92,6 +93,7 @@ fn main() {
             }],
         }],
     };
+    core::application::assign_depths(&mut model).unwrap();
     let data_path =
         core::data_path("$['group:fields'][*].ID[*]", &[], core::Cardinality::Array).unwrap();
     println!("metadatamodel data_path: {data_path}");

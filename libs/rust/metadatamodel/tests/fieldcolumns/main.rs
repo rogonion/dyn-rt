@@ -2,10 +2,18 @@
 //! (ADR 0004/0009): src/fieldcolumns/{domain,application}.rs — extraction
 //! of model fields as flat 2D columns, skip, and reposition.
 
+use dyn_rt_metadatamodel::core::application::assign_depths;
+use dyn_rt_metadatamodel::core::application::set_prop;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::fieldcolumns::{ColumnFields, ExtractOptions, PropMatch, extract};
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Stamps the mandatory `group:depth` record (enforced at subdomain entry points).
+fn stamped(mut model: MetadataModel) -> MetadataModel {
+    assign_depths(&mut model).expect("assign_depths");
+    model
+}
 
 // ---------------------------------------------------------------------------
 // sample model
@@ -246,7 +254,7 @@ fn fieldcolumns_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let model = sample_model();
+        let model = stamped(sample_model());
         let options = ExtractOptions::default();
         let result = extract(&model, &options);
         let mut fields = match result {
@@ -311,5 +319,38 @@ fn fieldcolumns_cases() {
             }
         }
     }
+    report.finish();
+}
+
+/// The mandatory `group:depth` record is enforced at entry points: `extract`
+/// rejects a model without it (or with a wrong depth).
+#[test]
+fn extract_enforces_group_depth() {
+    let mut report = TestReport::new(
+        "extract_enforces_group_depth",
+        "Entry-point enforcement of the mandatory group:depth record (src/fieldcolumns extract).",
+    );
+
+    report.begin_case(new_test_title!(None::<String>));
+    let unstamped = sample_model();
+    let result = extract(&unstamped, &ExtractOptions::default());
+    match result {
+        Err(err) if err.to_string().contains("missing mandatory") => {
+            report.pass(new_test_title!(None::<String>))
+        }
+        other => report.fail_case(format!("expected missing-mandatory error, got {other:?}")),
+    }
+
+    report.begin_case(new_test_title!(None::<String>));
+    let mut wrong = stamped(sample_model());
+    set_prop(&mut wrong, props::GROUP_DEPTH, box_reflect(7i64));
+    let result = extract(&wrong, &ExtractOptions::default());
+    match result {
+        Err(err) if err.to_string().contains("expected 0") => {
+            report.pass(new_test_title!(None::<String>))
+        }
+        other => report.fail_case(format!("expected wrong-depth error, got {other:?}")),
+    }
+
     report.finish();
 }

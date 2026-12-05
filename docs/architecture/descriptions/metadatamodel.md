@@ -33,9 +33,14 @@ Structural rules:
 - Every group/field node — including the root — carries the **mandatory**
   `group:depth` property: its depth number in the metadata model tree, root =
   `0`. It is recorded automatically by `assign_depths` (Rust:
-  `core::application::assign_depths`) and read strictly via `depth_of`
-  (missing/non-integer is an error). It is distinct from `db:join_depth`,
-  which selects database table collections.
+  `core::application::assign_depths`) and ENFORCED GLOBALLY: every subdomain
+  entry point that receives a model (`fieldcolumns::extract`,
+  `database::get_column_fields`, `iter::{for_each, filter, map}`,
+  `filter::DataFilter::filter`) first runs `core::application::validate_depths`,
+  which walks the tree and rejects a missing or wrong depth (never silently
+  recomputed). `depth_of` reads one node's depth strictly (missing/non-integer
+  is an error). `group:depth` is distinct from `db:join_depth`, which selects
+  database table collections.
 
 ## Comprehensive nested example (full JSON)
 

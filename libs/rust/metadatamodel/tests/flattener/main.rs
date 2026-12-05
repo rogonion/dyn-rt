@@ -5,11 +5,18 @@
 //! fields/groups and WriteToDestination.
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
+use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::flattener::{FlattenedTable, Flattener};
 use dyn_rt_metadatamodel::groupindex::render_stable_string;
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Stamps the mandatory `group:depth` record (enforced at subdomain entry points).
+fn stamped(mut model: MetadataModel) -> MetadataModel {
+    assign_depths(&mut model).expect("assign_depths");
+    model
+}
 use serde_json::json;
 
 // ---------------------------------------------------------------------------
@@ -569,7 +576,7 @@ fn flatten_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let model = (case.model)();
+        let model = stamped((case.model)());
         let source = (case.source)();
         match Flattener::new(&model) {
             Ok(mut flattener) => {
@@ -600,7 +607,7 @@ fn write_to_destination_case() {
     );
     report.begin_case("products table writes into a pre-sized 2D destination");
 
-    let model = product_model();
+    let model = stamped(product_model());
     // JSON source: the flattener clones the source values, so the cells are
     // serde_json::Value and a serde_json 2D destination takes them via the
     // same-concrete-type clone path.

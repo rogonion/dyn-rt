@@ -182,6 +182,44 @@ pub fn assign_depths(model: &mut MetadataModel) -> Result<(), MetadatamodelError
     assign_depths_at(model, 0)
 }
 
+/// Validates the mandatory `group:depth` record over the whole model tree:
+/// every group/field (root included) must carry the CORRECT depth (root =
+/// `0`). Called at every subdomain entry point that receives a model — a
+/// missing or wrong depth is an error, never silently recomputed.
+pub fn validate_depths(model: &MetadataModel) -> Result<(), MetadatamodelError> {
+    validate_depths_at(model, 0, "$")
+}
+
+fn validate_depths_at(
+    group: &MetadataModel,
+    depth: i64,
+    path: &str,
+) -> Result<(), MetadatamodelError> {
+    let stamped = depth_of(group).map_err(|err| match err {
+        MetadatamodelError::MissingProperty { .. } => MetadatamodelError::InvalidModel {
+            message: format!("{path}: missing mandatory {:?}", props::GROUP_DEPTH),
+        },
+        other => other,
+    })?;
+    if stamped != depth {
+        return Err(MetadatamodelError::InvalidModel {
+            message: format!(
+                "{path}: {:?} is {stamped}, expected {depth}",
+                props::GROUP_DEPTH
+            ),
+        });
+    }
+    if !is_group(group) {
+        return Ok(()); // leaf field: depth checked, no children
+    }
+    let fields = fields_of(group)?;
+    for (key, entry) in fields.iter() {
+        let field_props = props_of(entry)?;
+        validate_depths_at(field_props, depth + 1, &format!("{path}.{key}"))?;
+    }
+    Ok(())
+}
+
 fn assign_depths_at(group: &mut MetadataModel, depth: i64) -> Result<(), MetadatamodelError> {
     set_prop(group, props::GROUP_DEPTH, box_reflect(depth));
     if !is_group(group) {

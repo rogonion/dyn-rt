@@ -5,12 +5,19 @@
 //! through those columns (`FieldValue`, port of go's FieldValue).
 
 use dyn_rt_manipulation::application::{DynObject, are_equal};
+use dyn_rt_metadatamodel::core::application::assign_depths;
 use dyn_rt_metadatamodel::core::domain::{FIELDS_KEY, MetadataModel, props};
 use dyn_rt_metadatamodel::database::{FieldValue, GetColumnFieldsOptions, get_column_fields};
 use dyn_rt_metadatamodel::fieldcolumns::PropMatch;
 use dyn_rt_metadatamodel::groupindex::render_stable_string;
 use dyn_rt_reflect::{EntityMap, Reflect, ReflectStruct, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Stamps the mandatory `group:depth` record (enforced at subdomain entry points).
+fn stamped(mut model: MetadataModel) -> MetadataModel {
+    assign_depths(&mut model).expect("assign_depths");
+    model
+}
 use serde_json::json;
 
 /// Renders a reflected value for failure messages (via the groupindex
@@ -376,7 +383,7 @@ fn get_column_fields_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let model = (case.model)();
+        let model = stamped((case.model)());
         match get_column_fields(&model, &case.options) {
             Ok(fields) => match &case.expected {
                 Some(expected) => {
@@ -678,7 +685,7 @@ fn field_value_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let model = (case.model)();
+        let model = stamped((case.model)());
         let column_fields = match get_column_fields(&model, &case.options) {
             Ok(fields) => fields,
             Err(err) => {

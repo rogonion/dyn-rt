@@ -18,7 +18,7 @@ use dyn_rt_schema::SchemaRuntime;
 use super::domain::ColumnFields;
 use crate::core::application::{
     cardinality_of, data_path, fields_of, is_group, parse_template, path_key_of, prop, prop_str,
-    props_of, read_order_of,
+    props_of, read_order_of, validate_depths,
 };
 use crate::core::domain::{FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -51,6 +51,7 @@ pub fn get_column_fields(
     model: &MetadataModel,
     options: &GetColumnFieldsOptions,
 ) -> Result<ColumnFields, MetadatamodelError> {
+    validate_depths(model)?;
     if options.table_collection_uid.is_none()
         && (options.join_depth.is_none() || options.table_collection_name.is_none())
     {

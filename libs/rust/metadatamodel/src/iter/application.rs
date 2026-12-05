@@ -12,7 +12,7 @@ use dyn_rt_reflect::{EntityMap, Reflect, ReflectRefMut};
 
 use super::domain::{FilterDecision, Visit};
 use crate::core::application::{
-    fields_of, fields_of_mut, is_group, props_of, props_of_mut, read_order_of,
+    fields_of, fields_of_mut, is_group, props_of, props_of_mut, read_order_of, validate_depths,
 };
 use crate::core::domain::{FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -20,6 +20,15 @@ use crate::error::MetadatamodelError;
 /// Recursively visits every field/group of `group` in read order (go's
 /// `iter.ForEach`). The callback receives the field/group's props map.
 pub fn for_each(
+    group: &MetadataModel,
+    callback: &mut dyn FnMut(&EntityMap) -> Visit,
+) -> Result<(), MetadatamodelError> {
+    validate_depths(group)?;
+    for_each_at(group, callback)
+}
+
+/// Recursive worker (no re-validation: nested groups carry depth >= 1).
+fn for_each_at(
     group: &MetadataModel,
     callback: &mut dyn FnMut(&EntityMap) -> Visit,
 ) -> Result<(), MetadatamodelError> {
@@ -38,7 +47,7 @@ pub fn for_each(
             return Ok(());
         }
         if is_group(props) && !visit.skip_fields {
-            for_each(props, callback)?;
+            for_each_at(props, callback)?;
         }
     }
     Ok(())
@@ -49,6 +58,15 @@ pub fn for_each(
 /// deleted from the `group:fields[0]` map and from
 /// `group:read_order_of_fields` when that prop is present.
 pub fn filter(
+    group: &mut MetadataModel,
+    callback: &mut dyn FnMut(&EntityMap) -> FilterDecision,
+) -> Result<(), MetadatamodelError> {
+    validate_depths(group)?;
+    filter_at(group, callback)
+}
+
+/// Recursive worker (no re-validation: nested groups carry depth >= 1).
+fn filter_at(
     group: &mut MetadataModel,
     callback: &mut dyn FnMut(&EntityMap) -> FilterDecision,
 ) -> Result<(), MetadatamodelError> {
@@ -82,7 +100,7 @@ pub fn filter(
         };
         let props = props_of_mut(entry)?;
         if is_group(props) {
-            filter(props, callback)?;
+            filter_at(props, callback)?;
         }
     }
     Ok(())
@@ -122,6 +140,15 @@ pub fn map(
     group: &mut MetadataModel,
     callback: &mut MapCallback<'_>,
 ) -> Result<(), MetadatamodelError> {
+    validate_depths(group)?;
+    map_at(group, callback)
+}
+
+/// Recursive worker (no re-validation: nested groups carry depth >= 1).
+fn map_at(
+    group: &mut MetadataModel,
+    callback: &mut MapCallback<'_>,
+) -> Result<(), MetadatamodelError> {
     let order = read_order_of(group)?;
 
     for key in &order {
@@ -145,7 +172,7 @@ pub fn map(
         if !skip_fields && let Some(entry) = fields.get_mut(key) {
             let props = props_of_mut(entry)?;
             if is_group(props) {
-                map(props, callback)?;
+                map_at(props, callback)?;
             }
         }
     }

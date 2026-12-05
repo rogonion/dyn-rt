@@ -18,7 +18,7 @@ use dyn_rt_schema::SchemaRuntime;
 use super::domain::{ColumnField, ColumnFields, FieldColumnPosition};
 use crate::core::application::{
     cardinality_of, contains_nested_groups, data_path, fields_of, is_group, merge_props, name_of,
-    path_key_of, prop, props_of, read_order_of, set_prop,
+    path_key_of, prop, props_of, read_order_of, set_prop, validate_depths,
 };
 use crate::core::domain::{Cardinality, FIELDS_KEY, MetadataModel, props};
 use crate::error::MetadatamodelError;
@@ -122,6 +122,7 @@ pub fn extract(
     model: &MetadataModel,
     options: &ExtractOptions,
 ) -> Result<ColumnFields, MetadatamodelError> {
+    validate_depths(model)?;
     let mut out = ColumnFields::default();
     let mut matching = EntityMap::new();
     let mut next_position: Option<FieldColumnPosition> = None;
@@ -451,6 +452,8 @@ pub fn group_column_indexes(
     column_fields: &ColumnFields,
     group: &MetadataModel,
 ) -> Result<GroupColumnIndexes, MetadatamodelError> {
+    // no validate_depths here: this is also called on NESTED groups internally
+    // (their depth is >= 1); the model was validated at `extract`
     let mut indexes = GroupColumnIndexes::default();
     collect_group_column_indexes(column_fields, group, true, false, &mut indexes)?;
     Ok(indexes)
