@@ -19,6 +19,7 @@ pub mod filter;
 pub mod flattener;
 pub mod groupindex;
 pub mod iter;
+pub mod search;
 pub mod unflattener;
 
 pub use error::MetadatamodelError;
