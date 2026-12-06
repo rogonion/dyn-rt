@@ -27,8 +27,41 @@ impl Default for ComrakParser {
 }
 
 impl ComrakParser {
-    /// Pure CommonMark (no extensions).
+    /// ALL extensions enabled (GFM tables/strikethrough/tasklists/autolinks
+    /// plus footnotes, description lists, alerts, math, front matter, …) —
+    /// the default, since dyn-rt cell markdown wants the full showcase.
     pub fn new() -> Self {
+        ComrakParser {
+            options: Options {
+                extension: comrak::ExtensionOptions {
+                    strikethrough: true,
+                    tagfilter: false, // keep raw HTML (directives live in it)
+                    table: true,
+                    autolink: true,
+                    tasklist: true,
+                    superscript: true,
+                    footnotes: true,
+                    description_lists: true,
+                    multiline_block_quotes: true,
+                    alerts: true,
+                    math_dollars: true,
+                    math_code: true,
+                    underline: true,
+                    subscript: true,
+                    spoiler: true,
+                    greentext: true,
+                    wikilinks_title_after_pipe: true,
+                    wikilinks_title_before_pipe: true,
+                    front_matter_delimiter: Some("---".to_string()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        }
+    }
+
+    /// Strict CommonMark 0.30 only (no extensions).
+    pub fn commonmark() -> Self {
         ComrakParser {
             options: Options::default(),
         }

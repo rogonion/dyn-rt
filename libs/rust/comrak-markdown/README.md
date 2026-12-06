@@ -16,7 +16,7 @@ jupyter-server runtime, where code cells are markdown carrying directives).
 use dyn_rt_comrak_markdown::adapters::ComrakParser;
 use dyn_rt_comrak_markdown::{application, domain::{Arena, AstNode, MarkdownParser, NodeValue, PostProcessor}};
 
-let parser = ComrakParser::new(); // pure CommonMark; with_options for GFM
+let parser = ComrakParser::new(); // ALL extensions on (GFM + more); ComrakParser::commonmark() for strict CommonMark
 let arena: Arena<AstNode> = Arena::new();
 let root = application::parse(&parser, &arena, "# Title\n\nHello *world*\n").unwrap();
 let md = application::render(&parser, &arena, root).unwrap(); // round-trips via comrak's cm formatter
@@ -39,8 +39,12 @@ let root = application::parse_with(&parser, &arena2, "hello\n", &mut [&mut upper
 Layers per ADR 0007: `src/domain.rs` (AST re-export + ports),
 `src/application.rs` (`parse` / `render` / `render_stream` / `parse_with`),
 `src/adapters/comrak.rs` (the `MarkdownParser` port — thin, since the domain
-is comrak's), `src/error.rs` (`MarkdownError`). Tests mirror the layers under
-`tests/` (ADR 0004/0009).
+is comrak's; `ComrakParser::new()` enables ALL extensions, `commonmark()` is
+strict CommonMark 0.30), `src/error.rs` (`MarkdownError`). Tests mirror the
+layers under `tests/` (ADR 0004/0009) and read the shared conformance
+fixtures in `libs/testdata/markdown/` (used by the TypeScript port too):
+parse direction (markdown → AST shape + roundtrip) and render direction
+(hand-built AST → byte-identical file).
 
 Fidelity notes (comrak behaviors): setext headings keep a `setext` flag but
 render as ATX; the CommonMark formatter emits fenced info strings with a

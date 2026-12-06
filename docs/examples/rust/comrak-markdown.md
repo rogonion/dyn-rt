@@ -9,9 +9,12 @@ about dyn-rt directives; consumers interpret the tree (e.g. the jupyter-server
 runtime, where code cells are markdown carrying directives).
 
 Built on [comrak](https://crates.io/crates/comrak) (BSD-2-Clause — attribution
-in the repo root README's "Third-party licenses"). CommonMark 0.30 by default;
-GFM (tables, strikethrough, tasklists, autolinks, …) via
-`ComrakParser::with_options`.
+in the repo root README's "Third-party licenses"). `ComrakParser::new()`
+enables **ALL extensions by default** (GFM tables/strikethrough/tasklists/
+autolinks plus footnotes, description lists, alerts, math, front matter, …);
+`ComrakParser::commonmark()` is strict CommonMark 0.30, and
+`with_options(...)` customizes. Conformance fixtures live in the shared
+`libs/testdata/markdown/` directory (also used by the TypeScript port).
 
 Every snippet below was executed against the current code.
 

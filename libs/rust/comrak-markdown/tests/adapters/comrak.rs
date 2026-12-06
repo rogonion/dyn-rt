@@ -5,8 +5,7 @@
 //! thematic breaks) and render round-trips.
 
 use super::common::{child_kinds, kind, parse, parser, render, text_of};
-use dyn_rt_comrak_markdown::adapters::ComrakParser;
-use dyn_rt_comrak_markdown::domain::{Arena, AstNode, ComrakOptions, MarkdownParser, NodeValue};
+use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct AdapterCase {
@@ -844,21 +843,80 @@ fn parse_testdata_cases() {
             "slug",
             test_title = "mega.md parses to the full mixed tree"
         ),
+        parse_file_case!(
+            "showcase-readme.md",
+            vec![
+                "heading",
+                "paragraph",
+                "paragraph",
+                "heading",
+                "list",
+                "heading",
+                "code_block",
+                "heading",
+                "code_block",
+                "heading",
+                "code_block",
+                "heading",
+                "code_block",
+                "heading",
+                "code_block",
+                "code_block",
+                "heading",
+                "table",
+                "block_quote",
+                "paragraph",
+                "thematic_break"
+            ],
+            "cargo add dyn-rt",
+            test_title = "showcase-readme.md: realistic README (badges, tasklist, code in bash/toml/json/yaml/rust/js, table, quote, hr)"
+        ),
+        parse_file_case!(
+            "showcase-guide.md",
+            vec![
+                "heading",
+                "paragraph",
+                "heading",
+                "list",
+                "heading",
+                "list",
+                "heading",
+                "alert",
+                "alert",
+                "paragraph",
+                "heading",
+                "description_list",
+                "footnote_definition"
+            ],
+            "dynrt:kernel",
+            test_title = "showcase-guide.md: guide with nested lists, GFM alerts, footnote, description list"
+        ),
+        parse_file_case!(
+            "showcase-cell.md",
+            vec![
+                "html_block",
+                "heading",
+                "paragraph",
+                "code_block",
+                "paragraph",
+                "code_block",
+                "paragraph"
+            ],
+            "quarterly",
+            test_title = "showcase-cell.md: a code cell carrying dynrt directives (comment + dynrt.args.json fence)"
+        ),
     ];
 
     let mut report = TestReport::new(
         "parse_testdata_cases",
         "comrak-markdown parse direction: testdata/*.md -> AST + roundtrip (src/adapters/comrak.rs)",
     );
-    // tables are a GFM extension: parse with it enabled (render needs no flag)
-    let mut options = ComrakOptions::default();
-    options.extension.table = true;
-    let parser = ComrakParser::with_options(options);
+    // ComrakParser::new() enables ALL extensions by default (GFM + more)
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
         let md = super::common::testdata(case.file);
         let arena: Arena<AstNode> = Arena::new();
-        let root = parser.parse(&arena, &md).unwrap();
+        let root = parse(&arena, &md);
         let kinds = child_kinds(root);
         if kinds != case.top_kinds {
             report.fail_case(format!(

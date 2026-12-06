@@ -8,10 +8,11 @@ pub fn parser() -> ComrakParser {
     ComrakParser::new()
 }
 
-/// Reads a crate-local testdata fixture (ADR 0004 tier 2) byte-identically.
+/// Reads a shared fixture from `libs/testdata/markdown/` (ADR 0004 tier 2;
+/// shared with the TypeScript port for conformance) byte-identically.
 #[allow(dead_code)] // shared helper: not every suite target uses it
 pub fn testdata(name: &str) -> String {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/markdown/");
     std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
 }
 
@@ -38,6 +39,9 @@ pub fn kind(node: &AstNode) -> &'static str {
         NodeValue::Item(_) => "item",
         NodeValue::ThematicBreak => "thematic_break",
         NodeValue::Table(_) => "table",
+        NodeValue::Alert(_) => "alert",
+        NodeValue::DescriptionList => "description_list",
+        NodeValue::FootnoteDefinition(_) => "footnote_definition",
         NodeValue::Text(_) => "text",
         NodeValue::Code(_) => "code",
         NodeValue::HtmlInline(_) => "html_inline",
