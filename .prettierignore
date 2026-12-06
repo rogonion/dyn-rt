@@ -6,3 +6,5 @@ pnpm-lock.yaml
 Cargo.lock
 # upstream spec files stay byte-identical to their source
 libs/schemas/nbformat/v4/nbformat.v4.schema.json
+# testdata fixtures stay byte-identical to the expected formatter output
+libs/rust/comrak-markdown/testdata/

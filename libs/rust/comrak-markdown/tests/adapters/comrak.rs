@@ -5,7 +5,8 @@
 //! thematic breaks) and render round-trips.
 
 use super::common::{child_kinds, kind, parse, parser, render, text_of};
-use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue};
+use dyn_rt_comrak_markdown::adapters::ComrakParser;
+use dyn_rt_comrak_markdown::domain::{Arena, AstNode, ComrakOptions, MarkdownParser, NodeValue};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct AdapterCase {
@@ -222,15 +223,16 @@ use comrak::nodes::{
 struct RenderCase {
     test_title: Option<String>,
     run: fn() -> String,
-    expected: &'static str,
+    /// testdata file holding the expected markdown (byte-identical)
+    file: &'static str,
 }
 
 macro_rules! render_case {
-    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+    ($run:expr, $file:expr $(, test_title = $title:expr)?) => {
         RenderCase {
             test_title: None $(.or(Some($title.to_string())))?,
             run: $run,
-            expected: $expected,
+            file: $file,
         }
     };
 }
@@ -310,18 +312,7 @@ fn render_complex_ast_cases() {
                 doc.append(p2);
                 render_tree(&arena, doc)
             },
-            r#"# Guide
-
-Read **this** and *that* or `code()` see [docs](https://x)
-
-``` rust
-fn main() {}
-```
-
-## Details
-
-more
-"#,
+            "article.md",
             test_title = "article: heading, strong/emph/code/link paragraph, fenced code, h2"
         ),
         // 2. doubly-nested blockquote containing a paragraph and a bullet list
@@ -353,10 +344,7 @@ more
                 doc.append(q1);
                 render_tree(&arena, doc)
             },
-            r#"> > deep
-> > 
-> > - x
-"#,
+            "nested-quote.md",
             test_title = "nested blockquote with paragraph + bullet list"
         ),
         // 3. ordered list starting at 3, second item holds a nested bullet list
@@ -402,10 +390,7 @@ more
                 doc.append(list);
                 render_tree(&arena, doc)
             },
-            r#"3. first
-4. second
-   - inner
-"#,
+            "ordered-nested.md",
             test_title = "ordered list (start 3) with nested bullet list in item 2"
         ),
         // 4. GFM table: header row + one body row, right-aligned second column
@@ -441,10 +426,7 @@ more
                 doc.append(table);
                 render_tree(&arena, doc)
             },
-            r#"| name | score |
-| --- | --: |
-| ann | 42 |
-"#,
+            "table.md",
             test_title = "table: header + body row, right-aligned column"
         ),
         // 5. html blocks (incl. a dynrt comment directive) + inline html
@@ -467,10 +449,7 @@ more
                 doc.append(p);
                 render_tree(&arena, doc)
             },
-            r#"<!-- dynrt:kernel {"id":"fn"} -->
-
-before <b>bold</b> after
-"#,
+            "html-directive.md",
             test_title = "html block (dynrt comment directive) + inline html in a paragraph"
         ),
         // 6. inline soup: strong>emph>code, link with title, image, hard + soft breaks
@@ -513,10 +492,7 @@ before <b>bold</b> after
                 doc.append(p);
                 render_tree(&arena, doc)
             },
-            r#"***`x`***
-[site](https://x "T")\
-![pic](i.png)
-"#,
+            "inline-soup.md",
             test_title = "strong>emph>code, titled link, hard break, image"
         ),
         // 7. three-level nested bullet list
@@ -571,10 +547,7 @@ before <b>bold</b> after
                 doc.append(l1);
                 render_tree(&arena, doc)
             },
-            r#"- a
-  - b
-    - c
-"#,
+            "nested-lists.md",
             test_title = "three-level nested bullet list"
         ),
         // 8. setext heading + indented code block + thematic break
@@ -607,12 +580,7 @@ before <b>bold</b> after
                 doc.append(hr);
                 render_tree(&arena, doc)
             },
-            r#"## Setext
-
-    let x = 1;
-
------
-"#,
+            "setext-code-hr.md",
             test_title = "setext heading (rendered ATX), indented code, thematic break"
         ),
         // 9. loose ordered list (blank line between items)
@@ -640,10 +608,7 @@ before <b>bold</b> after
                 doc.append(list);
                 render_tree(&arena, doc)
             },
-            r#"1) one
-
-2) two
-"#,
+            "loose-list.md",
             test_title = "loose ordered list with paren delimiter"
         ),
         // 10. heading ladder h1..h6
@@ -664,18 +629,7 @@ before <b>bold</b> after
                 }
                 render_tree(&arena, doc)
             },
-            r#"# H1
-
-## H2
-
-### H3
-
-#### H4
-
-##### H5
-
-###### H6
-"#,
+            "headings.md",
             test_title = "heading ladder h1..h6"
         ),
         // 11. mega document: h1, paragraph w/ link, table, quote, fenced code, list, html comment, hr
@@ -768,39 +722,159 @@ before <b>bold</b> after
                 doc.append(tbreak);
                 render_tree(&arena, doc)
             },
-            r#"# Mega
-
-see [x](https://x)
-
-| k |
-| :-- |
-| v |
-
-> quoted
-
-``` sh
-echo hi
-```
-
-- todo
-
-<!-- dynrt:fn {"fn":"slug"} -->
-
------
-"#,
+            "mega.md",
             test_title = "mega document: heading, link, table, quote, tilde-fenced code, list, directive comment, hr"
         ),
     ];
 
     let mut report = TestReport::new(
         "render_complex_ast_cases",
-        "comrak-markdown render direction: hand-built complex ASTs -> markdown (src/adapters/comrak.rs)",
+        "comrak-markdown render direction: hand-built complex ASTs -> testdata/*.md (src/adapters/comrak.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
         let got = (case.run)();
-        if got != case.expected {
-            report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
+        let expected = super::common::testdata(case.file);
+        if got != expected {
+            report.fail_case(format!("testdata/{}: got {:?}", case.file, got));
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// markdown file -> AST parse cases (ADR 0004 tier 2: crate-local testdata/):
+// each testdata/*.md is parsed, its top-level tree shape is asserted, and
+// render(parse(file)) must round-trip byte-identically to the file.
+// ---------------------------------------------------------------------------
+
+struct ParseFileCase {
+    test_title: Option<String>,
+    file: &'static str,
+    top_kinds: Vec<&'static str>,
+    text_spot: &'static str,
+}
+
+macro_rules! parse_file_case {
+    ($file:expr, $top_kinds:expr, $text_spot:expr $(, test_title = $title:expr)?) => {
+        ParseFileCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            file: $file,
+            top_kinds: $top_kinds,
+            text_spot: $text_spot,
+        }
+    };
+}
+
+#[test]
+fn parse_testdata_cases() {
+    let test_data: Vec<ParseFileCase> = vec![
+        parse_file_case!(
+            "article.md",
+            vec!["heading", "paragraph", "code_block", "heading", "paragraph"],
+            "Guide",
+            test_title = "article.md parses to heading/paragraph/code/heading/paragraph"
+        ),
+        parse_file_case!(
+            "nested-quote.md",
+            vec!["block_quote"],
+            "deep",
+            test_title = "nested-quote.md parses to a nested block_quote"
+        ),
+        parse_file_case!(
+            "ordered-nested.md",
+            vec!["list"],
+            "inner",
+            test_title = "ordered-nested.md parses to a list with a nested list"
+        ),
+        parse_file_case!(
+            "table.md",
+            vec!["table"],
+            "ann",
+            test_title = "table.md parses to a Table node"
+        ),
+        parse_file_case!(
+            "html-directive.md",
+            vec!["html_block", "paragraph"],
+            "dynrt:kernel",
+            test_title = "html-directive.md keeps the dynrt comment as an html_block"
+        ),
+        parse_file_case!(
+            "inline-soup.md",
+            vec!["paragraph"],
+            "x",
+            test_title = "inline-soup.md parses to one rich paragraph"
+        ),
+        parse_file_case!(
+            "nested-lists.md",
+            vec!["list"],
+            "c",
+            test_title = "nested-lists.md parses to a 3-level list"
+        ),
+        parse_file_case!(
+            "setext-code-hr.md",
+            vec!["heading", "code_block", "thematic_break"],
+            "let x = 1;",
+            test_title = "setext-code-hr.md parses to heading/code_block/thematic_break"
+        ),
+        parse_file_case!(
+            "loose-list.md",
+            vec!["list"],
+            "two",
+            test_title = "loose-list.md parses to a loose ordered list"
+        ),
+        parse_file_case!(
+            "headings.md",
+            vec!["heading"; 6],
+            "H6",
+            test_title = "headings.md parses to six headings"
+        ),
+        parse_file_case!(
+            "mega.md",
+            vec![
+                "heading",
+                "paragraph",
+                "table",
+                "block_quote",
+                "code_block",
+                "list",
+                "html_block",
+                "thematic_break"
+            ],
+            "slug",
+            test_title = "mega.md parses to the full mixed tree"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "parse_testdata_cases",
+        "comrak-markdown parse direction: testdata/*.md -> AST + roundtrip (src/adapters/comrak.rs)",
+    );
+    // tables are a GFM extension: parse with it enabled (render needs no flag)
+    let mut options = ComrakOptions::default();
+    options.extension.table = true;
+    let parser = ComrakParser::with_options(options);
+    for case in &test_data {
+        report.begin_case(new_test_title!(case.test_title));
+        let md = super::common::testdata(case.file);
+        let arena: Arena<AstNode> = Arena::new();
+        let root = parser.parse(&arena, &md).unwrap();
+        let kinds = child_kinds(root);
+        if kinds != case.top_kinds {
+            report.fail_case(format!(
+                "{}: top kinds expected {:?}, got {:?}",
+                case.file, case.top_kinds, kinds
+            ));
+            continue;
+        }
+        let text = text_of(root);
+        if !text.contains(case.text_spot) {
+            report.fail_case(format!("{}: text missing {:?}", case.file, case.text_spot));
+            continue;
+        }
+        let back = render(&arena, root);
+        if back != md {
+            report.fail_case(format!("{}: roundtrip mismatch, got {:?}", case.file, back));
         }
     }
     report.finish();

@@ -8,6 +8,13 @@ pub fn parser() -> ComrakParser {
     ComrakParser::new()
 }
 
+/// Reads a crate-local testdata fixture (ADR 0004 tier 2) byte-identically.
+#[allow(dead_code)] // shared helper: not every suite target uses it
+pub fn testdata(name: &str) -> String {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/");
+    std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
+}
+
 /// Parses `text` into a tree in `arena` (adapter under test).
 pub fn parse<'a>(arena: &'a Arena<AstNode<'a>>, text: &str) -> &'a AstNode<'a> {
     parser().parse(arena, text).expect("parse")
@@ -30,6 +37,7 @@ pub fn kind(node: &AstNode) -> &'static str {
         NodeValue::List(_) => "list",
         NodeValue::Item(_) => "item",
         NodeValue::ThematicBreak => "thematic_break",
+        NodeValue::Table(_) => "table",
         NodeValue::Text(_) => "text",
         NodeValue::Code(_) => "code",
         NodeValue::HtmlInline(_) => "html_inline",
@@ -60,6 +68,8 @@ fn collect_text<'a>(node: &'a AstNode<'a>, out: &mut String) {
         NodeValue::Text(t) => out.push_str(t),
         NodeValue::Code(c) => out.push_str(&c.literal),
         NodeValue::HtmlInline(h) => out.push_str(h),
+        NodeValue::CodeBlock(c) => out.push_str(&c.literal),
+        NodeValue::HtmlBlock(h) => out.push_str(&h.literal),
         NodeValue::SoftBreak | NodeValue::LineBreak => out.push('\n'),
         _ => {}
     }
