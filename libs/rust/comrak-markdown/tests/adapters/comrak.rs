@@ -167,7 +167,19 @@ fn comrak_cases() {
                 );
                 render(&arena, root)
             },
-            "# T\n\npara with `code` and **strong**\n\n- a\n- b\n\n> q\n\n``` py\nprint(1)\n```\n",
+            r#"# T
+
+para with `code` and **strong**
+
+- a
+- b
+
+> q
+
+``` py
+print(1)
+```
+"#,
             test_title = "render(parse(x)) round-trips a mixed document (comrak emits '``` py' with a space)"
         ),
     ];
@@ -298,7 +310,18 @@ fn render_complex_ast_cases() {
                 doc.append(p2);
                 render_tree(&arena, doc)
             },
-            "# Guide\n\nRead **this** and *that* or `code()` see [docs](https://x)\n\n``` rust\nfn main() {}\n```\n\n## Details\n\nmore\n",
+            r#"# Guide
+
+Read **this** and *that* or `code()` see [docs](https://x)
+
+``` rust
+fn main() {}
+```
+
+## Details
+
+more
+"#,
             test_title = "article: heading, strong/emph/code/link paragraph, fenced code, h2"
         ),
         // 2. doubly-nested blockquote containing a paragraph and a bullet list
@@ -330,7 +353,10 @@ fn render_complex_ast_cases() {
                 doc.append(q1);
                 render_tree(&arena, doc)
             },
-            "> > deep\n> > \n> > - x\n",
+            r#"> > deep
+> > 
+> > - x
+"#,
             test_title = "nested blockquote with paragraph + bullet list"
         ),
         // 3. ordered list starting at 3, second item holds a nested bullet list
@@ -376,7 +402,10 @@ fn render_complex_ast_cases() {
                 doc.append(list);
                 render_tree(&arena, doc)
             },
-            "3. first\n4. second\n   - inner\n",
+            r#"3. first
+4. second
+   - inner
+"#,
             test_title = "ordered list (start 3) with nested bullet list in item 2"
         ),
         // 4. GFM table: header row + one body row, right-aligned second column
@@ -412,7 +441,10 @@ fn render_complex_ast_cases() {
                 doc.append(table);
                 render_tree(&arena, doc)
             },
-            "| name | score |\n| --- | --: |\n| ann | 42 |\n",
+            r#"| name | score |
+| --- | --: |
+| ann | 42 |
+"#,
             test_title = "table: header + body row, right-aligned column"
         ),
         // 5. html blocks (incl. a dynrt comment directive) + inline html
@@ -435,7 +467,10 @@ fn render_complex_ast_cases() {
                 doc.append(p);
                 render_tree(&arena, doc)
             },
-            "<!-- dynrt:kernel {\"id\":\"fn\"} -->\n\nbefore <b>bold</b> after\n",
+            r#"<!-- dynrt:kernel {"id":"fn"} -->
+
+before <b>bold</b> after
+"#,
             test_title = "html block (dynrt comment directive) + inline html in a paragraph"
         ),
         // 6. inline soup: strong>emph>code, link with title, image, hard + soft breaks
@@ -478,7 +513,10 @@ fn render_complex_ast_cases() {
                 doc.append(p);
                 render_tree(&arena, doc)
             },
-            "***`x`***\n[site](https://x \"T\")\\\n![pic](i.png)\n",
+            r#"***`x`***
+[site](https://x "T")\
+![pic](i.png)
+"#,
             test_title = "strong>emph>code, titled link, hard break, image"
         ),
         // 7. three-level nested bullet list
@@ -533,7 +571,10 @@ fn render_complex_ast_cases() {
                 doc.append(l1);
                 render_tree(&arena, doc)
             },
-            "- a\n  - b\n    - c\n",
+            r#"- a
+  - b
+    - c
+"#,
             test_title = "three-level nested bullet list"
         ),
         // 8. setext heading + indented code block + thematic break
@@ -566,7 +607,12 @@ fn render_complex_ast_cases() {
                 doc.append(hr);
                 render_tree(&arena, doc)
             },
-            "## Setext\n\n    let x = 1;\n\n-----\n",
+            r#"## Setext
+
+    let x = 1;
+
+-----
+"#,
             test_title = "setext heading (rendered ATX), indented code, thematic break"
         ),
         // 9. loose ordered list (blank line between items)
@@ -594,7 +640,10 @@ fn render_complex_ast_cases() {
                 doc.append(list);
                 render_tree(&arena, doc)
             },
-            "1) one\n\n2) two\n",
+            r#"1) one
+
+2) two
+"#,
             test_title = "loose ordered list with paren delimiter"
         ),
         // 10. heading ladder h1..h6
@@ -615,7 +664,18 @@ fn render_complex_ast_cases() {
                 }
                 render_tree(&arena, doc)
             },
-            "# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6\n",
+            r#"# H1
+
+## H2
+
+### H3
+
+#### H4
+
+##### H5
+
+###### H6
+"#,
             test_title = "heading ladder h1..h6"
         ),
         // 11. mega document: h1, paragraph w/ link, table, quote, fenced code, list, html comment, hr
@@ -708,7 +768,26 @@ fn render_complex_ast_cases() {
                 doc.append(tbreak);
                 render_tree(&arena, doc)
             },
-            "# Mega\n\nsee [x](https://x)\n\n| k |\n| :-- |\n| v |\n\n> quoted\n\n``` sh\necho hi\n```\n\n- todo\n\n<!-- dynrt:fn {\"fn\":\"slug\"} -->\n\n-----\n",
+            r#"# Mega
+
+see [x](https://x)
+
+| k |
+| :-- |
+| v |
+
+> quoted
+
+``` sh
+echo hi
+```
+
+- todo
+
+<!-- dynrt:fn {"fn":"slug"} -->
+
+-----
+"#,
             test_title = "mega document: heading, link, table, quote, tilde-fenced code, list, directive comment, hr"
         ),
     ];

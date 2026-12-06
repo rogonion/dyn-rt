@@ -81,7 +81,10 @@ fn application_cases() {
                 let root = parse(&arena, "# Title\n\nHello *world*\n");
                 render(&arena, root)
             },
-            "# Title\n\nHello *world*\n",
+            r#"# Title
+
+Hello *world*
+"#,
             test_title = "render round-trips a parsed document"
         ),
         app_case!(
