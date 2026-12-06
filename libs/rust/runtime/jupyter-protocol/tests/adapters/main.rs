@@ -1,7 +1,7 @@
-//! Adapter-layer suite for jupyter-protocol (ADR 0009): one submodule per
-//! `src/adapters/` file, mirroring the adapter folder.
+//! Adapter-layer suites for jupyter-protocol (ADR 0004/0009), mirroring
+//! `src/adapters/`: `nbformat/` (and later `server/`).
 
 #[path = "../common/mod.rs"]
 mod common;
 
-mod serde_json;
+mod nbformat;

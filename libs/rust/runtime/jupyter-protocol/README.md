@@ -22,18 +22,22 @@ super-kernel over `dyn-rt-comrak-markdown`.
 
 ## Layout (ADR 0007/0009)
 
+Each layer is split by subdomain — `{domain|application|adapters}/{nbformat|server}`:
+
 ```
-src/domain.rs               wire types, Notebook, ports (NotebookCodec, EnvelopeSigner)
-src/application.rs          validate_notebook, parse_execute_request, envelope helpers, UnsignedSigner
-src/adapters/serde_json.rs  NotebookCodec over serde_json (feature serde-json)
-src/error.rs                JupyterProtocolError (#[non_exhaustive])
-tests/                      data-driven suites per layer; fixtures in libs/testdata/nbformat/
+src/domain/nbformat.rs                  Notebook (pure-JSON EntityMap tree), JsonSeq, NotebookCodec port
+src/domain/server.rs                    Channel/Header/Envelope/Message, msg vocabulary, ExecuteRequest, EnvelopeSigner
+src/application/nbformat.rs             validate_notebook
+src/application/server.rs               parse_execute_request, envelope helpers, UnsignedSigner
+src/adapters/nbformat/serde_json.rs     NotebookCodec over serde_json (feature serde-json)
+src/error.rs                            JupyterProtocolError (#[non_exhaustive])
+tests/                                  mirrors src/ per layer + subdomain; fixtures in libs/testdata/nbformat/
 ```
 
 ## Example
 
 ```rust
-use dyn_rt_jupyter_protocol::adapters::serde_json::SerdeJsonNotebookCodec;
+use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::application::{parse_execute_request, validate_notebook};
 use dyn_rt_jupyter_protocol::domain::{NotebookCodec, msg};
 

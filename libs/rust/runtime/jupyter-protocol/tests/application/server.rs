@@ -1,16 +1,13 @@
-//! Data-driven suite for the jupyter-protocol APPLICATION (ADR 0004/0009):
-//! src/application.rs — notebook validation, execute_request parsing
+//! Data-driven suite for the jupyter-protocol application, server side
+//! (ADR 0004/0009): src/application/server.rs — execute_request parsing
 //! (code + cell_id + flags only), envelope reply construction, the unsigned
 //! default signer, and id/date helpers.
 
-mod common;
-
-use common::{code_cell, full_execute_content, sample_notebook};
+use crate::common::full_execute_content;
 use dyn_rt_jupyter_protocol::application::{
     UnsignedSigner, new_header, parse_execute_request, reply_envelope, system_date_iso8601,
-    validate_notebook,
 };
-use dyn_rt_jupyter_protocol::domain::{Envelope, EnvelopeSigner, JsonSeq, Notebook, msg, nb};
+use dyn_rt_jupyter_protocol::domain::{Envelope, EnvelopeSigner, msg};
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -41,70 +38,8 @@ fn request_envelope() -> Envelope {
 }
 
 #[test]
-fn application_cases() {
+fn application_server_cases() {
     let test_data: Vec<AppCase> = vec![
-        app_case!(
-            || validate_notebook(&sample_notebook())
-                .map(|_| "ok".to_string())
-                .unwrap_or_else(|e| e.to_string()),
-            "ok",
-            test_title = "validate: sample notebook is valid nbformat v4"
-        ),
-        app_case!(
-            || {
-                // rebuilt with nbformat 3
-                let bad = Notebook::from_map(entity_map! {
-                    nb::NBFORMAT => 3i64,
-                    nb::NBFORMAT_MINOR => 5i64,
-                    nb::CELLS => JsonSeq::new(),
-                });
-                validate_notebook(&bad).unwrap_err().to_string()
-            },
-            "invalid notebook document: \"nbformat\" must be 4, got Some(3)",
-            test_title = "validate: nbformat != 4 rejected"
-        ),
-        app_case!(
-            || {
-                let bad = Notebook::from_map(entity_map! {
-                    nb::NBFORMAT => 4i64,
-                    nb::NBFORMAT_MINOR => 5i64,
-                });
-                validate_notebook(&bad).unwrap_err().to_string()
-            },
-            "invalid notebook document: missing \"cells\" sequence",
-            test_title = "validate: missing cells rejected"
-        ),
-        app_case!(
-            || {
-                let bad_cell = entity_map! {
-                    nb::CELL_ID => "x".to_string(),
-                    nb::CELL_TYPE => "video".to_string(),
-                    nb::METADATA => EntityMap::new(),
-                };
-                let bad = Notebook::from_map(entity_map! {
-                    nb::NBFORMAT => 4i64,
-                    nb::NBFORMAT_MINOR => 5i64,
-                    nb::CELLS => vec![box_reflect(bad_cell)],
-                });
-                validate_notebook(&bad).unwrap_err().to_string()
-            },
-            "invalid notebook document: cells[0] has unknown cell_type \"video\"",
-            test_title = "validate: unknown cell_type rejected"
-        ),
-        app_case!(
-            || {
-                let mut no_outputs = code_cell("c-1", "x");
-                no_outputs.remove(nb::OUTPUTS);
-                let bad = Notebook::from_map(entity_map! {
-                    nb::NBFORMAT => 4i64,
-                    nb::NBFORMAT_MINOR => 5i64,
-                    nb::CELLS => vec![box_reflect(no_outputs)],
-                });
-                validate_notebook(&bad).unwrap_err().to_string()
-            },
-            "invalid notebook document: code cells[0] is missing \"outputs\"",
-            test_title = "validate: code cell without outputs rejected"
-        ),
         app_case!(
             || {
                 let req = parse_execute_request(&full_execute_content()).unwrap();
@@ -196,8 +131,8 @@ fn application_cases() {
         ),
     ];
     let mut report = TestReport::new(
-        "application_cases",
-        "jupyter-protocol application: validate/execute_request/envelope/signer (src/application.rs)",
+        "application_server_cases",
+        "jupyter-protocol application server: execute_request/envelope/signer (src/application/server.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

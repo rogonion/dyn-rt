@@ -1,11 +1,11 @@
 //! Data-driven suite for the jupyter-protocol SERDE_JSON ADAPTER
-//! (ADR 0004/0009): src/adapters/serde_json.rs — the NotebookCodec port over
+//! (ADR 0004/0009): src/adapters/nbformat/serde_json.rs — the NotebookCodec port over
 //! shared real-world `.ipynb` fixtures from `libs/testdata/nbformat/`:
 //! from_json -> validate -> to_json -> JSON-equal round trip, plus error
 //! cases (malformed JSON, non-JSON shapes on the way out).
 
-use super::common::testdata;
-use dyn_rt_jupyter_protocol::adapters::serde_json::SerdeJsonNotebookCodec;
+use crate::common::testdata;
+use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::application::validate_notebook;
 use dyn_rt_jupyter_protocol::domain::{JsonSeq, Notebook, NotebookCodec, nb};
 use dyn_rt_reflect::{EntityMap, entity_map};
@@ -174,7 +174,7 @@ fn serde_json_codec_cases() {
     ];
     let mut report = TestReport::new(
         "serde_json_codec_cases",
-        "jupyter-protocol serde_json adapter: shared .ipynb fixtures round trip (src/adapters/serde_json.rs)",
+        "jupyter-protocol serde_json adapter: shared .ipynb fixtures round trip (src/adapters/nbformat/serde_json.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
