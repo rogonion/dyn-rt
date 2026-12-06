@@ -18,6 +18,10 @@ assert_eq!(children(&vec![1i64, 2, 3]).len(), 3);
 primitive scalars, `String`, `()`, `Vec`/slices, `HashMap`/`BTreeMap`,
 `Box<T>`, `Option<T>`, tuples up to 16, and `serde_json::Value` (feature `serde-json`),
 `serde_yaml::Value` (feature `serde-yaml`), and `toml::Value` (feature `serde-toml`).
+They live in `src/adapters/built_in/<shape>/<type>.rs` (one file per type;
+e.g. `built_in/sequence/vec.rs`, `built_in/map/hash_map.rs`,
+`built_in/indirection/box.rs`), with the serde value types under
+`src/adapters/extensions/` behind their features.
 
 ## Deriving reflection for a struct
 
@@ -81,6 +85,21 @@ let any = user.reflect_as_any();            // &dyn Any
 assert!(any.downcast_ref::<User>().is_some());
 ```
 
+Clone preserves the concrete type (containers clone their children through each
+child's own `reflect_clone`). `Box<dyn Reflect>` — the universal value slot —
+keeps its box layer on clone/into-any, so trait-object containers like
+`Vec<Box<dyn Reflect>>` clone safely; `reflect_as_any` stays transparent, so
+`downcast_ref::<T>()` still reaches through the box:
+
+```rust
+use dyn_rt::reflect::{Reflect, box_reflect};
+
+let row: Vec<Box<dyn Reflect>> = vec![box_reflect(1i64), box_reflect("x".to_string())];
+let cloned = row.reflect_clone();           // element-wise, no panic
+assert_eq!(cloned.reflect_stable_string(), "[1|x]");
+assert!(row[0].reflect_as_any().downcast_ref::<i64>().is_some()); // transparent read
+```
+
 ## Native — carrying values whose type has no `Reflect` impl (ADR 0011)
 
 `Native` wraps any `'static + Send + Sync` value as `Arc<dyn Any + Send + Sync>`
@@ -92,7 +111,7 @@ cheap `Arc` clone.
 ```rust
 use std::collections::HashMap;
 use std::sync::Arc;
-use dyn_rt::reflect::{Reflect, ReflectKind, adapters::unknown::Native, as_map, kind_of};
+use dyn_rt::reflect::{Reflect, ReflectKind, adapters::built_in::unknown::native::Native, as_map, kind_of};
 
 // any 'static + Send + Sync value — no Reflect impl needed
 let n = Native::new(42i64);
