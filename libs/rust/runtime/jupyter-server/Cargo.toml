@@ -1,0 +1,17 @@
+[package]
+name = "dyn-rt-jupyter-server"
+description = "dyn-rt jupyter-server module (ADR 0019): the default composed jupyter server — sync ports (KernelBackend/KernelProvisioner/KernelManager/ContentsService/SessionManager + channel bus) in the domain, default in-process implementations in application, the composed InProcessServer in adapters. Clients only ever speak the jupyter protocol (5.4)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[dependencies]
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }

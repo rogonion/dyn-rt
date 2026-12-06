@@ -1,0 +1,231 @@
+//! Default in-process KernelManager (ADR 0019): a registry of running kernels
+//! backed by a provisioner, with per-kernel channel listeners (the outgoing
+//! broadcast side of `KernelChannelBus`). Not `Send`/`Sync` (Reflect values
+//! are not `Send`) — fine for the single-threaded in-process server.
+#![allow(clippy::arc_with_non_send_sync)]
+
+use std::collections::HashMap;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+
+use dyn_rt_jupyter_protocol::application::{new_msg_id, system_date_iso8601};
+use dyn_rt_jupyter_protocol::domain::Message;
+use dyn_rt_reflect::EntityMap;
+
+use crate::domain::server::{
+    ExecutionContext, KernelBackend, KernelChannelBus, KernelManager, KernelModel,
+    KernelProvisioner, KernelReply,
+};
+use crate::error::ServerError;
+
+/// A running kernel: model + backend + the channel ends (requests inbox and
+/// broadcast listeners).
+pub struct ActiveKernel {
+    pub model: KernelModel,
+    pub backend: Box<dyn KernelBackend>,
+    /// Client->kernel request channel: the server reads `inbox_rx`, clients
+    /// hold clones of `inbox_tx`.
+    pub inbox_rx: mpsc::Receiver<Message>,
+    pub inbox_tx: mpsc::Sender<Message>,
+    /// Broadcast listeners (kernel->client channel senders).
+    listeners: Vec<mpsc::Sender<Message>>,
+}
+
+/// Registry of running kernels + the provisioner used to launch them. `Clone`
+/// shares the registry (Arc inside), so the composed server and its session
+/// manager manage the same kernels.
+#[derive(Clone)]
+pub struct DefaultKernelManager {
+    provisioner: Arc<dyn KernelProvisioner>,
+    kernels: Arc<Mutex<HashMap<String, ActiveKernel>>>,
+}
+
+impl DefaultKernelManager {
+    pub fn new(provisioner: Box<dyn KernelProvisioner>) -> Self {
+        DefaultKernelManager {
+            provisioner: Arc::from(provisioner),
+            kernels: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// The provisioner in use (spec listing).
+    pub fn provisioner(&self) -> &dyn KernelProvisioner {
+        self.provisioner.as_ref()
+    }
+
+    /// Broadcasts a message to all channel listeners of a kernel.
+    pub fn broadcast(&self, kernel_id: &str, msg: Message) {
+        let mut kernels = self.kernels.lock().expect("kernels lock");
+        if let Some(active) = kernels.get_mut(kernel_id) {
+            active.listeners.retain(|tx| tx.send(msg.clone()).is_ok());
+            active.model.connections = active.listeners.len();
+        }
+    }
+
+    /// Dispatches one client message to the kernel: wraps execution requests in
+    /// busy/idle status broadcasts, invokes the backend, forwards the reply.
+    pub fn dispatch(
+        &self,
+        kernel_id: &str,
+        request: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        let mut kernels = self.kernels.lock().expect("kernels lock");
+        let active = kernels
+            .get_mut(kernel_id)
+            .ok_or_else(|| ServerError::NotFound {
+                what: "kernel",
+                id: kernel_id.to_string(),
+            })?;
+        active.model.last_activity = system_date_iso8601();
+        // kernel_info_request is answered by the server from the backend's
+        // static info, without invoking the backend (protocol convention)
+        if request.envelope.header.msg_type
+            == dyn_rt_jupyter_protocol::domain::msg::KERNEL_INFO_REQUEST
+        {
+            let reply = super::dispatch::kernel_info_reply(&request, &active.backend.info());
+            return Ok(KernelReply {
+                reply: Some(reply),
+                broadcasts: Vec::new(),
+            });
+        }
+        let is_execute = request.envelope.header.msg_type
+            == dyn_rt_jupyter_protocol::domain::msg::EXECUTE_REQUEST;
+        if is_execute {
+            active.model.execution_state = "busy".to_string();
+            let busy = super::dispatch::status_message(&request, "busy");
+            active.listeners.retain(|tx| tx.send(busy.clone()).is_ok());
+        }
+        let reply = active.backend.handle(&request, ctx)?;
+        // deliver the backend's broadcasts to listeners, in order
+        for msg in &reply.broadcasts {
+            active.listeners.retain(|tx| tx.send(msg.clone()).is_ok());
+        }
+        if is_execute {
+            let idle = super::dispatch::status_message(&request, "idle");
+            active.listeners.retain(|tx| tx.send(idle.clone()).is_ok());
+            active.model.execution_state = "idle".to_string();
+        }
+        Ok(reply)
+    }
+}
+
+impl KernelManager for DefaultKernelManager {
+    fn start_kernel(
+        &self,
+        name: &str,
+        notebook_metadata: Option<EntityMap>,
+    ) -> Result<KernelModel, ServerError> {
+        let backend = self.provisioner.launch(name, notebook_metadata)?;
+        let model = KernelModel {
+            id: new_msg_id(),
+            name: name.to_string(),
+            last_activity: system_date_iso8601(),
+            execution_state: "idle".to_string(),
+            connections: 0,
+        };
+        let (inbox_tx, inbox_rx) = mpsc::channel();
+        let active = ActiveKernel {
+            model: model.clone(),
+            backend,
+            inbox_rx,
+            inbox_tx,
+            listeners: Vec::new(),
+        };
+        self.kernels
+            .lock()
+            .expect("kernels lock")
+            .insert(model.id.clone(), active);
+        Ok(model)
+    }
+
+    fn get_kernel(&self, id: &str) -> Result<KernelModel, ServerError> {
+        self.kernels
+            .lock()
+            .expect("kernels lock")
+            .get(id)
+            .map(|a| a.model.clone())
+            .ok_or_else(|| ServerError::NotFound {
+                what: "kernel",
+                id: id.to_string(),
+            })
+    }
+
+    fn list_kernels(&self) -> Result<Vec<KernelModel>, ServerError> {
+        Ok(self
+            .kernels
+            .lock()
+            .expect("kernels lock")
+            .values()
+            .map(|a| a.model.clone())
+            .collect())
+    }
+
+    fn interrupt_kernel(&self, id: &str) -> Result<(), ServerError> {
+        let mut kernels = self.kernels.lock().expect("kernels lock");
+        let active = kernels.get_mut(id).ok_or_else(|| ServerError::NotFound {
+            what: "kernel",
+            id: id.to_string(),
+        })?;
+        active.backend.interrupt()
+    }
+
+    fn restart_kernel(&self, id: &str) -> Result<(), ServerError> {
+        let mut kernels = self.kernels.lock().expect("kernels lock");
+        let active = kernels.get_mut(id).ok_or_else(|| ServerError::NotFound {
+            what: "kernel",
+            id: id.to_string(),
+        })?;
+        let name = active.model.name.clone();
+        active.backend.shutdown(true)?;
+        // re-launch a fresh backend under the same id
+        let backend = self.provisioner.launch(&name, None)?;
+        active.backend = backend;
+        active.model.execution_state = "idle".to_string();
+        active.model.last_activity = system_date_iso8601();
+        Ok(())
+    }
+
+    fn shutdown_kernel(&self, id: &str) -> Result<(), ServerError> {
+        let mut kernels = self.kernels.lock().expect("kernels lock");
+        let mut active = kernels.remove(id).ok_or_else(|| ServerError::NotFound {
+            what: "kernel",
+            id: id.to_string(),
+        })?;
+        active.backend.shutdown(false)
+    }
+
+    fn connect_channels(&self, id: &str) -> Result<KernelChannelBus, ServerError> {
+        let mut kernels = self.kernels.lock().expect("kernels lock");
+        let active = kernels.get_mut(id).ok_or_else(|| ServerError::NotFound {
+            what: "kernel",
+            id: id.to_string(),
+        })?;
+        let (outgoing_tx, outgoing_rx) = mpsc::channel();
+        active.listeners.push(outgoing_tx);
+        active.model.connections = active.listeners.len();
+        Ok(KernelChannelBus {
+            incoming_tx: active.inbox_tx.clone(),
+            outgoing_rx,
+        })
+    }
+}
+
+impl DefaultKernelManager {
+    /// Drains pending client requests from a kernel's inbox (the in-process
+    /// server loop: read requests here, dispatch each, deliver replies).
+    pub fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
+        let kernels = self.kernels.lock().expect("kernels lock");
+        let active = kernels
+            .get(kernel_id)
+            .ok_or_else(|| ServerError::NotFound {
+                what: "kernel",
+                id: kernel_id.to_string(),
+            })?;
+        let mut out = Vec::new();
+        while let Ok(msg) = active.inbox_rx.try_recv() {
+            out.push(msg);
+        }
+        Ok(out)
+    }
+}

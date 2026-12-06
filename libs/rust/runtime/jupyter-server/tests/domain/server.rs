@@ -1,0 +1,187 @@
+//! Data-driven suite for src/domain/server (ADR 0004/0009): model shapes and
+//! port object safety.
+
+use dyn_rt_jupyter_server::domain::server::{
+    Checkpoint, Content, ContentModel, CreateSessionRequest, ExecutionContext, KernelChannelBus,
+    KernelInfo, KernelModel, KernelReply, KernelSpec, LanguageInfo, PatchSessionRequest,
+    SessionModel,
+};
+use dyn_rt_reflect::EntityMap;
+use dyn_rt_test_support::{TestReport, new_test_title};
+
+struct Case {
+    test_title: Option<String>,
+    run: fn() -> String,
+    expected: &'static str,
+}
+
+macro_rules! case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        Case {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected,
+        }
+    };
+}
+
+#[test]
+fn domain_server_cases() {
+    let test_data: Vec<Case> = vec![
+        case!(
+            || {
+                let info = KernelInfo {
+                    protocol_version: "5.4".to_string(),
+                    implementation: "k".to_string(),
+                    language_info: LanguageInfo {
+                        name: "markdown".to_string(),
+                        version: "5.4".to_string(),
+                        mimetype: "text/markdown".to_string(),
+                        file_extension: ".md".to_string(),
+                    },
+                    banner: "b".to_string(),
+                };
+                format!(
+                    "{}|{}|{}",
+                    info.protocol_version, info.implementation, info.language_info.name
+                )
+            },
+            "5.4|k|markdown",
+            test_title = "KernelInfo/LanguageInfo shapes"
+        ),
+        case!(
+            || {
+                let spec = KernelSpec {
+                    name: "dynrt".to_string(),
+                    display_name: "dyn-rt".to_string(),
+                    language: "markdown".to_string(),
+                    metadata: EntityMap::new(),
+                };
+                let kernel = KernelModel {
+                    id: "k1".to_string(),
+                    name: spec.name.clone(),
+                    last_activity: "now".to_string(),
+                    execution_state: "idle".to_string(),
+                    connections: 0,
+                };
+                let session = SessionModel {
+                    id: "s1".to_string(),
+                    path: "n.ipynb".to_string(),
+                    name: "n.ipynb".to_string(),
+                    kernel,
+                };
+                format!(
+                    "{}|{}|{}",
+                    session.id, session.kernel.name, session.kernel.execution_state
+                )
+            },
+            "s1|dynrt|idle",
+            test_title = "SessionModel embeds the KernelModel"
+        ),
+        case!(
+            || {
+                let req = CreateSessionRequest {
+                    path: "n.ipynb".to_string(),
+                    kernel_name: Some("dynrt".to_string()),
+                    notebook_metadata: None,
+                };
+                let patch = PatchSessionRequest {
+                    path: None,
+                    name: Some("x".to_string()),
+                    kernel_name: None,
+                };
+                format!(
+                    "{}|{}",
+                    req.kernel_name.as_deref().unwrap(),
+                    patch.name.as_deref().unwrap()
+                )
+            },
+            "dynrt|x",
+            test_title = "CreateSessionRequest / PatchSessionRequest shapes"
+        ),
+        case!(
+            || {
+                let model = ContentModel {
+                    path: "n.ipynb".to_string(),
+                    content: Content::Directory(vec!["a.ipynb".to_string()]),
+                    created: "t".to_string(),
+                    last_modified: "t".to_string(),
+                };
+                let cp = Checkpoint {
+                    id: "c1".to_string(),
+                    last_modified: "t".to_string(),
+                };
+                match &model.content {
+                    Content::Directory(entries) => format!("{}|{}", entries[0], cp.id),
+                    _ => "wrong".to_string(),
+                }
+            },
+            "a.ipynb|c1",
+            test_title = "ContentModel directory + Checkpoint shapes"
+        ),
+        case!(
+            || {
+                let ctx = ExecutionContext {
+                    session_id: "s1".to_string(),
+                    notebook_metadata: None,
+                    cell_metadata: None,
+                };
+                let reply = KernelReply::default();
+                format!(
+                    "{}|{}|{}",
+                    ctx.session_id,
+                    reply.reply.is_none(),
+                    reply.broadcasts.is_empty()
+                )
+            },
+            "s1|true|true",
+            test_title = "ExecutionContext + default KernelReply"
+        ),
+        case!(
+            || {
+                // ports are object-safe: usable as trait objects
+                fn assert_obj(_: &dyn dyn_rt_jupyter_server::domain::server::KernelProvisioner) {}
+                let p: Box<dyn dyn_rt_jupyter_server::domain::server::KernelProvisioner> =
+                    Box::new(crate::common::StubProvisioner::new(&["dynrt"]));
+                assert_obj(p.as_ref());
+                "ok".to_string()
+            },
+            "ok",
+            test_title = "ports are object-safe (Box<dyn ...>)"
+        ),
+        case!(
+            || {
+                // KernelChannelBus holds the client->kernel sender and the
+                // kernel->client receiver (two separate channels)
+                let (in_tx, in_rx) = std::sync::mpsc::channel();
+                let (_out_tx, out_rx) = std::sync::mpsc::channel();
+                let bus = KernelChannelBus {
+                    incoming_tx: in_tx,
+                    outgoing_rx: out_rx,
+                };
+                let msg = crate::common::kernel_info_request();
+                let sent = bus.incoming_tx.send(msg).is_ok();
+                format!(
+                    "{}|{}|{}",
+                    sent,
+                    in_rx.try_recv().is_ok(),
+                    bus.outgoing_rx.try_recv().is_err()
+                )
+            },
+            "true|true|true",
+            test_title = "KernelChannelBus holds the two mpsc ends"
+        ),
+    ];
+    let mut report = TestReport::new(
+        "domain_server_cases",
+        "jupyter-server domain server: models + port object safety (src/domain/server/)",
+    );
+    for case in &test_data {
+        report.begin_case(new_test_title!(case.test_title));
+        let got = (case.run)();
+        if got != case.expected {
+            report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
+        }
+    }
+    report.finish();
+}
