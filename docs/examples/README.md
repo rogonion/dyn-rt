@@ -2,28 +2,23 @@
 
 Runnable, verified examples for every module, in both ecosystems. Each doc
 mirrors the `libs/` layout and is organized in sub-sections per feature
-area; every snippet shown was executed against the current code (complex
-nested shapes with pointers/class instances included, and mixed
-single/array cardinality for the metadatamodel).
+area; every snippet shown was executed against the current code.
 
-| Module                                                                                                                                    | Rust                                                   | TypeScript                                                 |
-| ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------- |
-| `jsonpath` (JSONPath)                                                                                                                     | [rust/jsonpath.md](rust/jsonpath.md)                   | [typescript/path.md](typescript/path.md)                   |
-| `reflect` (runtime reflection)                                                                                                            | [rust/reflect.md](rust/reflect.md)                     | [typescript/reflect.md](typescript/reflect.md)             |
-| `schema` (validate / convert)                                                                                                             | [rust/schema.md](rust/schema.md)                       | [typescript/schema.md](typescript/schema.md)               |
-| `manipulation` (`DynObject` get/set/delete/forEach)                                                                                       | [rust/manipulation.md](rust/manipulation.md)           | [typescript/manipulation.md](typescript/manipulation.md)   |
-| `metadatamodel` (core, address, fieldcolumns, database, iter, filter, flattener, unflattener, groupindex, rows)                           | [rust/metadatamodel.md](rust/metadatamodel.md)         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
-| `notebook-runtime` (`NotebookRuntime` over `SourceService`/`KernelDispatcher`; `FnBackend`, `NotebookFileStoreSource`)                    | [rust/notebook-runtime.md](rust/notebook-runtime.md)   | — (TS port planned)                                        |
-| `jsonpath-notebook` (JSONPath-keyed source references over a `NotebookRuntime`; `ContentsService`, cell-ref + jsonpath-contents adapters) | [rust/jsonpath-notebook.md](rust/jsonpath-notebook.md) | — (TS port planned)                                        |
+> Branch note (`jupyter-server`): the Rust examples for `schema`,
+> `manipulation`, `metadatamodel`, `notebook-runtime` and `jsonpath-notebook`
+> are removed while those crates are absent from this branch (they live on
+> `main` and are copied back one at a time as the jupyter-server runtime is
+> rebuilt). The table below marks them accordingly.
 
-Runnable code:
-
-```sh
-# Rust — per-module tour through the published facade crate
-cargo run -p dyn-rt --example modules --features metadatamodel
-# Rust — 2-step text deserialization (json/yaml/toml) + schema conversion
-cargo run -p dyn-rt --example schema_deser --features deser
-```
+| Module                                                                         | Rust                                                  | TypeScript                                                 |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------- | ---------------------------------------------------------- |
+| `jsonpath` (JSONPath)                                                          | [rust/jsonpath.md](rust/jsonpath.md)                  | [typescript/path.md](typescript/path.md)                   |
+| `reflect` (runtime reflection)                                                 | [rust/reflect.md](rust/reflect.md)                    | [typescript/reflect.md](typescript/reflect.md)             |
+| `markdown` (CommonMark AST parse/render/stream, post-processor hooks)          | — (this branch: crate in progress)                    | —                                                          |
+| `schema` (validate / convert)                                                  | — (on `main`)                                         | [typescript/schema.md](typescript/schema.md)               |
+| `manipulation` (`DynObject` get/set/delete/forEach)                            | — (on `main`)                                         | [typescript/manipulation.md](typescript/manipulation.md)   |
+| `metadatamodel` (core, address, fieldcolumns, database, iter, filter, …, rows) | — (on `main`)                                         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
+| `notebook-runtime` / `jsonpath-notebook`                                       | — (iceboxed; being rebuilt as jupyter-server-runtime) | — (TS port planned)                                        |
 
 TypeScript snippets import from the published facade:
 
@@ -31,6 +26,4 @@ TypeScript snippets import from the published facade:
 import { shared, path, reflect, schema, manipulation, metadatamodel } from "@dyn-rt/dyn-rt";
 ```
 
-Long-form design docs live in `docs/architecture/` (ADRs +
-descriptions, incl. the full metadata-model JSON and filter query
-conditions).
+Long-form design docs live in `docs/architecture/` (ADRs + descriptions).
