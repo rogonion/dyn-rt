@@ -88,6 +88,51 @@ pub fn reply_envelope(parent: &Envelope, msg_type: &str, content: Box<dyn Reflec
 // execute_request: the kernel's complete input is code + cell_id + flags
 // ---------------------------------------------------------------------------
 
+/// Builds a shell `execute_request` message (the inverse of
+/// [`parse_execute_request`]) — the one request type clients send to run a cell.
+pub fn execute_request(
+    code: &str,
+    cell_id: &str,
+    session: &str,
+    username: &str,
+) -> crate::domain::Message {
+    use crate::domain::{Channel, Envelope, exec};
+    let content = dyn_rt_reflect::entity_map! {
+        exec::CODE => code.to_string(),
+        exec::CELL_ID => cell_id.to_string(),
+        exec::SILENT => false,
+        exec::STORE_HISTORY => true,
+        exec::USER_EXPRESSIONS => EntityMap::new(),
+        exec::ALLOW_STDIN => true,
+        exec::STOP_ON_ERROR => true,
+    };
+    crate::domain::Message {
+        envelope: Envelope {
+            header: new_header(crate::domain::msg::EXECUTE_REQUEST, session, username),
+            parent_header: None,
+            metadata: EntityMap::new(),
+            content: dyn_rt_reflect::box_reflect(content),
+            buffers: Vec::new(),
+        },
+        channel: Channel::Shell,
+    }
+}
+
+/// Builds a shell `kernel_info_request` message.
+pub fn kernel_info_request(session: &str, username: &str) -> crate::domain::Message {
+    use crate::domain::{Channel, Envelope};
+    crate::domain::Message {
+        envelope: Envelope {
+            header: new_header(crate::domain::msg::KERNEL_INFO_REQUEST, session, username),
+            parent_header: None,
+            metadata: EntityMap::new(),
+            content: dyn_rt_reflect::box_reflect(EntityMap::new()),
+            buffers: Vec::new(),
+        },
+        channel: Channel::Shell,
+    }
+}
+
 /// Parses an `execute_request` content map into an [`ExecuteRequest`].
 /// Protocol defaults: `silent=false`, `store_history=true`, `allow_stdin=true`,
 /// `stop_on_error=true`, `user_expressions={}`; `cell_id` is optional (5.4).

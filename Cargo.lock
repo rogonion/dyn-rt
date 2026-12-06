@@ -296,6 +296,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-jupyter-client"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+]
+
+[[package]]
 name = "dyn-rt-jupyter-protocol"
 version = "2.0.0"
 dependencies = [

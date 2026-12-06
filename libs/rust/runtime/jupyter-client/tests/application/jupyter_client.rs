@@ -1,0 +1,166 @@
+//! Data-driven suite for src/application/client/mod.rs (ADR 0004/0009):
+//! JupyterClient high-level calls over the in-process transport.
+
+use crate::common::{StubProvisioner, testdata};
+use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
+use dyn_rt_jupyter_protocol::domain::{NotebookCodec, msg};
+use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
+use dyn_rt_test_support::{TestReport, new_test_title};
+
+struct Case {
+    test_title: Option<String>,
+    run: fn() -> String,
+    expected: &'static str,
+}
+
+macro_rules! case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        Case {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected,
+        }
+    };
+}
+
+fn client_with_notebook() -> JupyterClient<InProcessTransport> {
+    let server = InProcessServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
+    let transport = InProcessTransport::new(server);
+    let client = JupyterClient::new(transport, "client-session", "tester");
+    let codec = SerdeJsonNotebookCodec;
+    let nb = codec.from_json(&testdata("kitchen-sink.ipynb")).unwrap();
+    client
+        .save_contents(
+            "demo.ipynb",
+            ContentModel {
+                path: "demo.ipynb".to_string(),
+                content: Content::Notebook(nb),
+                created: String::new(),
+                last_modified: String::new(),
+            },
+        )
+        .unwrap();
+    client
+}
+
+#[test]
+fn client_cases() {
+    let test_data: Vec<Case> = vec![
+        case!(
+            || {
+                let client = client_with_notebook();
+                let session = client.open_session("demo.ipynb", None).unwrap();
+                format!(
+                    "{}|{}|{}",
+                    session.kernel.name,
+                    session.path,
+                    client.list_sessions().unwrap().len()
+                )
+            },
+            "dynrt|demo.ipynb|1",
+            test_title = "open_session starts the kernelspec kernel and lists the session"
+        ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                let session = client.open_session("demo.ipynb", None).unwrap();
+                let info = client.kernel_info(&session.kernel.id).unwrap();
+                format!(
+                    "{}|{}",
+                    info.envelope.header.msg_type,
+                    info.envelope
+                        .content
+                        .reflect_stable_string()
+                        .contains("stub-kernel")
+                )
+            },
+            "kernel_info_reply|true",
+            test_title = "kernel_info over direct dispatch"
+        ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                let session = client.open_session("demo.ipynb", None).unwrap();
+                let outcome = client
+                    .execute(&session.kernel.id, "# hello\n", "code-0002", &session.id)
+                    .unwrap();
+                let kinds: Vec<String> = outcome
+                    .outputs
+                    .iter()
+                    .map(|m| format!("{}:{}", m.channel.as_str(), m.envelope.header.msg_type))
+                    .collect();
+                format!(
+                    "{:?}|{}|{}",
+                    kinds,
+                    outcome.reply.envelope.header.msg_type,
+                    outcome.reply.envelope.parent_header.is_some()
+                )
+            },
+            "[\"iopub:status\", \"iopub:stream\", \"iopub:status\"]|execute_reply|true",
+            test_title = "execute over a channel: busy/stream/idle broadcasts + execute_reply"
+        ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                let model = client.get_contents("demo.ipynb", true).unwrap();
+                match model.content {
+                    Content::Notebook(nb) => format!("{}", nb.cell_count()),
+                    _ => "not notebook".to_string(),
+                }
+            },
+            "3",
+            test_title = "get_contents reads back the saved notebook"
+        ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                client.checkpoint("demo.ipynb").unwrap();
+                let specs = client.kernel_specs().unwrap();
+                format!("{}|{}", specs.len(), specs[0].name)
+            },
+            "1|dynrt",
+            test_title = "checkpoint + kernel_specs through the client"
+        ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                let session = client.open_session("demo.ipynb", None).unwrap();
+                let kernel_id = session.kernel.id.clone();
+                client.interrupt(&kernel_id).unwrap();
+                client.shutdown(&kernel_id).unwrap();
+                format!("{}", client.list_kernels().unwrap().is_empty())
+            },
+            "true",
+            test_title = "interrupt + shutdown kernel through the client"
+        ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                let session = client.open_session("demo.ipynb", None).unwrap();
+                client.close_session(&session.id).unwrap();
+                format!(
+                    "{}|{}",
+                    client.list_sessions().unwrap().is_empty(),
+                    msg::EXECUTE_REQUEST
+                )
+            },
+            "true|execute_request",
+            test_title = "close_session removes the session"
+        ),
+    ];
+    let mut report = TestReport::new(
+        "client_cases",
+        "jupyter-client application client: JupyterClient over InProcessTransport (src/application/client/mod.rs)",
+    );
+    for case in &test_data {
+        report.begin_case(new_test_title!(case.test_title));
+        let got = (case.run)();
+        if got != case.expected {
+            report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
+        }
+    }
+    report.finish();
+}

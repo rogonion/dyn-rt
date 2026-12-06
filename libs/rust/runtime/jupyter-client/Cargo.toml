@@ -1,0 +1,18 @@
+[package]
+name = "dyn-rt-jupyter-client"
+description = "dyn-rt jupyter-client module (ADR 0019): the general-purpose client face of the jupyter protocol — high-level session/contents/kernel calls and execute() over a ClientTransport port; in-process adapter drives dyn-rt-jupyter-server, a wire adapter later."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[dependencies]
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }

@@ -212,6 +212,22 @@ impl KernelManager for DefaultKernelManager {
 }
 
 impl DefaultKernelManager {
+    /// Sends one client request into the kernel's inbox (the client->kernel
+    /// channel end, shared by all connections).
+    pub fn send_request(&self, kernel_id: &str, msg: Message) -> Result<(), ServerError> {
+        let kernels = self.kernels.lock().expect("kernels lock");
+        let active = kernels
+            .get(kernel_id)
+            .ok_or_else(|| ServerError::NotFound {
+                what: "kernel",
+                id: kernel_id.to_string(),
+            })?;
+        active
+            .inbox_tx
+            .send(msg)
+            .map_err(|e| ServerError::Adapter(e.to_string().into()))
+    }
+
     /// Drains pending client requests from a kernel's inbox (the in-process
     /// server loop: read requests here, dispatch each, deliver replies).
     pub fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
