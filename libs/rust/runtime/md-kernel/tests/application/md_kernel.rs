@@ -12,8 +12,8 @@ use dyn_rt_md_kernel::application::kernel::MdKernel;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
-    AstHandler, EchoHandler, FailHandler, PlainHandler, code_cell_of, content_bool, content_i64,
-    content_str, execute_request_flags, kind_of, request_of,
+    AstHandler, CodeEchoHandler, EchoHandler, FailHandler, PlainHandler, code_cell_of,
+    content_bool, content_i64, content_str, execute_request_flags, kind_of, request_of,
 };
 
 struct Case {
@@ -280,6 +280,34 @@ fn md_kernel_cases() {
             },
             "cell-echo-name|12",
             test_title = "fixture cell pass-through: cell_id and full source come from the ipynb"
+        ),
+        case!(
+            || {
+                let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
+                let reply = run_fixture_cell(&mut kernel, "echo-no-comments.ipynb", false);
+                let stream_text = content_str(&reply.broadcasts[0], "text");
+                format!(
+                    "{}|{}",
+                    content_str(reply.reply.as_ref().unwrap(), "status"),
+                    stream_text.trim_end()
+                )
+            },
+            "ok|no comments needed",
+            test_title = "ipynb echo-no-comments: routing works with zero HTML comments (info-string tags only)"
+        ),
+        case!(
+            || {
+                // the md kernel sends the ENTIRE markdown code as-is to the
+                // routed kernel: code-echo streams request.code verbatim
+                let mut kernel = MdKernel::new();
+                kernel.set_default_handler(Box::new(CodeEchoHandler));
+                let reply = run_fixture_cell(&mut kernel, "plain.ipynb", false);
+                content_str(&reply.broadcasts[0], "text")
+                    .trim_end()
+                    .to_string()
+            },
+            "code=# just markdown\\n\\nno directives here\\n",
+            test_title = "ipynb plain: handler receives the entire markdown code verbatim"
         ),
     ];
     let mut report = TestReport::new(

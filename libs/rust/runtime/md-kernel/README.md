@@ -5,14 +5,12 @@ The dyn-rt kernel backend of the jupyter-server runtime (ADR 0018/0019): a **mar
 ## Directive syntax
 
 ````text
-<!--dynrt-directive-->
-<!--dynrt-kernel-request-->
 ```toml dynrt.md-kernel.config
 name = "rust-fn"
 tags = ["fn", "local"]
 capabilities = ["stream"]
 ```
-<!--dynrt-kernel-request-->
+
 ```toml dynrt.rust-fn-kernel.invoke
 fn_name = "compute"
 
@@ -20,12 +18,11 @@ fn_name = "compute"
 type = "value"
 value = "ada"
 ```
-<!--dynrt-directive-->
 ````
 
-- `<!--dynrt-directive-->` toggles the directive envelope; `<!--dynrt-kernel-request-->` toggles the kernel-request section inside it (the same comment opens and closes).
-- Fenced blocks are tagged in their **info string**: ` ```toml dynrt.<key> ` (space form) or url-like ` ```toml?dynrt=<key> `. The first token is the format (`toml` primary; `json`/`yaml` secondary via crate features), the block literal is the payload. A plain ` ```toml ` block is ordinary code.
-- The `dynrt.md-kernel.config` block inside the kernel-request section is the **kernel configuration** (`name`, `tags`, `capabilities`) — the only part the md-kernel parses.
+- Fenced blocks are tagged in their **info string**: ` ```toml dynrt.<key> ` (space form) or url-like ` ```toml?dynrt=<key> `. The first token is the format (`toml` primary; `json`/`yaml` secondary via crate features), the block literal is the payload. A plain ` ```toml ` block is ordinary code. The info-string tag is the true determiner — `<!--dynrt-directive-->` / `<!--dynrt-kernel-request-->` HTML comments are optional annotations only.
+- The **first** `dynrt.md-kernel.config` block is the kernel configuration (`name`, `tags`, `capabilities`) — first-come-first-serve, only that one is processed; later same-tag blocks are ignored. It is the only part the md-kernel parses.
+- The routed handler receives the **entire markdown code as-is** — the parsed comrak AST root plus the raw `code` string — and interprets the instruction blocks.
 
 ## Routing
 

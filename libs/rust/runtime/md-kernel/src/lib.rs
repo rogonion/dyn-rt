@@ -8,29 +8,28 @@
 //! Directive syntax in a code cell:
 //!
 //! ````text
-//! <!--dynrt-directive-->
-//! <!--dynrt-kernel-request-->
 //! ```toml dynrt.md-kernel.config
 //! name = "rust-fn"
 //! tags = ["fn", "local"]
 //! capabilities = ["stream"]
 //! ```
-//! <!--dynrt-kernel-request-->
+//!
 //! ```toml dynrt.rust-fn-kernel.invoke
 //! fn_name = "compute"
 //! ```
-//! <!--dynrt-directive-->
 //! ````
 //!
-//! `<!--dynrt-directive-->` toggles the directive envelope,
-//! `<!--dynrt-kernel-request-->` the kernel-request section. Fenced blocks
-//! tagged in their info string (```` ```toml dynrt.<key> ````, or url-like
-//! ```` ```toml?dynrt=<key> ````) carry directive payloads. The md kernel
-//! parses ONLY the kernel-request configuration and routes on it (exact
+//! Fenced blocks tagged in their info string (```` ```toml dynrt.<key> ````,
+//! or url-like ```` ```toml?dynrt=<key> ````) carry directive payloads — the
+//! tag is the true determiner; `<!--dynrt-directive-->` /
+//! `<!--dynrt-kernel-request-->` HTML comments are optional annotations. The
+//! md kernel processes ONLY the first kernel-configuration snippet
+//! (`dynrt.md-kernel.config`, first-come-first-serve) and routes on it (exact
 //! `name`, else `tags`/`capabilities` in declared order, else the default
-//! handler); the routed [`domain::kernel::DirectiveHandler`] receives the
-//! parsed AST itself and interprets the instruction blocks (rust-fn,
-//! jsonpath-notebook, … plug in here).
+//! handler). The routed [`domain::kernel::DirectiveHandler`] receives the
+//! ENTIRE markdown code as-is (the parsed AST root + the raw `code` string)
+//! and interprets the instruction blocks (rust-fn, jsonpath-notebook, … plug
+//! in here).
 //!
 //! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
 //! - `domain/kernel.rs` — the directive model + the `DirectiveHandler` port.

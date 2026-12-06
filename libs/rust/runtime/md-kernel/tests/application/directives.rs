@@ -68,23 +68,29 @@ fn extract_cases() {
             test_title = "plain fenced block without dynrt marker is not a directive"
         ),
         case!(
-            || render_cell("```toml dynrt.echo\noutside envelope\n```\n"),
-            "kernel=none;instructions=",
-            test_title = "dynrt-tagged fence outside the envelope is ignored"
+            || render_cell("```toml dynrt.echo\nno envelope comments at all\n```\n"),
+            "kernel=none;instructions=echo(toml)=no envelope comments at all",
+            test_title = "dynrt-tagged fence needs no envelope comments — the info-string tag is the determiner"
+        ),
+        case!(
+            || render_cell("```toml dynrt.md-kernel.config\nname = \"x\"\n```\n"),
+            "kernel=toml|name = \"x\";instructions=",
+            test_title = "config fence without any comment markers is the kernel request"
         ),
         case!(
             || render_cell(
-                "<!--dynrt-directive-->\n```toml dynrt.md-kernel.config\nname = \"x\"\n```\n<!--dynrt-directive-->\n"
+                "```toml dynrt.md-kernel.config\nname = \"first\"\n```\n```toml dynrt.md-kernel.config\nname = \"second\"\n```\n"
             ),
-            "kernel=none;instructions=md-kernel.config(toml)=name = \"x\"",
-            test_title = "config block outside the kernel-request section is an instruction, not the kernel request"
+            "kernel=toml|name = \"first\";instructions=",
+            test_title = "multiple same-tag config snippets: only the first is processed (first-come-first-serve)"
         ),
         case!(
             || render_cell(
                 "<!-- dynrt-directive -->\n<!-- dynrt-kernel-request -->\n```json dynrt.md-kernel.config\n{\"name\": \"echo\"}\n```\n<!-- dynrt-kernel-request -->\n<!-- dynrt-directive -->\n"
             ),
             "kernel=json|{\"name\": \"echo\"};instructions=",
-            test_title = "markers tolerate inner whitespace; json format token"
+            test_title =
+                "comment annotations are optional (inner whitespace tolerated); json format token"
         ),
         case!(
             || render_cell(

@@ -1,12 +1,12 @@
 //! Directive extraction (ADR 0018): the comrak-markdown `PostProcessor` that
-//! walks a parsed code-cell tree and collects dyn-rt directives. HTML comment
-//! markers toggle sections — `<!--dynrt-directive-->` opens the directive
-//! envelope, `<!--dynrt-kernel-request-->` the kernel-request section the md
-//! kernel itself processes — and fenced blocks tagged in their info string
-//! (```` ```toml dynrt.<key> ```` or url-like ```` ```toml?dynrt=<key> ````)
-//! carry directive payloads. The md kernel parses ONLY the kernel-request
-//! configuration (`dynrt.md-kernel.config`); instruction directives are
-//! forwarded raw (the backend handler reads them from the AST).
+//! walks a parsed code-cell tree and collects dyn-rt directives. Fenced blocks
+//! tagged in their info string (```` ```toml dynrt.<key> ```` or url-like
+//! ```` ```toml?dynrt=<key> ````) carry directive payloads — the tag is the true
+//! determiner; the `<!--dynrt-directive-->` / `<!--dynrt-kernel-request-->`
+//! HTML comments are optional annotations. The md kernel processes ONLY the
+//! first kernel-configuration snippet (`dynrt.md-kernel.config`,
+//! first-come-first-serve); instruction directives are forwarded raw (the
+//! backend handler reads them from the AST).
 
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue, PostProcessor};
 use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
@@ -17,11 +17,15 @@ use crate::domain::kernel::{
 };
 use crate::error::MdKernelError;
 
-/// The `PostProcessor` collecting a cell's [`CellDirectives`].
+/// The `PostProcessor` collecting a cell's [`CellDirectives`]. The info-string
+/// tag on a fenced block is the true determiner: any `dynrt.`-tagged fence
+/// counts wherever it appears — the `<!--dynrt-directive-->` /
+/// `<!--dynrt-kernel-request-->` HTML comments are optional annotations only
+/// (see [`parse_comment_marker`]). The FIRST `dynrt.md-kernel.config` fence is
+/// the kernel request (first-come-first-serve, one per cell); later ones
+/// demote to instruction directives.
 #[derive(Debug, Default)]
 pub struct DirectiveCollector {
-    in_envelope: bool,
-    in_kernel_request: bool,
     /// The collected cell directives.
     pub cell: CellDirectives,
 }
@@ -29,45 +33,32 @@ pub struct DirectiveCollector {
 impl PostProcessor for DirectiveCollector {
     fn process_node<'a>(&mut self, _arena: &'a Arena<AstNode<'a>>, node: &'a AstNode<'a>) {
         let data = node.data.borrow();
-        match &data.value {
-            NodeValue::HtmlBlock(block) => self.visit_html(&block.literal),
-            NodeValue::HtmlInline(literal) => self.visit_html(literal),
-            NodeValue::CodeBlock(block) => self.visit_code_block(&block.info, &block.literal),
-            _ => {}
+        if let NodeValue::CodeBlock(block) = &data.value {
+            self.visit_code_block(&block.info, &block.literal);
         }
     }
 }
 
 impl DirectiveCollector {
-    /// Handles an HTML block/inline literal: section-marker comments toggle
-    /// the envelope / kernel-request state.
-    fn visit_html(&mut self, literal: &str) {
-        match parse_comment_marker(literal) {
-            Some(DIRECTIVE_ENVELOPE_MARKER) => self.in_envelope = !self.in_envelope,
-            Some(KERNEL_REQUEST_MARKER) => self.in_kernel_request = !self.in_kernel_request,
-            _ => {}
-        }
-    }
-
     /// Handles a fenced code block: if its info string tags a dyn-rt
-    /// directive and we are inside the envelope, record it — the kernel
-    /// config block inside the kernel-request section becomes the kernel
-    /// request, everything else is an instruction directive.
+    /// directive, record it — the first kernel-config block becomes the
+    /// kernel request, everything else is an instruction directive.
     fn visit_code_block(&mut self, info: &str, literal: &str) {
-        if !self.in_envelope {
-            return;
-        }
         let Some((format, key)) = parse_code_info(info) else {
             return;
         };
-        if self.in_kernel_request && key == KERNEL_CONFIG_KEY {
-            self.cell.kernel_request = Some(KernelRequest {
-                name: None,
-                tags: Vec::new(),
-                capabilities: Vec::new(),
-                format,
-                raw: literal.trim_end().to_string(),
-            });
+        if key == KERNEL_CONFIG_KEY {
+            // first-come-first-serve: only the FIRST kernel-config snippet is
+            // processed; later ones with the same tag are ignored
+            if self.cell.kernel_request.is_none() {
+                self.cell.kernel_request = Some(KernelRequest {
+                    name: None,
+                    tags: Vec::new(),
+                    capabilities: Vec::new(),
+                    format,
+                    raw: literal.trim_end().to_string(),
+                });
+            }
             return;
         }
         self.cell.instructions.push(Directive {

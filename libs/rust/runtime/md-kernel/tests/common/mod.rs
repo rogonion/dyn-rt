@@ -163,6 +163,31 @@ impl DirectiveHandler for FailHandler {
     }
 }
 
+/// A handler named `code-echo` that streams the ENTIRE code string it was
+/// forwarded, verbatim (newlines escaped) — proving the md kernel passes the
+/// whole markdown through untouched.
+#[allow(dead_code)]
+pub struct CodeEchoHandler;
+
+impl DirectiveHandler for CodeEchoHandler {
+    fn name(&self) -> &str {
+        "code-echo"
+    }
+
+    fn handle<'a>(
+        &mut self,
+        _ast: &'a AstNode<'a>,
+        _directives: &EntityMap,
+        request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
+        _ctx: &ExecutionContext,
+    ) -> Result<HandlerOutcome, MdKernelError> {
+        Ok(HandlerOutcome::streams(vec![StreamOutput {
+            name: "stdout".to_string(),
+            text: format!("code={}\n", request.code.replace('\n', "\\n")),
+        }]))
+    }
+}
+
 /// A handler named `plain` for cells without a kernel request.
 pub struct PlainHandler;
 

@@ -1,11 +1,11 @@
 //! md kernel domain, kernel subdomain (ADR 0018): the dyn-rt directive model
 //! and the [`DirectiveHandler`] port.
 //!
-//! A code cell is markdown. Directives live in an envelope delimited by
-//! `<!--dynrt-directive-->` comments; inside it, a kernel-request section
-//! delimited by `<!--dynrt-kernel-request-->` comments carries the kernel
-//! configuration as a fenced block whose info string tags it:
-//! ```` ```toml dynrt.md-kernel.config ````. Every other fenced block tagged
+//! A code cell is markdown. Fenced blocks tagged in their info string carry
+//! directives — the kernel configuration is the first fenced block tagged
+//! ```` ```toml dynrt.md-kernel.config ```` (first-come-first-serve);
+//! `<!--dynrt-directive-->` / `<!--dynrt-kernel-request-->` HTML comments are
+//! optional annotations. Every other fenced block tagged
 //! ```` ```<format> dynrt.<key> ```` (or the url-like ```` ```<format>?dynrt=<key> ````)
 //! is a backend instruction directive. The md kernel parses ONLY the
 //! kernel-request configuration and routes; the backend handler receives the
@@ -18,12 +18,13 @@ use dyn_rt_reflect::EntityMap;
 
 use crate::error::MdKernelError;
 
-/// The HTML comment marker toggling the directive envelope:
-/// `<!--dynrt-directive-->`.
+/// The optional HTML comment annotation marking the directive envelope:
+/// `<!--dynrt-directive-->`. Purely cosmetic — the info-string tags on fenced
+/// blocks are the true determiners.
 pub const DIRECTIVE_ENVELOPE_MARKER: &str = "dynrt-directive";
 
-/// The HTML comment marker toggling the kernel-request section (the part the
-/// md kernel itself processes): `<!--dynrt-kernel-request-->`.
+/// The optional HTML comment annotation marking the kernel-request section
+/// (the part the md kernel itself processes): `<!--dynrt-kernel-request-->`.
 pub const KERNEL_REQUEST_MARKER: &str = "dynrt-kernel-request";
 
 /// The directive key of the kernel-configuration fenced block inside the
