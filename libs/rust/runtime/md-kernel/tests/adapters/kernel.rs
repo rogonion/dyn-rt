@@ -1,6 +1,6 @@
 //! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009): the
-//! SuperKernelProvisioner plus a full end-to-end flow — JupyterClient →
-//! InProcessServer (super-kernel provisioner) → SuperKernel → directive
+//! MdKernelProvisioner plus a full end-to-end flow — JupyterClient →
+//! InProcessServer (md kernel provisioner) → MdKernel → directive
 //! handler — proving a standard protocol client drives dyn-rt directives.
 
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
@@ -9,7 +9,7 @@ use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCo
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
 use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
-use dyn_rt_super_kernel::adapters::kernel::SuperKernelProvisioner;
+use dyn_rt_md_kernel::adapters::kernel::MdKernelProvisioner;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{EchoHandler, PlainHandler, content_i64, content_str, kind_of, testdata};
@@ -30,14 +30,14 @@ macro_rules! case {
     };
 }
 
-fn provisioner() -> SuperKernelProvisioner {
-    let mut provisioner = SuperKernelProvisioner::new();
+fn provisioner() -> MdKernelProvisioner {
+    let mut provisioner = MdKernelProvisioner::new();
     provisioner.register_handler("echo", || Box::new(EchoHandler));
     provisioner.set_default_handler(|| Box::new(PlainHandler));
     provisioner
 }
 
-/// A client wired to an InProcessServer running the super-kernel, with the
+/// A client wired to an InProcessServer running the md kernel, with the
 /// shared kitchen-sink notebook saved as demo.ipynb and a session open.
 fn client_with_session() -> (JupyterClient<InProcessTransport>, String, String) {
     let server = InProcessServer::new(Box::new(provisioner()));
@@ -87,7 +87,7 @@ fn provisioner_cases() {
                     .unwrap_or_else(|| "no error".to_string())
             },
             "unknown kernel: python3",
-            test_title = "launch rejects a non-dynrt kernel name"
+            test_title = "launch rejects a non-md kernel name"
         ),
         case!(
             || {
@@ -95,13 +95,13 @@ fn provisioner_cases() {
                 let info = backend.info();
                 format!("{}|{}", info.implementation, info.language_info.name)
             },
-            "dyn-rt-super-kernel|markdown",
-            test_title = "launch returns a super-kernel backend"
+            "dyn-rt-md-kernel|markdown",
+            test_title = "launch returns a md kernel backend"
         ),
     ];
     let mut report = TestReport::new(
         "provisioner_cases",
-        "super-kernel adapters kernel: SuperKernelProvisioner (src/adapters/kernel.rs)",
+        "md kernel adapters kernel: MdKernelProvisioner (src/adapters/kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
@@ -213,13 +213,13 @@ fn end_to_end_cases() {
                     info.envelope.header.msg_type
                 )
             },
-            "dyn-rt-super-kernel|ok|kernel_info_reply",
-            test_title = "kernel_info through the composed server reports the super-kernel"
+            "dyn-rt-md-kernel|ok|kernel_info_reply",
+            test_title = "kernel_info through the composed server reports the md kernel"
         ),
     ];
     let mut report = TestReport::new(
         "end_to_end_cases",
-        "super-kernel adapters kernel: JupyterClient -> InProcessServer -> SuperKernel -> handler (src/adapters/kernel.rs)",
+        "md kernel adapters kernel: JupyterClient -> InProcessServer -> MdKernel -> handler (src/adapters/kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

@@ -1,4 +1,4 @@
-//! Adapter-layer suites for super-kernel (ADR 0004/0009), mirroring
+//! Adapter-layer suites for md kernel (ADR 0004/0009), mirroring
 //! `src/adapters/kernel.rs`.
 
 #[path = "../common/mod.rs"]

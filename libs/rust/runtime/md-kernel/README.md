@@ -1,4 +1,4 @@
-# dyn-rt-super-kernel
+# dyn-rt-md-kernel
 
 The dyn-rt kernel backend of the jupyter-server runtime (ADR 0018/0019). The Jupyter Messaging Protocol passes a kernel only `code` + `cell_id` + execution flags — never cell metadata — so for dyn-rt **the code string is the metadata carrier**: code cells contain markdown, and dyn-rt directives ride inside it. The nbformat (`.ipynb`) itself is never extended, so any standard jupyter client (VS Code, JupyterLab) can drive these notebooks unchanged.
 
@@ -23,9 +23,9 @@ key = 1
 
 Extraction walks the comrak AST (`dyn-rt-comrak-markdown` `PostProcessor` loop) and produces an ordered directive list, folded into an `EntityMap` (last occurrence per key wins). The `dynrt:kernel` directive selects the handler; cells without it go to the default handler.
 
-## The super-kernel
+## The md kernel
 
-`SuperKernel` implements the jupyter-server `KernelBackend` port with language `markdown`:
+`MdKernel` implements the jupyter-server `KernelBackend` port with language `markdown`:
 
 1. `execute_request` arrives → parse `code` with comrak → extract directives.
 2. Dispatch on `dynrt:kernel` to the registered `DirectiveHandler` (rust-fn, jsonpath-notebook, … plug in here) or the default handler.
@@ -36,10 +36,10 @@ Extraction walks the comrak AST (`dyn-rt-comrak-markdown` `PostProcessor` loop) 
 ## Wiring
 
 ```rust
-use dyn_rt_super_kernel::adapters::kernel::SuperKernelProvisioner;
+use dyn_rt_md_kernel::adapters::kernel::MdKernelProvisioner;
 use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
 
-let mut provisioner = SuperKernelProvisioner::new(); // kernel spec "dynrt"
+let mut provisioner = MdKernelProvisioner::new(); // kernel spec "dynrt"
 provisioner.register_handler("rust-fn", || Box::new(MyRustFnHandler::new()));
 provisioner.set_default_handler(|| Box::new(MyPlainHandler::new()));
 let server = InProcessServer::new(Box::new(provisioner));
@@ -50,5 +50,5 @@ Then any `dyn-rt-jupyter-client` (or a real jupyter client over a wire adapter) 
 ## Layers
 
 - `src/domain/kernel.rs` — directive model + `DirectiveHandler` port.
-- `src/application/kernel/` — directive extraction + `SuperKernel`.
-- `src/adapters/kernel.rs` — `SuperKernelProvisioner` (handler factories, one fresh handler set per launched kernel).
+- `src/application/kernel/` — directive extraction + `MdKernel`.
+- `src/adapters/kernel.rs` — `MdKernelProvisioner` (handler factories, one fresh handler set per launched kernel).

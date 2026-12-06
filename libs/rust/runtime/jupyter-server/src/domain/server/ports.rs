@@ -33,7 +33,7 @@ pub struct KernelReply {
 }
 
 /// PORT: a running kernel's execution engine. One impl per language strategy
-/// (the super-kernel for dyn-rt markdown, a ZMQ bridge for python, …).
+/// (the md-kernel for dyn-rt markdown, a ZMQ bridge for python, …).
 pub trait KernelBackend {
     /// Static metadata for `kernel_info_request`.
     fn info(&self) -> KernelInfo;

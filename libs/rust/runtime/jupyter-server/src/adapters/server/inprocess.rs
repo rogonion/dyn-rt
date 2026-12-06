@@ -16,7 +16,7 @@ use crate::domain::server::{
 use crate::error::ServerError;
 
 /// The composed default server. Create with a provisioner (which knows the
-/// available kernels — e.g. one that launches the super-kernel for `dynrt`).
+/// available kernels — e.g. one that launches the md-kernel for `dynrt`).
 pub struct InProcessServer {
     pub contents: InMemoryContentsService,
     pub kernels: DefaultKernelManager,

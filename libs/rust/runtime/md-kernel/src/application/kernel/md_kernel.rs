@@ -1,4 +1,4 @@
-//! The super-kernel itself (ADR 0018): a [`KernelBackend`] whose language is
+//! The md kernel itself (ADR 0018): a [`KernelBackend`] whose language is
 //! markdown. For each `execute_request` it parses the code string with
 //! comrak-markdown, extracts the dyn-rt directives, and dispatches on the
 //! `dynrt:kernel` directive to a registered [`DirectiveHandler`] (falling back
@@ -17,16 +17,16 @@ use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
 use crate::domain::kernel::{DirectiveHandler, HandlerError, HandlerOutcome, KERNEL_DIRECTIVE};
-use crate::error::SuperKernelError;
+use crate::error::MdKernelError;
 
 use super::directives::{directives_map, extract_directives};
 
-/// The kernel-spec name the super-kernel provisioner answers to.
-pub const SUPER_KERNEL_NAME: &str = "dynrt";
+/// The kernel-spec name the md kernel provisioner answers to.
+pub const KERNEL_SPEC_NAME: &str = "dynrt";
 
-/// The dyn-rt super-kernel: markdown in, protocol messages out. Holds the
+/// The dyn-rt md kernel: markdown in, protocol messages out. Holds the
 /// markdown parser and the handler registry (keyed by `dynrt:kernel` value).
-pub struct SuperKernel {
+pub struct MdKernel {
     parser: ComrakParser,
     handlers: HashMap<String, Box<dyn DirectiveHandler>>,
     default_handler: Option<Box<dyn DirectiveHandler>>,
@@ -35,17 +35,17 @@ pub struct SuperKernel {
     shutdowns: Vec<bool>,
 }
 
-impl Default for SuperKernel {
+impl Default for MdKernel {
     fn default() -> Self {
-        SuperKernel::new()
+        MdKernel::new()
     }
 }
 
-impl SuperKernel {
-    /// A super-kernel with no handlers registered (the default handler is
+impl MdKernel {
+    /// An md kernel with no handlers registered (the default handler is
     /// used for every cell).
     pub fn new() -> Self {
-        SuperKernel {
+        MdKernel {
             parser: ComrakParser::new(),
             handlers: HashMap::new(),
             default_handler: None,
@@ -108,12 +108,12 @@ impl SuperKernel {
                 Some(handler) => handler.handle(&map, &exec, ctx),
                 None => match &mut self.default_handler {
                     Some(handler) => handler.handle(&map, &exec, ctx),
-                    None => Err(SuperKernelError::NoHandler { kernel: key }),
+                    None => Err(MdKernelError::NoHandler { kernel: key }),
                 },
             },
             None => match &mut self.default_handler {
                 Some(handler) => handler.handle(&map, &exec, ctx),
-                None => Err(SuperKernelError::NoHandler {
+                None => Err(MdKernelError::NoHandler {
                     kernel: "<default>".to_string(),
                 }),
             },
@@ -167,18 +167,18 @@ impl SuperKernel {
     }
 }
 
-impl KernelBackend for SuperKernel {
+impl KernelBackend for MdKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
             protocol_version: dyn_rt_jupyter_protocol::domain::PROTOCOL_VERSION.to_string(),
-            implementation: "dyn-rt-super-kernel".to_string(),
+            implementation: "dyn-rt-md-kernel".to_string(),
             language_info: LanguageInfo {
                 name: "markdown".to_string(),
                 version: env!("CARGO_PKG_VERSION").to_string(),
                 mimetype: "text/markdown".to_string(),
                 file_extension: ".md".to_string(),
             },
-            banner: "dyn-rt super-kernel: code cells are markdown carrying dyn-rt directives"
+            banner: "dyn-rt md-kernel: code cells are markdown carrying dyn-rt directives"
                 .to_string(),
         }
     }
@@ -230,7 +230,7 @@ impl KernelBackend for SuperKernel {
                 })
             }
             other => Err(ServerError::InvalidRequest {
-                message: format!("super-kernel does not handle msg_type: {other}"),
+                message: format!("md kernel does not handle msg_type: {other}"),
             }),
         }
     }

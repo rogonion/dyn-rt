@@ -1,14 +1,14 @@
-//! Shared helpers for the super-kernel test suites (ADR 0009): test directive
+//! Shared helpers for the md kernel test suites (ADR 0009): test directive
 //! handlers and message-content readers.
 
 use dyn_rt_jupyter_protocol::application::new_header;
 use dyn_rt_jupyter_protocol::domain::{Channel, Envelope, Message, msg};
 use dyn_rt_jupyter_server::domain::server::ExecutionContext;
-use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
-use dyn_rt_super_kernel::domain::kernel::{
+use dyn_rt_md_kernel::domain::kernel::{
     DirectiveHandler, HandlerError, HandlerOutcome, StreamOutput,
 };
-use dyn_rt_super_kernel::error::SuperKernelError;
+use dyn_rt_md_kernel::error::MdKernelError;
+use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
 /// Reads a shared fixture from `libs/testdata/nbformat/` (ADR 0004 tier 2).
 #[allow(dead_code)]
@@ -31,7 +31,7 @@ impl DirectiveHandler for EchoHandler {
         directives: &EntityMap,
         request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
         _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, SuperKernelError> {
+    ) -> Result<HandlerOutcome, MdKernelError> {
         let text = directives
             .get_str("echo")
             .map(str::to_string)
@@ -62,7 +62,7 @@ impl DirectiveHandler for FailHandler {
         _directives: &EntityMap,
         _request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
         _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, SuperKernelError> {
+    ) -> Result<HandlerOutcome, MdKernelError> {
         Ok(HandlerOutcome::error(HandlerError {
             ename: "Boom".to_string(),
             evalue: "fail handler exploded".to_string(),
@@ -84,7 +84,7 @@ impl DirectiveHandler for PlainHandler {
         _directives: &EntityMap,
         request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
         _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, SuperKernelError> {
+    ) -> Result<HandlerOutcome, MdKernelError> {
         Ok(HandlerOutcome::streams(vec![StreamOutput {
             name: "stdout".to_string(),
             text: format!("plain: {}", request.cell_id.as_deref().unwrap_or_default()),

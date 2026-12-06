@@ -3,7 +3,7 @@
 The default composed jupyter server (ADR 0019). Clients (VS Code, JupyterLab, our
 own test clients) only ever speak the jupyter wire protocol from
 `dyn-rt-jupyter-protocol` (5.4); all dyn-rt interpretation happens inside
-kernels — today the `dyn-rt-super-kernel` crate, which parses code-cell markdown
+kernels — today the `dyn-rt-md-kernel` crate, which parses code-cell markdown
 directives.
 
 - **Ports** (`domain/server/ports.rs`, sync + std-only): `KernelBackend`,

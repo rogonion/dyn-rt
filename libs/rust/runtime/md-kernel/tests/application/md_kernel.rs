@@ -1,11 +1,11 @@
-//! Data-driven suite for src/application/kernel/super_kernel.rs (ADR 0004/0009):
-//! the SuperKernel KernelBackend — directive dispatch, protocol broadcasts,
+//! Data-driven suite for src/application/kernel/md_kernel.rs (ADR 0004/0009):
+//! the MdKernel KernelBackend — directive dispatch, protocol broadcasts,
 //! execution counting, silent mode, shutdown/interrupt.
 
 use dyn_rt_jupyter_protocol::application::{execute_request, kernel_info_request};
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend};
-use dyn_rt_super_kernel::application::kernel::SuperKernel;
+use dyn_rt_md_kernel::application::kernel::MdKernel;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
@@ -29,8 +29,8 @@ macro_rules! case {
     };
 }
 
-fn echo_kernel() -> SuperKernel {
-    let mut kernel = SuperKernel::new();
+fn echo_kernel() -> MdKernel {
+    let mut kernel = MdKernel::new();
     kernel.register_handler(Box::new(EchoHandler));
     kernel
 }
@@ -49,7 +49,7 @@ fn summarize(reply: &dyn_rt_jupyter_server::domain::server::KernelReply) -> Stri
 }
 
 #[test]
-fn super_kernel_cases() {
+fn md_kernel_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || {
@@ -64,8 +64,8 @@ fn super_kernel_cases() {
                     info.protocol_version
                 )
             },
-            "dyn-rt-super-kernel|markdown|text/markdown|.md|5.4",
-            test_title = "info reports the markdown super-kernel"
+            "dyn-rt-md-kernel|markdown|text/markdown|.md|5.4",
+            test_title = "info reports the markdown md kernel"
         ),
         case!(
             || {
@@ -120,7 +120,7 @@ fn super_kernel_cases() {
         ),
         case!(
             || {
-                let mut kernel = SuperKernel::new();
+                let mut kernel = MdKernel::new();
                 kernel.register_handler(Box::new(FailHandler));
                 let request =
                     execute_request_flags("<!-- dynrt:kernel fail -->\n", "cell-1", false);
@@ -138,7 +138,7 @@ fn super_kernel_cases() {
         ),
         case!(
             || {
-                let mut kernel = SuperKernel::new();
+                let mut kernel = MdKernel::new();
                 kernel.set_default_handler(Box::new(PlainHandler));
                 let request = execute_request("# just markdown\n", "cell-9", "s", "u");
                 let reply = kernel
@@ -218,14 +218,14 @@ fn super_kernel_cases() {
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
             },
-            "invalid request: super-kernel does not handle msg_type: kernel_info_request",
+            "invalid request: md kernel does not handle msg_type: kernel_info_request",
             test_title =
                 "kernel_info_request is rejected by handle (the server answers it from info())"
         ),
     ];
     let mut report = TestReport::new(
-        "super_kernel_cases",
-        "super-kernel application super_kernel: SuperKernel KernelBackend dispatch (src/application/kernel/super_kernel.rs)",
+        "md_kernel_cases",
+        "md kernel application md_kernel: MdKernel KernelBackend dispatch (src/application/kernel/md_kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

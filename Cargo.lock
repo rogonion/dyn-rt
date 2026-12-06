@@ -325,6 +325,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-md-kernel"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-reflect"
 version = "2.0.0"
 dependencies = [
@@ -343,19 +356,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "dyn-rt-super-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "serde_json",
 ]
 
 [[package]]

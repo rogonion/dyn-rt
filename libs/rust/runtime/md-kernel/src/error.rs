@@ -1,11 +1,11 @@
-//! One closed error enum for the super-kernel module (ADR 0002).
+//! One closed error enum for the md-kernel module (ADR 0002).
 
 use std::fmt;
 
-/// Errors raised by the super-kernel module.
+/// Errors raised by the md-kernel module.
 #[derive(Debug)]
 #[non_exhaustive]
-pub enum SuperKernelError {
+pub enum MdKernelError {
     /// The code-cell markdown failed to parse/render.
     Markdown { message: String },
     /// A directive was malformed (e.g. an empty key).
@@ -19,32 +19,32 @@ pub enum SuperKernelError {
     Adapter(Box<dyn std::error::Error>),
 }
 
-impl fmt::Display for SuperKernelError {
+impl fmt::Display for MdKernelError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SuperKernelError::Markdown { message } => write!(f, "markdown error: {message}"),
-            SuperKernelError::Directive { message } => write!(f, "directive error: {message}"),
-            SuperKernelError::NoHandler { kernel } => {
+            MdKernelError::Markdown { message } => write!(f, "markdown error: {message}"),
+            MdKernelError::Directive { message } => write!(f, "directive error: {message}"),
+            MdKernelError::NoHandler { kernel } => {
                 write!(f, "no directive handler registered for kernel: {kernel}")
             }
-            SuperKernelError::Handler { message } => write!(f, "handler error: {message}"),
-            SuperKernelError::Adapter(err) => write!(f, "super-kernel adapter failed: {err}"),
+            MdKernelError::Handler { message } => write!(f, "handler error: {message}"),
+            MdKernelError::Adapter(err) => write!(f, "md-kernel adapter failed: {err}"),
         }
     }
 }
 
-impl std::error::Error for SuperKernelError {
+impl std::error::Error for MdKernelError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            SuperKernelError::Adapter(err) => Some(err.as_ref()),
+            MdKernelError::Adapter(err) => Some(err.as_ref()),
             _ => None,
         }
     }
 }
 
-impl From<dyn_rt_comrak_markdown::MarkdownError> for SuperKernelError {
+impl From<dyn_rt_comrak_markdown::MarkdownError> for MdKernelError {
     fn from(err: dyn_rt_comrak_markdown::MarkdownError) -> Self {
-        SuperKernelError::Markdown {
+        MdKernelError::Markdown {
             message: err.to_string(),
         }
     }

@@ -1,5 +1,5 @@
-//! The super-kernel adapter for the jupyter-server: a [`KernelProvisioner`]
-//! that launches [`SuperKernel`]s for the `dynrt` kernel spec. Handlers are
+//! The md kernel adapter for the jupyter-server: a [`KernelProvisioner`]
+//! that launches [`MdKernel`]s for the `dynrt` kernel spec. Handlers are
 //! registered as factories (one fresh handler instance per launched kernel,
 //! since `KernelProvisioner::launch` takes `&self`).
 
@@ -9,36 +9,36 @@ use dyn_rt_jupyter_server::domain::server::{KernelBackend, KernelProvisioner, Ke
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, entity_map};
 
-use crate::application::kernel::{SUPER_KERNEL_NAME, SuperKernel};
+use crate::application::kernel::{KERNEL_SPEC_NAME, MdKernel};
 use crate::domain::kernel::DirectiveHandler;
 
 /// A factory producing one fresh handler instance per launched kernel.
 pub type HandlerFactory = Box<dyn Fn() -> Box<dyn DirectiveHandler> + Send + Sync>;
 
-/// Launches [`SuperKernel`]s under the `dynrt` kernel spec (configurable).
-pub struct SuperKernelProvisioner {
+/// Launches [`MdKernel`]s under the `dynrt` kernel spec (configurable).
+pub struct MdKernelProvisioner {
     spec_name: String,
     factories: HashMap<String, HandlerFactory>,
     default_factory: Option<HandlerFactory>,
 }
 
-impl Default for SuperKernelProvisioner {
+impl Default for MdKernelProvisioner {
     fn default() -> Self {
-        SuperKernelProvisioner::new()
+        MdKernelProvisioner::new()
     }
 }
 
-impl SuperKernelProvisioner {
+impl MdKernelProvisioner {
     /// A provisioner for the `dynrt` spec with no handlers.
     pub fn new() -> Self {
-        SuperKernelProvisioner {
-            spec_name: SUPER_KERNEL_NAME.to_string(),
+        MdKernelProvisioner {
+            spec_name: KERNEL_SPEC_NAME.to_string(),
             factories: HashMap::new(),
             default_factory: None,
         }
     }
 
-    /// Overrides the kernel-spec name (default [`SUPER_KERNEL_NAME`]).
+    /// Overrides the kernel-spec name (default [`KERNEL_SPEC_NAME`]).
     pub fn with_spec_name(mut self, name: &str) -> Self {
         self.spec_name = name.to_string();
         self
@@ -63,7 +63,7 @@ impl SuperKernelProvisioner {
     }
 }
 
-impl KernelProvisioner for SuperKernelProvisioner {
+impl KernelProvisioner for MdKernelProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(vec![KernelSpec {
             name: self.spec_name.clone(),
@@ -85,7 +85,7 @@ impl KernelProvisioner for SuperKernelProvisioner {
                 name: kernel_name.to_string(),
             });
         }
-        let mut kernel = SuperKernel::new();
+        let mut kernel = MdKernel::new();
         for factory in self.factories.values() {
             kernel.register_handler(factory());
         }

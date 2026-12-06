@@ -1,6 +1,6 @@
 [package]
-name = "dyn-rt-super-kernel"
-description = "dyn-rt super-kernel module (ADR 0018/0019): the dyn-rt kernel backend for the jupyter-server — parses code-cell markdown into a directive EntityMap (via dyn-rt-comrak-markdown) and dispatches to registered DirectiveHandlers by the dynrt:kernel directive. rust-fn / jsonpath-notebook plug in as handlers."
+name = "dyn-rt-md-kernel"
+description = "dyn-rt md-kernel module (ADR 0018/0019): the dyn-rt kernel backend for the jupyter-server — parses code-cell markdown into a directive EntityMap (via dyn-rt-comrak-markdown) and dispatches to registered DirectiveHandlers by the dynrt:kernel directive. rust-fn / jsonpath-notebook plug in as handlers."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

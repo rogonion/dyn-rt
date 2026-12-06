@@ -3,7 +3,7 @@
 //! post-processor loop.
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
-use dyn_rt_super_kernel::application::kernel::{
+use dyn_rt_md_kernel::application::kernel::{
     directive_value, directives_map, extract_directives, parse_comment_directive,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -101,7 +101,7 @@ fn extract_cases() {
     ];
     let mut report = TestReport::new(
         "extract_cases",
-        "super-kernel application directives: extract_directives over comrak markdown (src/application/kernel/directives.rs)",
+        "md kernel application directives: extract_directives over comrak markdown (src/application/kernel/directives.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
@@ -129,7 +129,7 @@ fn map_and_value_cases() {
     ];
     let mut report = TestReport::new(
         "map_and_value_cases",
-        "super-kernel application directives: directives_map / directive_value last-wins (src/application/kernel/directives.rs)",
+        "md kernel application directives: directives_map / directive_value last-wins (src/application/kernel/directives.rs)",
     );
     for (title, code, expected) in &test_data {
         report.begin_case(new_test_title!(Some(title.to_string())));
@@ -159,7 +159,7 @@ fn parse_comment_cases() {
     ];
     let mut report = TestReport::new(
         "parse_comment_cases",
-        "super-kernel application directives: parse_comment_directive (src/application/kernel/directives.rs)",
+        "md kernel application directives: parse_comment_directive (src/application/kernel/directives.rs)",
     );
     for (literal, expected) in &test_data {
         report.begin_case(new_test_title!(Some(format!("literal {literal:?}"))));

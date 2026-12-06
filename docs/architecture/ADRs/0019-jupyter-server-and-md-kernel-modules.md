@@ -1,4 +1,4 @@
-# ADR 0019 — `jupyter-server` (default composed server) and `super-kernel` (markdown directive kernel)
+# ADR 0019 — `jupyter-server` (default composed server) and `md-kernel` (markdown directive kernel)
 
 ## Status
 
@@ -31,7 +31,7 @@ clients (VS Code, JupyterLab) work unchanged.
    `adapters/server/inprocess.rs` holds the composed `InProcessServer`.
    ContentsService stores notebooks opaquely via the `NotebookCodec` port —
    it never interprets cells.
-2. **`libs/rust/runtime/super-kernel` (`dyn-rt-super-kernel`)** — the super-kernel
+2. **`libs/rust/runtime/md-kernel` (`dyn-rt-md-kernel`)** — the md-kernel
    as its own module. It implements the `KernelBackend` port: on
    `execute_request` it parses `code` (markdown) with `dyn-rt-comrak-markdown`
    (`parse_with` + a `PostProcessor` that collects `dynrt` directives — HTML

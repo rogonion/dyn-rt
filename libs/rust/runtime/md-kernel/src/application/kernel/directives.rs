@@ -7,7 +7,7 @@ use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue, 
 use dyn_rt_reflect::{EntityMap, box_reflect};
 
 use crate::domain::kernel::{DIRECTIVE_INFO_PREFIX, DIRECTIVE_PREFIX, Directive};
-use crate::error::SuperKernelError;
+use crate::error::MdKernelError;
 
 /// The `PostProcessor` collecting [`Directive`]s in document order.
 #[derive(Debug, Default)]
@@ -71,7 +71,7 @@ pub fn parse_comment_directive(literal: &str) -> Option<Directive> {
 pub fn extract_directives(
     parser: &dyn MarkdownParser,
     code: &str,
-) -> Result<Vec<Directive>, SuperKernelError> {
+) -> Result<Vec<Directive>, MdKernelError> {
     let arena: Arena<AstNode> = Arena::new();
     let mut collector = DirectiveCollector::default();
     dyn_rt_comrak_markdown::application::parse_with(parser, &arena, code, &mut [&mut collector])?;

@@ -1,4 +1,4 @@
-//! super-kernel domain, kernel subdomain (ADR 0018): the dyn-rt directive
+//! md kernel domain, kernel subdomain (ADR 0018): the dyn-rt directive
 //! model and the [`DirectiveHandler`] port. A code cell is markdown; dyn-rt
 //! directives ride in it as HTML comments (`<!-- dynrt:key value -->`) or
 //! fenced blocks (```` ```dynrt.key ```` with the block literal as value).
@@ -8,7 +8,7 @@ use dyn_rt_jupyter_protocol::domain::ExecuteRequest;
 use dyn_rt_jupyter_server::domain::server::ExecutionContext;
 use dyn_rt_reflect::EntityMap;
 
-use crate::error::SuperKernelError;
+use crate::error::MdKernelError;
 
 /// The prefix marking an HTML comment as a dyn-rt directive: `dynrt:key value`.
 pub const DIRECTIVE_PREFIX: &str = "dynrt:";
@@ -50,7 +50,7 @@ pub struct HandlerError {
 }
 
 /// What a [`DirectiveHandler`] returns for one cell: streams, an optional
-/// `execute_result` payload, or an error — the super-kernel wraps these into
+/// `execute_result` payload, or an error — the md kernel wraps these into
 /// the protocol broadcasts.
 #[derive(Debug, Default)]
 pub struct HandlerOutcome {
@@ -91,7 +91,7 @@ impl HandlerOutcome {
     }
 }
 
-/// PORT: one dyn-rt capability the super-kernel dispatches to, selected by the
+/// PORT: one dyn-rt capability the md kernel dispatches to, selected by the
 /// cell's `dynrt:kernel` directive value (e.g. `rust-fn`, `jsonpath`). The
 /// handler receives the extracted directives plus the parsed execute request
 /// (code + cell_id + flags) and returns a [`HandlerOutcome`].
@@ -107,5 +107,5 @@ pub trait DirectiveHandler {
         directives: &EntityMap,
         request: &ExecuteRequest,
         ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, SuperKernelError>;
+    ) -> Result<HandlerOutcome, MdKernelError>;
 }
