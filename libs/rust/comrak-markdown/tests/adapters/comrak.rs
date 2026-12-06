@@ -4,8 +4,8 @@
 //! block quotes, lists, inline emphasis/strong/code/links/images, breaks,
 //! thematic breaks) and render round-trips.
 
-use super::common::{child_kinds, kind, parse, render, text_of};
-use dyn_rt_comrak_markdown::domain::{Arena, AstNode, NodeValue};
+use super::common::{child_kinds, kind, parse, parser, render, text_of};
+use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct AdapterCase {
@@ -181,6 +181,547 @@ fn comrak_cases() {
         let got = (case.run)();
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {got:?}", case.expected));
+        }
+    }
+    report.finish();
+}
+
+// ---------------------------------------------------------------------------
+// complex AST -> markdown render cases (ADR 0004): each case builds its tree
+// EXPLICITLY inline (arena.alloc + append/insert_after — no helpers hiding the
+// tree shape) and renders it with the adapter's CommonMark formatter.
+// ---------------------------------------------------------------------------
+
+/// Allocates one AST node in the arena — the tree shape itself stays spelled
+/// out by the explicit append/insert_after calls in each case.
+macro_rules! n {
+    ($a:expr, $v:expr) => {
+        $a.alloc(comrak::arena_tree::Node::new(std::cell::RefCell::new(
+            comrak::nodes::Ast::new($v, comrak::nodes::LineColumn { line: 0, column: 0 }),
+        )))
+    };
+}
+
+use comrak::nodes::{
+    ListDelimType, ListType, NodeCode, NodeCodeBlock, NodeHeading, NodeHtmlBlock, NodeLink,
+    NodeList, NodeTable, TableAlignment,
+};
+
+struct RenderCase {
+    test_title: Option<String>,
+    run: fn() -> String,
+    expected: &'static str,
+}
+
+macro_rules! render_case {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
+        RenderCase {
+            test_title: None $(.or(Some($title.to_string())))?,
+            run: $run,
+            expected: $expected,
+        }
+    };
+}
+
+fn render_tree<'a>(arena: &'a Arena<AstNode<'a>>, root: &'a AstNode<'a>) -> String {
+    parser().render(arena, root).unwrap()
+}
+
+#[test]
+fn render_complex_ast_cases() {
+    let test_data: Vec<RenderCase> = vec![
+        // 1. article: h1 + rich paragraph + fenced rust code + h2 + paragraph
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let h1 = n!(
+                    arena,
+                    NodeValue::Heading(NodeHeading {
+                        level: 1,
+                        setext: false
+                    })
+                );
+                h1.append(n!(arena, NodeValue::Text("Guide".to_string())));
+                let p = n!(arena, NodeValue::Paragraph);
+                p.append(n!(arena, NodeValue::Text("Read ".to_string())));
+                let strong = n!(arena, NodeValue::Strong);
+                strong.append(n!(arena, NodeValue::Text("this".to_string())));
+                p.append(strong);
+                p.append(n!(arena, NodeValue::Text(" and ".to_string())));
+                let emph = n!(arena, NodeValue::Emph);
+                emph.append(n!(arena, NodeValue::Text("that".to_string())));
+                p.append(emph);
+                p.append(n!(arena, NodeValue::Text(" or ".to_string())));
+                p.append(n!(
+                    arena,
+                    NodeValue::Code(NodeCode {
+                        num_backticks: 1,
+                        literal: "code()".to_string()
+                    })
+                ));
+                p.append(n!(arena, NodeValue::Text(" see ".to_string())));
+                let link = n!(
+                    arena,
+                    NodeValue::Link(NodeLink {
+                        url: "https://x".to_string(),
+                        title: String::new()
+                    })
+                );
+                link.append(n!(arena, NodeValue::Text("docs".to_string())));
+                p.append(link);
+                let code = n!(
+                    arena,
+                    NodeValue::CodeBlock(NodeCodeBlock {
+                        fenced: true,
+                        fence_char: b'`',
+                        fence_length: 3,
+                        fence_offset: 0,
+                        info: "rust".to_string(),
+                        literal: "fn main() {}\n".to_string(),
+                    })
+                );
+                let h2 = n!(
+                    arena,
+                    NodeValue::Heading(NodeHeading {
+                        level: 2,
+                        setext: false
+                    })
+                );
+                h2.append(n!(arena, NodeValue::Text("Details".to_string())));
+                let p2 = n!(arena, NodeValue::Paragraph);
+                p2.append(n!(arena, NodeValue::Text("more".to_string())));
+                doc.append(h1);
+                doc.append(p);
+                doc.append(code);
+                doc.append(h2);
+                doc.append(p2);
+                render_tree(&arena, doc)
+            },
+            "# Guide\n\nRead **this** and *that* or `code()` see [docs](https://x)\n\n``` rust\nfn main() {}\n```\n\n## Details\n\nmore\n",
+            test_title = "article: heading, strong/emph/code/link paragraph, fenced code, h2"
+        ),
+        // 2. doubly-nested blockquote containing a paragraph and a bullet list
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let q1 = n!(arena, NodeValue::BlockQuote);
+                let q2 = n!(arena, NodeValue::BlockQuote);
+                let p = n!(arena, NodeValue::Paragraph);
+                p.append(n!(arena, NodeValue::Text("deep".to_string())));
+                let list = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Bullet,
+                        start: 1,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let item = n!(arena, NodeValue::Item(Default::default()));
+                let ip = n!(arena, NodeValue::Paragraph);
+                ip.append(n!(arena, NodeValue::Text("x".to_string())));
+                item.append(ip);
+                list.append(item);
+                q2.append(p);
+                q2.append(list);
+                q1.append(q2);
+                doc.append(q1);
+                render_tree(&arena, doc)
+            },
+            "> > deep\n> > \n> > - x\n",
+            test_title = "nested blockquote with paragraph + bullet list"
+        ),
+        // 3. ordered list starting at 3, second item holds a nested bullet list
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let list = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Ordered,
+                        start: 3,
+                        delimiter: ListDelimType::Period,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let i1 = n!(arena, NodeValue::Item(Default::default()));
+                let p1 = n!(arena, NodeValue::Paragraph);
+                p1.append(n!(arena, NodeValue::Text("first".to_string())));
+                i1.append(p1);
+                let i2 = n!(arena, NodeValue::Item(Default::default()));
+                let p2 = n!(arena, NodeValue::Paragraph);
+                p2.append(n!(arena, NodeValue::Text("second".to_string())));
+                let nested = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Bullet,
+                        start: 1,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let ni = n!(arena, NodeValue::Item(Default::default()));
+                let np = n!(arena, NodeValue::Paragraph);
+                np.append(n!(arena, NodeValue::Text("inner".to_string())));
+                ni.append(np);
+                nested.append(ni);
+                i2.append(p2);
+                i2.append(nested);
+                list.append(i1);
+                list.append(i2);
+                doc.append(list);
+                render_tree(&arena, doc)
+            },
+            "3. first\n4. second\n   - inner\n",
+            test_title = "ordered list (start 3) with nested bullet list in item 2"
+        ),
+        // 4. GFM table: header row + one body row, right-aligned second column
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let table = n!(
+                    arena,
+                    NodeValue::Table(NodeTable {
+                        alignments: vec![TableAlignment::None, TableAlignment::Right],
+                        num_columns: 2,
+                        num_rows: 2,
+                        num_nonempty_cells: 4,
+                    })
+                );
+                let head = n!(arena, NodeValue::TableRow(true));
+                let c1 = n!(arena, NodeValue::TableCell);
+                c1.append(n!(arena, NodeValue::Text("name".to_string())));
+                let c2 = n!(arena, NodeValue::TableCell);
+                c2.append(n!(arena, NodeValue::Text("score".to_string())));
+                head.append(c1);
+                head.append(c2);
+                let body = n!(arena, NodeValue::TableRow(false));
+                let b1 = n!(arena, NodeValue::TableCell);
+                b1.append(n!(arena, NodeValue::Text("ann".to_string())));
+                let b2 = n!(arena, NodeValue::TableCell);
+                b2.append(n!(arena, NodeValue::Text("42".to_string())));
+                body.append(b1);
+                body.append(b2);
+                table.append(head);
+                table.append(body);
+                doc.append(table);
+                render_tree(&arena, doc)
+            },
+            "| name | score |\n| --- | --: |\n| ann | 42 |\n",
+            test_title = "table: header + body row, right-aligned column"
+        ),
+        // 5. html blocks (incl. a dynrt comment directive) + inline html
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let html = n!(
+                    arena,
+                    NodeValue::HtmlBlock(NodeHtmlBlock {
+                        block_type: 2,
+                        literal: "<!-- dynrt:kernel {\"id\":\"fn\"} -->\n".to_string(),
+                    })
+                );
+                let p = n!(arena, NodeValue::Paragraph);
+                p.append(n!(arena, NodeValue::Text("before ".to_string())));
+                p.append(n!(arena, NodeValue::HtmlInline("<b>bold</b>".to_string())));
+                p.append(n!(arena, NodeValue::Text(" after".to_string())));
+                doc.append(html);
+                doc.append(p);
+                render_tree(&arena, doc)
+            },
+            "<!-- dynrt:kernel {\"id\":\"fn\"} -->\n\nbefore <b>bold</b> after\n",
+            test_title = "html block (dynrt comment directive) + inline html in a paragraph"
+        ),
+        // 6. inline soup: strong>emph>code, link with title, image, hard + soft breaks
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let p = n!(arena, NodeValue::Paragraph);
+                let strong = n!(arena, NodeValue::Strong);
+                let emph = n!(arena, NodeValue::Emph);
+                emph.append(n!(
+                    arena,
+                    NodeValue::Code(NodeCode {
+                        num_backticks: 1,
+                        literal: "x".to_string()
+                    })
+                ));
+                strong.append(emph);
+                p.append(strong);
+                p.append(n!(arena, NodeValue::SoftBreak));
+                let link = n!(
+                    arena,
+                    NodeValue::Link(NodeLink {
+                        url: "https://x".to_string(),
+                        title: "T".to_string()
+                    })
+                );
+                link.append(n!(arena, NodeValue::Text("site".to_string())));
+                p.append(link);
+                p.append(n!(arena, NodeValue::LineBreak));
+                let img = n!(
+                    arena,
+                    NodeValue::Image(NodeLink {
+                        url: "i.png".to_string(),
+                        title: String::new()
+                    })
+                );
+                img.append(n!(arena, NodeValue::Text("pic".to_string())));
+                p.append(img);
+                doc.append(p);
+                render_tree(&arena, doc)
+            },
+            "***`x`***\n[site](https://x \"T\")\\\n![pic](i.png)\n",
+            test_title = "strong>emph>code, titled link, hard break, image"
+        ),
+        // 7. three-level nested bullet list
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let l1 = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Bullet,
+                        start: 1,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let i1 = n!(arena, NodeValue::Item(Default::default()));
+                let p1 = n!(arena, NodeValue::Paragraph);
+                p1.append(n!(arena, NodeValue::Text("a".to_string())));
+                let l2 = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Bullet,
+                        start: 1,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let i2 = n!(arena, NodeValue::Item(Default::default()));
+                let p2 = n!(arena, NodeValue::Paragraph);
+                p2.append(n!(arena, NodeValue::Text("b".to_string())));
+                let l3 = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Bullet,
+                        start: 1,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let i3 = n!(arena, NodeValue::Item(Default::default()));
+                let p3 = n!(arena, NodeValue::Paragraph);
+                p3.append(n!(arena, NodeValue::Text("c".to_string())));
+                i3.append(p3);
+                l3.append(i3);
+                i2.append(p2);
+                i2.append(l3);
+                l2.append(i2);
+                i1.append(p1);
+                i1.append(l2);
+                l1.append(i1);
+                doc.append(l1);
+                render_tree(&arena, doc)
+            },
+            "- a\n  - b\n    - c\n",
+            test_title = "three-level nested bullet list"
+        ),
+        // 8. setext heading + indented code block + thematic break
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let h = n!(
+                    arena,
+                    NodeValue::Heading(NodeHeading {
+                        level: 2,
+                        setext: true
+                    })
+                );
+                h.append(n!(arena, NodeValue::Text("Setext".to_string())));
+                let code = n!(
+                    arena,
+                    NodeValue::CodeBlock(NodeCodeBlock {
+                        fenced: false,
+                        fence_char: 0,
+                        fence_length: 0,
+                        fence_offset: 0,
+                        info: String::new(),
+                        literal: "let x = 1;\n".to_string(),
+                    })
+                );
+                let hr = n!(arena, NodeValue::ThematicBreak);
+                doc.append(h);
+                doc.append(code);
+                doc.append(hr);
+                render_tree(&arena, doc)
+            },
+            "## Setext\n\n    let x = 1;\n\n-----\n",
+            test_title = "setext heading (rendered ATX), indented code, thematic break"
+        ),
+        // 9. loose ordered list (blank line between items)
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let list = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Ordered,
+                        start: 1,
+                        delimiter: ListDelimType::Paren,
+                        tight: false,
+                        ..Default::default()
+                    })
+                );
+                for word in ["one", "two"] {
+                    let item = n!(arena, NodeValue::Item(Default::default()));
+                    let p = n!(arena, NodeValue::Paragraph);
+                    p.append(n!(arena, NodeValue::Text(word.to_string())));
+                    item.append(p);
+                    list.append(item);
+                }
+                doc.append(list);
+                render_tree(&arena, doc)
+            },
+            "1) one\n\n2) two\n",
+            test_title = "loose ordered list with paren delimiter"
+        ),
+        // 10. heading ladder h1..h6
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                for level in 1..=6u8 {
+                    let h = n!(
+                        arena,
+                        NodeValue::Heading(NodeHeading {
+                            level,
+                            setext: false
+                        })
+                    );
+                    h.append(n!(arena, NodeValue::Text(format!("H{level}"))));
+                    doc.append(h);
+                }
+                render_tree(&arena, doc)
+            },
+            "# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6\n",
+            test_title = "heading ladder h1..h6"
+        ),
+        // 11. mega document: h1, paragraph w/ link, table, quote, fenced code, list, html comment, hr
+        render_case!(
+            || {
+                let arena: Arena<AstNode> = Arena::new();
+                let doc = n!(arena, NodeValue::Document);
+                let h1 = n!(
+                    arena,
+                    NodeValue::Heading(NodeHeading {
+                        level: 1,
+                        setext: false
+                    })
+                );
+                h1.append(n!(arena, NodeValue::Text("Mega".to_string())));
+                let p = n!(arena, NodeValue::Paragraph);
+                p.append(n!(arena, NodeValue::Text("see ".to_string())));
+                let link = n!(
+                    arena,
+                    NodeValue::Link(NodeLink {
+                        url: "https://x".to_string(),
+                        title: String::new()
+                    })
+                );
+                link.append(n!(arena, NodeValue::Text("x".to_string())));
+                p.append(link);
+                let table = n!(
+                    arena,
+                    NodeValue::Table(NodeTable {
+                        alignments: vec![TableAlignment::Left],
+                        num_columns: 1,
+                        num_rows: 2,
+                        num_nonempty_cells: 2,
+                    })
+                );
+                let hr = n!(arena, NodeValue::TableRow(true));
+                let hc = n!(arena, NodeValue::TableCell);
+                hc.append(n!(arena, NodeValue::Text("k".to_string())));
+                hr.append(hc);
+                let br = n!(arena, NodeValue::TableRow(false));
+                let bc = n!(arena, NodeValue::TableCell);
+                bc.append(n!(arena, NodeValue::Text("v".to_string())));
+                br.append(bc);
+                table.append(hr);
+                table.append(br);
+                let q = n!(arena, NodeValue::BlockQuote);
+                let qp = n!(arena, NodeValue::Paragraph);
+                qp.append(n!(arena, NodeValue::Text("quoted".to_string())));
+                q.append(qp);
+                let code = n!(
+                    arena,
+                    NodeValue::CodeBlock(NodeCodeBlock {
+                        fenced: true,
+                        fence_char: b'~',
+                        fence_length: 4,
+                        fence_offset: 0,
+                        info: "sh".to_string(),
+                        literal: "echo hi\n".to_string(),
+                    })
+                );
+                let list = n!(
+                    arena,
+                    NodeValue::List(NodeList {
+                        list_type: ListType::Bullet,
+                        start: 1,
+                        tight: true,
+                        ..Default::default()
+                    })
+                );
+                let item = n!(arena, NodeValue::Item(Default::default()));
+                let ip = n!(arena, NodeValue::Paragraph);
+                ip.append(n!(arena, NodeValue::Text("todo".to_string())));
+                item.append(ip);
+                list.append(item);
+                let html = n!(
+                    arena,
+                    NodeValue::HtmlBlock(NodeHtmlBlock {
+                        block_type: 2,
+                        literal: "<!-- dynrt:fn {\"fn\":\"slug\"} -->\n".to_string(),
+                    })
+                );
+                let tbreak = n!(arena, NodeValue::ThematicBreak);
+                doc.append(h1);
+                doc.append(p);
+                doc.append(table);
+                doc.append(q);
+                doc.append(code);
+                doc.append(list);
+                doc.append(html);
+                doc.append(tbreak);
+                render_tree(&arena, doc)
+            },
+            "# Mega\n\nsee [x](https://x)\n\n| k |\n| :-- |\n| v |\n\n> quoted\n\n``` sh\necho hi\n```\n\n- todo\n\n<!-- dynrt:fn {\"fn\":\"slug\"} -->\n\n-----\n",
+            test_title = "mega document: heading, link, table, quote, tilde-fenced code, list, directive comment, hr"
+        ),
+    ];
+
+    let mut report = TestReport::new(
+        "render_complex_ast_cases",
+        "comrak-markdown render direction: hand-built complex ASTs -> markdown (src/adapters/comrak.rs)",
+    );
+    for case in &test_data {
+        report.begin_case(new_test_title!(case.test_title));
+        let got = (case.run)();
+        if got != case.expected {
+            report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
     }
     report.finish();
