@@ -98,6 +98,11 @@ fn extract_cases() {
             "kernel=none;instructions=",
             test_title = "plain markdown cell extracts nothing"
         ),
+        case!(
+            || render_cell(&crate::common::code_cell_of("echo-by-name.ipynb").1),
+            "kernel=toml|name = \"echo\"\\ntags = [\"demo\"]\\ncapabilities = [\"stream\"];instructions=echo(toml)=hello dyn-rt",
+            test_title = "ipynb fixture echo-by-name.ipynb: cell source extracted from the notebook extracts config + instruction"
+        ),
     ];
     let mut report = TestReport::new(
         "extract_cases",

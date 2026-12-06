@@ -18,6 +18,45 @@ pub fn testdata(name: &str) -> String {
     std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
 }
 
+/// Reads a shared md-kernel fixture from `libs/testdata/md-kernel/`
+/// (ADR 0004 tier 2).
+pub fn md_kernel_fixture(name: &str) -> String {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../testdata/md-kernel/");
+    std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
+}
+
+/// Loads an `.ipynb` fixture and returns its first code cell as
+/// `(cell_id, source)` — `source` joins the nbformat line-array form.
+pub fn code_cell_of(fixture: &str) -> (String, String) {
+    use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
+    use dyn_rt_jupyter_protocol::domain::NotebookCodec;
+    use dyn_rt_jupyter_protocol::domain::nb;
+    use dyn_rt_reflect::as_sequence;
+
+    let codec = SerdeJsonNotebookCodec;
+    let notebook = codec
+        .from_json(&md_kernel_fixture(fixture))
+        .expect("valid ipynb");
+    for cell in notebook.cells().expect("cells") {
+        if cell.get_str(nb::CELL_TYPE) != Some(nb::CODE) {
+            continue;
+        }
+        let id = cell.get_str(nb::CELL_ID).unwrap_or_default().to_string();
+        let source_value = cell.get(nb::SOURCE).expect("source");
+        // nbformat source is either one string or an array of line strings
+        let source = match source_value.reflect_scalar_string() {
+            Some(text) => text,
+            None => as_sequence(source_value)
+                .expect("source sequence")
+                .reflect_iter()
+                .filter_map(|line| line.reflect_scalar_string())
+                .collect(),
+        };
+        return (id, source);
+    }
+    panic!("fixture {fixture} has no code cell");
+}
+
 /// A handler named `echo` (tags `demo`, capabilities `stream`): streams the
 /// `echo` instruction directive's payload (or the raw code) and returns an
 /// `execute_result` map.
@@ -229,10 +268,4 @@ pub fn kind_of(message: &Message) -> String {
         message.channel.as_str(),
         message.envelope.header.msg_type
     )
-}
-
-/// A full directive cell asking for the `echo` kernel by exact name.
-#[allow(dead_code)]
-pub fn echo_cell_code() -> &'static str {
-    "<!--dynrt-directive-->\n<!--dynrt-kernel-request-->\n```toml dynrt.md-kernel.config\nname = \"echo\"\ntags = [\"demo\"]\ncapabilities = [\"stream\"]\n```\n<!--dynrt-kernel-request-->\n```toml dynrt.echo\nhello dyn-rt\n```\n<!--dynrt-directive-->\n"
 }

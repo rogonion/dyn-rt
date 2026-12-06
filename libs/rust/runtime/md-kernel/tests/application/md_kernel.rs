@@ -1,17 +1,19 @@
 //! Data-driven suite for src/application/kernel/md_kernel.rs (ADR 0004/0009):
 //! the MdKernel KernelBackend — kernel-request routing (name / tags /
-//! capabilities / default), config parsing, AST forwarding, protocol
-//! broadcasts, execution counting, silent mode, shutdown/interrupt.
+//! capabilities / default), config parsing, AST pass-through, protocol
+//! broadcasts, execution counting, silent mode, shutdown/interrupt. The
+//! kernel-configuration / selection / pass-through cases run on real
+//! `.ipynb` fixtures from `libs/testdata/md-kernel/` (ADR 0004 tier 2).
 
-use dyn_rt_jupyter_protocol::application::{execute_request, kernel_info_request};
+use dyn_rt_jupyter_protocol::application::kernel_info_request;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend};
 use dyn_rt_md_kernel::application::kernel::MdKernel;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
-    AstHandler, EchoHandler, FailHandler, PlainHandler, content_bool, content_i64, content_str,
-    echo_cell_code, execute_request_flags, kind_of, request_of,
+    AstHandler, EchoHandler, FailHandler, PlainHandler, code_cell_of, content_bool, content_i64,
+    content_str, execute_request_flags, kind_of, request_of,
 };
 
 struct Case {
@@ -57,11 +59,17 @@ fn summarize(reply: &dyn_rt_jupyter_server::domain::server::KernelReply) -> Stri
     )
 }
 
-/// A kernel-request cell with the given config body.
-fn config_cell(config: &str) -> String {
-    format!(
-        "<!--dynrt-directive-->\n<!--dynrt-kernel-request-->\n```toml dynrt.md-kernel.config\n{config}\n```\n<!--dynrt-kernel-request-->\n<!--dynrt-directive-->\n"
-    )
+/// Executes the first code cell of an `.ipynb` fixture against `kernel`.
+fn run_fixture_cell(
+    kernel: &mut MdKernel,
+    fixture: &str,
+    silent: bool,
+) -> dyn_rt_jupyter_server::domain::server::KernelReply {
+    let (cell_id, code) = code_cell_of(fixture);
+    let request = execute_request_flags(&code, &cell_id, silent);
+    kernel
+        .handle(&request, &ExecutionContext::default())
+        .expect("handle")
 }
 
 #[test]
@@ -86,25 +94,19 @@ fn md_kernel_cases() {
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
-                let request = execute_request_flags(echo_cell_code(), "cell-1", false);
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "echo-by-name.ipynb", false);
                 let summary = summarize(&reply);
                 let stream_text = content_str(&reply.broadcasts[0], "text");
                 format!("{summary}|{}", stream_text.trim_end())
             },
             "shell:execute_reply|ok|1|iopub:stream,iopub:execute_result|hello dyn-rt",
-            test_title = "kernel request with name=echo routes to the echo handler: stream + execute_result + ok reply"
+            test_title =
+                "ipynb echo-by-name: kernel request with name=echo routes to the echo handler"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
-                let code = "<!--dynrt-directive-->\n<!--dynrt-kernel-request-->\n```toml dynrt.md-kernel.config\ntags = [\"demo\"]\n```\n<!--dynrt-kernel-request-->\n```toml dynrt.echo\nvia tags\n```\n<!--dynrt-directive-->\n".to_string();
-                let request = execute_request_flags(&code, "cell-1", false);
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "echo-by-tags.ipynb", false);
                 let stream_text = content_str(&reply.broadcasts[0], "text");
                 format!(
                     "{}|{}",
@@ -113,113 +115,89 @@ fn md_kernel_cases() {
                 )
             },
             "ok|via tags",
-            test_title = "routing by tags when no name is given"
+            test_title =
+                "ipynb echo-by-tags: routing by tags when no name is given (string-form source)"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
-                let request = execute_request_flags(
-                    &config_cell("capabilities = [\"stream\"]\n"),
-                    "cell-1",
-                    false,
-                );
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
-                content_str(reply.reply.as_ref().unwrap(), "status")
+                let reply = run_fixture_cell(&mut kernel, "echo-by-capabilities.ipynb", false);
+                let stream_text = content_str(&reply.broadcasts[0], "text");
+                format!(
+                    "{}|{}",
+                    content_str(reply.reply.as_ref().unwrap(), "status"),
+                    stream_text.trim_end()
+                )
             },
-            "ok",
-            test_title = "routing by capabilities"
+            "ok|via caps",
+            test_title = "ipynb echo-by-capabilities: routing by capabilities"
         ),
         case!(
             || {
                 let mut kernel =
                     kernel_with(vec![Box::new(EchoHandler), Box::new(AstHandler)], false);
-                // both claim nothing overlapping; name wins over tags
-                let request = execute_request_flags(
-                    &config_cell("name = \"ast\"\ntags = [\"demo\"]\n"),
-                    "cell-1",
-                    false,
-                );
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                // exact name wins over the tag the echo handler also claims
+                let reply = run_fixture_cell(&mut kernel, "ast-forward.ipynb", false);
                 let stream_text = content_str(&reply.broadcasts[0], "text");
                 stream_text.trim_end().to_string()
             },
-            "code_blocks=1 dynrt_blocks=1",
-            test_title = "exact name match wins over tags; handler receives the AST (counts the config block)"
+            "code_blocks=2 dynrt_blocks=2",
+            test_title = "ipynb ast-forward: exact name wins over tags; handler receives the AST (config + instruction blocks)"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
-                let request =
-                    execute_request_flags(&config_cell("name = \"nope\"\n"), "cell-1", false);
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "unknown-kernel.ipynb", false);
                 let summary = summarize(&reply);
                 let evalue = content_str(&reply.broadcasts[0], "evalue");
                 format!("{summary}|{evalue}")
             },
             "shell:execute_reply|error|1|iopub:error|no directive handler registered for kernel: nope",
-            test_title = "unknown name with no default handler: in-band error + error reply"
+            test_title = "ipynb unknown-kernel: unknown name with no default handler -> in-band error + error reply"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], true);
-                let request =
-                    execute_request("# plain markdown, no envelope\n", "cell-9", "s", "u");
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "plain.ipynb", false);
                 let summary = summarize(&reply);
                 let text = content_str(&reply.broadcasts[0], "text");
                 format!("{summary}|{}", text.trim_end())
             },
-            "shell:execute_reply|ok|1|iopub:stream|plain: cell-9",
-            test_title = "cell without kernel request falls back to the default handler (which sees cell_id)"
+            "shell:execute_reply|ok|1|iopub:stream|plain: cell-plain",
+            test_title = "ipynb plain: cell without envelope falls back to the default handler (which sees the fixture cell_id)"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
-                let request = execute_request_flags(&config_cell("= bad toml\n"), "cell-1", false);
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "invalid-config.ipynb", false);
                 let summary = summarize(&reply);
                 let evalue = content_str(&reply.broadcasts[0], "evalue");
                 let first_line = evalue.lines().next().unwrap_or("");
                 format!("{summary}|{first_line}")
             },
             "shell:execute_reply|error|1|iopub:error|kernel config parse error (toml): deserialization failed: toml: TOML parse error at line 1, column 1",
-            test_title = "invalid kernel config toml: ConfigParse surfaces as in-band error"
+            test_title = "ipynb invalid-config: invalid kernel config toml -> ConfigParse surfaces as in-band error"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(FailHandler)], false);
-                let request =
-                    execute_request_flags(&config_cell("name = \"fail\"\n"), "cell-1", false);
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "fail-handler.ipynb", false);
                 let summary = summarize(&reply);
                 let ename = content_str(&reply.broadcasts[0], "ename");
                 let evalue = content_str(&reply.broadcasts[0], "evalue");
                 format!("{summary}|{ename}|{evalue}")
             },
             "shell:execute_reply|error|1|iopub:error|Boom|fail handler exploded",
-            test_title =
-                "failing handler: error broadcast carries ename/evalue, reply status error"
+            test_title = "ipynb fail-handler: failing handler -> error broadcast carries ename/evalue, reply status error"
         ),
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
                 let ctx = ExecutionContext::default();
-                let first = execute_request_flags(echo_cell_code(), "c1", false);
-                let second = execute_request_flags(echo_cell_code(), "c2", false);
-                kernel.handle(&first, &ctx).unwrap();
-                let reply = kernel.handle(&second, &ctx).unwrap();
+                run_fixture_cell(&mut kernel, "echo-by-name.ipynb", false);
+                let (cell_id, code) = code_cell_of("echo-by-name.ipynb");
+                let request = execute_request_flags(&code, &cell_id, false);
+                let reply = kernel.handle(&request, &ctx).unwrap();
                 format!(
                     "{}|{}",
                     content_i64(reply.reply.as_ref().unwrap(), "execution_count"),
@@ -232,10 +210,7 @@ fn md_kernel_cases() {
         case!(
             || {
                 let mut kernel = kernel_with(vec![Box::new(EchoHandler)], false);
-                let request = execute_request_flags(echo_cell_code(), "cell-1", true);
-                let reply = kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                let reply = run_fixture_cell(&mut kernel, "echo-by-name.ipynb", true);
                 let summary = summarize(&reply);
                 format!("{summary}|{}", kernel.execution_count())
             },
@@ -271,10 +246,7 @@ fn md_kernel_cases() {
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
                 let interrupted = kernel.interrupted();
-                let request = execute_request_flags(echo_cell_code(), "c", false);
-                kernel
-                    .handle(&request, &ExecutionContext::default())
-                    .unwrap();
+                run_fixture_cell(&mut kernel, "echo-by-name.ipynb", false);
                 format!(
                     "{}|{}|{}",
                     kind_of(reply.reply.as_ref().unwrap()),
@@ -299,10 +271,20 @@ fn md_kernel_cases() {
             test_title =
                 "kernel_info_request is rejected by handle (the server answers it from info())"
         ),
+        case!(
+            || {
+                // pass-through: the execute_request the handler sees carries
+                // the fixture cell's id and full source
+                let (cell_id, code) = code_cell_of("echo-by-name.ipynb");
+                format!("{}|{}", cell_id, code.lines().count())
+            },
+            "cell-echo-name|12",
+            test_title = "fixture cell pass-through: cell_id and full source come from the ipynb"
+        ),
     ];
     let mut report = TestReport::new(
         "md_kernel_cases",
-        "md-kernel application md_kernel: MdKernel KernelBackend routing/dispatch (src/application/kernel/md_kernel.rs)",
+        "md-kernel application md_kernel: MdKernel routing/dispatch on libs/testdata/md-kernel ipynb fixtures (src/application/kernel/md_kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

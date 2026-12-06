@@ -13,7 +13,7 @@ use dyn_rt_md_kernel::adapters::kernel::MdKernelProvisioner;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
-    EchoHandler, PlainHandler, content_i64, content_str, echo_cell_code, kind_of, testdata,
+    EchoHandler, PlainHandler, code_cell_of, content_i64, content_str, kind_of, md_kernel_fixture,
 };
 
 struct Case {
@@ -46,7 +46,9 @@ fn client_with_session() -> (JupyterClient<InProcessTransport>, String, String) 
     let transport = InProcessTransport::new(server);
     let client = JupyterClient::new(transport, "client-session", "tester");
     let codec = SerdeJsonNotebookCodec;
-    let nb = codec.from_json(&testdata("kitchen-sink.ipynb")).unwrap();
+    let nb = codec
+        .from_json(&md_kernel_fixture("echo-by-name.ipynb"))
+        .unwrap();
     client
         .save_contents(
             "demo.ipynb",
@@ -122,7 +124,12 @@ fn end_to_end_cases() {
             || {
                 let (client, kernel_id, session_id) = client_with_session();
                 let outcome = client
-                    .execute(&kernel_id, echo_cell_code(), "code-0001", &session_id)
+                    .execute(
+                        &kernel_id,
+                        &code_cell_of("echo-by-name.ipynb").1,
+                        "cell-echo-name",
+                        &session_id,
+                    )
                     .unwrap();
                 let kinds: Vec<String> = outcome.outputs.iter().map(kind_of).collect();
                 let stream_text = outcome
