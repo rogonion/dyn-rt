@@ -1,6 +1,0 @@
-{
-  "id": "fn",
-  "kind": "dispatcher",
-  "contracts": ["callable"],
-  "languages": ["rust"]
-}

@@ -1,8 +1,0 @@
-{
-  "fn": "add",
-  "args": {
-    "a": 1,
-    "b": 2
-  },
-  "dispatcher": "fn"
-}

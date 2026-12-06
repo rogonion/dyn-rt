@@ -1,5 +1,0 @@
-{
-  "id": "notebook-file-store",
-  "kind": "source",
-  "schemes": ["file"]
-}
