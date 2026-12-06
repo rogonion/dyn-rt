@@ -14,7 +14,7 @@ use std::any::{Any, TypeId, type_name};
 use serde_yaml::value::TaggedValue;
 use serde_yaml::{Mapping, Number, Value};
 
-use super::{into_t, unsupported};
+use crate::adapters::{into_t, unsupported};
 use crate::domain::{
     Reflect, ReflectEnum, ReflectKind, ReflectMap, ReflectNew, ReflectRef, ReflectRefMut,
     ReflectSequence, TypeInfo, VariantInfo, register_type_info, type_info,

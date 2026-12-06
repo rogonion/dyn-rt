@@ -2,7 +2,7 @@
 
 use std::any::{Any, TypeId, type_name};
 
-use super::{cloned_t, into_t};
+use crate::adapters::{cloned_t, into_t};
 use crate::domain::{
     Reflect, ReflectEnum, ReflectKind, ReflectNew, ReflectRef, ReflectRefMut, VariantInfo,
     type_info,

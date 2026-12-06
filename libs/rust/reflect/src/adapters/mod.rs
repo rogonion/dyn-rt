@@ -1,33 +1,24 @@
 //! Reflect adapters: `impl Reflect` for std types and — behind the
 //! `serde-json` / `serde-yaml` / `serde-toml` features — the serde `Value`
 //! types of those formats (the crate's JSON/YAML/TOML value representations).
-//! One file per [`crate::domain::ReflectKind`] (ADR 0008), so the folder
-//! listing shows which built-in types are covered. External crates are
-//! imported only here, and only when the consumer opts in (ADR 0002/0003):
-//! `serde_json` in `serde_json.rs`, `serde_yaml` in `serde_yaml.rs`, `toml` in
-//! `serde_toml.rs`.
+//!
+//! Layout: `built_in/` holds the std-type adapters organized by the shape
+//! trait they implement (scalar / sequence / map / enum / indirection /
+//! struct / unknown), one file per type with shared macros in the category
+//! `mod.rs`. `extensions/` holds the external-crate adapters, imported only
+//! there and only when the consumer opts in (ADR 0002/0003). This root keeps
+//! the shared helpers (`unsupported`, `into_t`, `cloned_t`) and the public
+//! re-exports.
 
-pub mod entity;
-pub mod enum_shape;
-pub mod indirection;
-pub mod map;
-pub mod scalar;
-pub mod sequence;
-#[cfg(feature = "serde-json")]
-pub mod serde_json;
-#[cfg(feature = "serde-toml")]
-pub mod serde_toml;
-#[cfg(feature = "serde-yaml")]
-pub mod serde_yaml;
-pub mod tuple;
-pub mod unknown;
+pub mod built_in;
+pub mod extensions;
 
 use std::any::{Any, type_name};
 
 use crate::domain::Reflect;
 use crate::error::ReflectError;
 
-pub use entity::{EntityMap, box_reflect};
+pub use built_in::map::entity_map::{EntityMap, box_reflect};
 
 pub(crate) fn unsupported(operation: &'static str, type_name: &str) -> ReflectError {
     ReflectError::UnsupportedOperation {

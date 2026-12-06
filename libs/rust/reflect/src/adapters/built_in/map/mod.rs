@@ -1,17 +1,6 @@
-//! Map adapters: `ReflectMap` for the std map types (`HashMap`, `BTreeMap`).
-//! The JSON object representation (`serde_json::Value::Object`) is covered by
-//! the `serde-json` adapter in `serde_json.rs`.
+//! Map adapters: std map types (`HashMap`, `BTreeMap`) plus the open
+//! `EntityMap`. The JSON object representation is in `extensions/serde_json.rs`.
 
-use std::any::{Any, TypeId, type_name};
-
-use super::{cloned_t, into_t, unsupported};
-use crate::domain::{
-    Reflect, ReflectKind, ReflectMap, ReflectNew, ReflectRef, ReflectRefMut, TypeInfo, type_info,
-};
-use crate::error::ReflectError;
-
-/// `Reflect` + `ReflectMap` for the std map types. A declarative macro is the
-/// sanctioned deduplication here (ADR 0005); the two invocations differ only
 /// in the key bound (`Hash` vs `Ord`).
 macro_rules! impl_reflect_std_map {
     ($map:ty, $($kbound:tt)+) => {
@@ -139,10 +128,6 @@ macro_rules! impl_reflect_std_map {
         }
     };
 }
-
-impl_reflect_std_map!(std::collections::HashMap<K, V>, Eq + std::hash::Hash);
-impl_reflect_std_map!(std::collections::BTreeMap<K, V>, Ord);
-
 /// Std maps are constructible as empty maps.
 macro_rules! impl_reflect_new_std_map {
     ($map:ty, $($kbound:tt)+) => {
@@ -158,5 +143,6 @@ macro_rules! impl_reflect_new_std_map {
     };
 }
 
-impl_reflect_new_std_map!(std::collections::HashMap<K, V>, Eq + std::hash::Hash);
-impl_reflect_new_std_map!(std::collections::BTreeMap<K, V>, Ord);
+pub mod btree_map;
+pub mod entity_map;
+pub mod hash_map;

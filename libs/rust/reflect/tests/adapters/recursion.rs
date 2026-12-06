@@ -1,5 +1,5 @@
 //! Data-driven suite for `reflect_clone` RECURSION across the adapter impls
-//! (ADR 0004/0009): src/adapters/{sequence,map,entity,indirection,enum_shape}.rs
+//! (ADR 0004/0009): src/adapters/built_in/{sequence,map,indirection,r#enum,...}.rs
 //! and the derive clone bodies. Every container/indirection clones its
 //! children through the child's OWN `reflect_clone` (via `cloned_t`), exactly
 //! mirroring how `stable_string` recurses through `reflect_stable_string`.
@@ -225,7 +225,7 @@ fn reflect_clone_recursion_cases() {
 
     let mut report = TestReport::new(
         "reflect_clone_recursion_cases",
-        "reflect_clone recursion through child methods across src/adapters/*.rs",
+        "reflect_clone recursion through child methods across src/adapters/built_in/*",
     );
     for case in &test_data {
         let title = new_test_title!(case.test_title);

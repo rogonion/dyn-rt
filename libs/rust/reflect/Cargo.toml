@@ -18,11 +18,11 @@ serde-toml = ["dep:toml"]
 [dependencies]
 # derive macros, re-exported at the crate root (serde-style)
 dyn-rt-reflect-derive = { path = "../reflect-derive", version = "2.0.0" }
-# imported ONLY in src/adapters/serde_json.rs behind the serde-json feature
+# imported ONLY in src/adapters/extensions/serde_json.rs behind the serde-json feature
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
-# imported ONLY in src/adapters/serde_yaml.rs behind the serde-yaml feature
+# imported ONLY in src/adapters/extensions/serde_yaml.rs behind the serde-yaml feature
 serde_yaml = { version = "0.9", optional = true }
-# imported ONLY in src/adapters/serde_toml.rs behind the serde-toml feature
+# imported ONLY in src/adapters/extensions/serde_toml.rs behind the serde-toml feature
 # (preserve_order keeps table key order = insertion order)
 toml = { version = "0.8", features = ["preserve_order"], optional = true }
 
