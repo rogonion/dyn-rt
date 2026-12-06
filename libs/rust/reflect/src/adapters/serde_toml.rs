@@ -397,63 +397,49 @@ impl ReflectEnum for Value {
         match variant_name {
             "String" => {
                 *self = Value::String(
-                    *payload("String")?
-                        .reflect_into_any()
-                        .downcast::<String>()
+                    into_t::<String>(payload("String")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Integer" => {
                 *self = Value::Integer(
-                    *payload("Integer")?
-                        .reflect_into_any()
-                        .downcast::<i64>()
+                    into_t::<i64>(payload("Integer")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Float" => {
                 *self = Value::Float(
-                    *payload("Float")?
-                        .reflect_into_any()
-                        .downcast::<f64>()
+                    into_t::<f64>(payload("Float")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Boolean" => {
                 *self = Value::Boolean(
-                    *payload("Boolean")?
-                        .reflect_into_any()
-                        .downcast::<bool>()
+                    into_t::<bool>(payload("Boolean")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Datetime" => {
                 *self = Value::Datetime(
-                    *payload("Datetime")?
-                        .reflect_into_any()
-                        .downcast::<Datetime>()
+                    into_t::<Datetime>(payload("Datetime")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Array" => {
                 *self = Value::Array(
-                    *payload("Array")?
-                        .reflect_into_any()
-                        .downcast::<Array>()
+                    into_t::<Array>(payload("Array")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Table" => {
                 *self = Value::Table(
-                    *payload("Table")?
-                        .reflect_into_any()
-                        .downcast::<Table>()
+                    into_t::<Table>(payload("Table")?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())

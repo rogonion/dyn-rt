@@ -39,14 +39,19 @@ pub(crate) fn unsupported(operation: &'static str, type_name: &str) -> ReflectEr
 /// Downcast a boxed reflected value into a concrete `T`.
 pub(crate) fn into_t<T: Reflect>(value: Box<dyn Reflect>) -> Result<T, ReflectError> {
     let found = value.reflect_type_name().to_string();
-    let any: Box<dyn Any> = value.reflect_into_any();
-    any.downcast::<T>()
-        .map(|boxed| *boxed)
-        .map_err(|_| ReflectError::ShapeMismatch {
-            operation: "into_t",
-            target: type_name::<T>().to_string(),
-            source: found,
-        })
+    // downcast through the TRANSPARENT as_any view (a Box<dyn Reflect> wrapper
+    // delegates), then clone the found reference into an owned T — this works
+    // regardless of how many box layers the value carries
+    let reference =
+        value
+            .reflect_as_any()
+            .downcast_ref::<T>()
+            .ok_or_else(|| ReflectError::ShapeMismatch {
+                operation: "into_t",
+                target: type_name::<T>().to_string(),
+                source: found,
+            })?;
+    Ok(cloned_t::<T>(reference))
 }
 
 /// Structural clone of a `T` out of a reflected value.

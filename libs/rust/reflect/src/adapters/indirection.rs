@@ -16,13 +16,25 @@ use crate::error::ReflectError;
 /// hold `Box<dyn Reflect>` values). Kind routes through the inner value;
 /// the type-level `reflect_kind` cannot know the inner type, so it reports
 /// `Unknown`.
+///
+/// Transparency split: `reflect_as_any`/`reflect_as_any_mut` delegate to the
+/// inner value, so `downcast_ref::<T>()` reaches through the box. But
+/// `reflect_clone` RE-WRAPS (the clone's concrete type is `Box<dyn Reflect>`
+/// itself, holding the inner value's own clone) and `reflect_into_any`
+/// returns the box, so the clone/into-any invariant "a clone has the same
+/// concrete type as the original" holds for the box too — otherwise
+/// `cloned_t::<Box<dyn Reflect>>` (used by `Vec<Box<dyn Reflect>>`,
+/// `HashMap<K, Box<dyn Reflect>>`, `Box<Box<dyn Reflect>>`, …) would panic.
 impl Reflect for Box<dyn Reflect> {
     fn reflect_type_name(&self) -> &'static str {
         (**self).reflect_type_name()
     }
 
     fn reflect_stable_string(&self) -> String {
-        crate::application::stable_string(self)
+        // delegate (like every other method here): stable_string()'s Unknown
+        // fallback renders the type name, which would hide the inner value's
+        // own reflect_stable_string override on (re-wrapped) boxed values
+        (**self).reflect_stable_string()
     }
 
     fn reflect_ref(&self) -> ReflectRef<'_> {
@@ -34,7 +46,9 @@ impl Reflect for Box<dyn Reflect> {
     }
 
     fn reflect_clone(&self) -> Box<dyn Reflect> {
-        (**self).reflect_clone()
+        // re-wrap: the clone keeps the box layer, so its concrete type is
+        // Box<dyn Reflect> and cloned_t can downcast to it
+        Box::new((**self).reflect_clone())
     }
 
     fn reflect_zero(&self) -> Option<Box<dyn Reflect>> {
@@ -70,7 +84,9 @@ impl Reflect for Box<dyn Reflect> {
     }
 
     fn reflect_into_any(self: Box<Self>) -> Box<dyn Any> {
-        (*self).reflect_into_any()
+        // opaque: the Any carries the Box<dyn Reflect> itself (matching the
+        // re-wrapping reflect_clone), not the inner value
+        self
     }
 
     fn reflect_kind() -> ReflectKind {

@@ -10,7 +10,7 @@
 
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Mutex;
 
@@ -184,6 +184,43 @@ fn reflect_clone_recursion_cases() {
             "TAG(rc)",
             test_title = "Rc shares the pointer by design (no deep clone of the inner)"
         ),
+        clone_recursion_case!(
+            box_reflect(vec![box_reflect(tagged("v1")), box_reflect(1i64)]),
+            "[TAG(v1)|1]",
+            "[TAG(v1#cloned)|1]",
+            test_title =
+                "Vec<Box<dyn Reflect>> clones each boxed element via its own reflect_clone"
+        ),
+        clone_recursion_case!(
+            box_reflect(Box::new(box_reflect(tagged("bb")))),
+            "TAG(bb)",
+            "TAG(bb#cloned)",
+            test_title = "Box<Box<dyn Reflect>> re-wraps the cloned inner box"
+        ),
+        clone_recursion_case!(
+            box_reflect(Some(box_reflect(tagged("ob")))),
+            "TAG(ob)",
+            "TAG(ob#cloned)",
+            test_title =
+                "Option<Box<dyn Reflect>> clones the boxed payload via its own reflect_clone"
+        ),
+        clone_recursion_case!(
+            box_reflect({
+                let mut map = HashMap::new();
+                map.insert("k".to_string(), box_reflect(tagged("hm")));
+                map
+            }),
+            "{k:TAG(hm)}",
+            "{k:TAG(hm#cloned)}",
+            test_title =
+                "HashMap<String, Box<dyn Reflect>> clones boxed values via their own reflect_clone"
+        ),
+        clone_recursion_case!(
+            box_reflect(RefCell::new(box_reflect(tagged("cb")))),
+            "TAG(cb)",
+            "TAG(cb#cloned)",
+            test_title = "RefCell<Box<dyn Reflect>> clones the boxed inner value"
+        ),
     ];
 
     let mut report = TestReport::new(
@@ -194,7 +231,17 @@ fn reflect_clone_recursion_cases() {
         let title = new_test_title!(case.test_title);
         report.begin_case(title.clone());
         let before = case.value.reflect_stable_string();
-        let cloned = case.value.reflect_clone();
+        // catch_unwind: a panicking clone is reported as this case's failure
+        // instead of aborting the whole suite (ADR 0004 failure collection)
+        let cloned = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            case.value.reflect_clone()
+        })) {
+            Ok(cloned) => cloned,
+            Err(_) => {
+                report.fail_case("reflect_clone panicked".to_string());
+                continue;
+            }
+        };
         let got_clone = cloned.reflect_stable_string();
         let after = case.value.reflect_stable_string();
         if before != case.original_render {

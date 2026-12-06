@@ -453,60 +453,43 @@ impl ReflectEnum for Value {
             }
             "Bool" => {
                 *self = Value::Bool(
-                    *payload
-                        .ok_or_else(|| missing("Bool"))?
-                        .reflect_into_any()
-                        .downcast::<bool>()
+                    into_t::<bool>(payload.ok_or_else(|| missing("Bool"))?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Number" => {
                 *self = Value::Number(
-                    *payload
-                        .ok_or_else(|| missing("Number"))?
-                        .reflect_into_any()
-                        .downcast::<Number>()
+                    into_t::<Number>(payload.ok_or_else(|| missing("Number"))?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "String" => {
                 *self = Value::String(
-                    *payload
-                        .ok_or_else(|| missing("String"))?
-                        .reflect_into_any()
-                        .downcast::<String>()
+                    into_t::<String>(payload.ok_or_else(|| missing("String"))?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Sequence" => {
                 *self = Value::Sequence(
-                    *payload
-                        .ok_or_else(|| missing("Sequence"))?
-                        .reflect_into_any()
-                        .downcast::<Vec<Value>>()
+                    into_t::<Vec<Value>>(payload.ok_or_else(|| missing("Sequence"))?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Mapping" => {
                 *self = Value::Mapping(
-                    *payload
-                        .ok_or_else(|| missing("Mapping"))?
-                        .reflect_into_any()
-                        .downcast::<Mapping>()
+                    into_t::<Mapping>(payload.ok_or_else(|| missing("Mapping"))?)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
             "Tagged" => {
-                let boxed: Box<TaggedValue> = *payload
-                    .ok_or_else(|| missing("Tagged"))?
-                    .reflect_into_any()
-                    .downcast::<Box<TaggedValue>>()
-                    .map_err(|_| mismatch("payload type mismatch".to_string()))?;
+                let boxed: Box<TaggedValue> =
+                    into_t::<Box<TaggedValue>>(payload.ok_or_else(|| missing("Tagged"))?)
+                        .map_err(|_| mismatch("payload type mismatch".to_string()))?;
                 *self = Value::Tagged(boxed);
                 Ok(())
             }

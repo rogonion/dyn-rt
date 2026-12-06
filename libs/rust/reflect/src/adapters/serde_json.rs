@@ -386,14 +386,11 @@ impl ReflectEnum for Value {
             }
             "Bool" => {
                 *self = Value::Bool(
-                    *payload
-                        .ok_or_else(|| ReflectError::UnknownVariant {
-                            variant: "Bool (missing payload)".to_string(),
-                            type_name: type_name::<Value>().to_string(),
-                        })?
-                        .reflect_into_any()
-                        .downcast::<bool>()
-                        .map_err(|_| mismatch("payload type mismatch".to_string()))?,
+                    into_t::<bool>(payload.ok_or_else(|| ReflectError::UnknownVariant {
+                        variant: "Bool (missing payload)".to_string(),
+                        type_name: type_name::<Value>().to_string(),
+                    })?)
+                    .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
             }
@@ -403,9 +400,7 @@ impl ReflectEnum for Value {
                     type_name: type_name::<Value>().to_string(),
                 })?;
                 *self = Value::Number(
-                    *payload
-                        .reflect_into_any()
-                        .downcast::<Number>()
+                    into_t::<Number>(payload)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
@@ -416,9 +411,7 @@ impl ReflectEnum for Value {
                     type_name: type_name::<Value>().to_string(),
                 })?;
                 *self = Value::String(
-                    *payload
-                        .reflect_into_any()
-                        .downcast::<String>()
+                    into_t::<String>(payload)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
@@ -429,9 +422,7 @@ impl ReflectEnum for Value {
                     type_name: type_name::<Value>().to_string(),
                 })?;
                 *self = Value::Array(
-                    *payload
-                        .reflect_into_any()
-                        .downcast::<Vec<Value>>()
+                    into_t::<Vec<Value>>(payload)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
@@ -442,9 +433,7 @@ impl ReflectEnum for Value {
                     type_name: type_name::<Value>().to_string(),
                 })?;
                 *self = Value::Object(
-                    *payload
-                        .reflect_into_any()
-                        .downcast::<Map<String, Value>>()
+                    into_t::<Map<String, Value>>(payload)
                         .map_err(|_| mismatch("payload type mismatch".to_string()))?,
                 );
                 Ok(())
