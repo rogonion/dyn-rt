@@ -1,0 +1,17 @@
+[package]
+name = "dyn-rt-comrak-markdown"
+description = "dyn-rt comrak-markdown module: markdown as a mutable tree AST — the domain IS comrak's (AstNode arena tree / NodeValue, BSD-2-Clause; ADR 0002 broken deliberately for this crate), with our ports on top: MarkdownParser (parse/render/stream) and the PostProcessor hook loop over the tree. Built on comrak (CommonMark 0.30 + GFM extensions), not pulldown-cmark."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[dependencies]
+# comrak is the domain definition itself (deliberate ADR 0002 exception,
+# user-authorized): the AST types are re-exported from src/domain.rs
+comrak = "0.39"
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../test-support" }
