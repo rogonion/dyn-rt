@@ -12,18 +12,20 @@ readme = "README.md"
 # External-type adapters: the only place their crates may be imported
 # (src/adapters/), and only when the consumer opts in (ADR 0002/0003).
 serde-json = ["dep:serde_json"]
-serde-yaml = ["dep:serde_yaml"]
-serde-toml = ["dep:toml"]
+serde-yaml = ["dep:serde_yaml", "serde-json"]
+serde-toml = ["dep:toml", "serde-json"]
 
 [dependencies]
 # derive macros, re-exported at the crate root (serde-style)
 dyn-rt-reflect-derive = { path = "../reflect-derive", version = "2.0.0" }
 # imported ONLY in src/adapters/extensions/serde_json.rs behind the serde-json feature
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
-# imported ONLY in src/adapters/extensions/serde_yaml.rs behind the serde-yaml feature
+# imported ONLY in src/adapters/extensions/serde_yaml.rs behind the serde-yaml feature;
+# serde-json is implied because the normalized (native=false) yaml tree is serde_json::Value
 serde_yaml = { version = "0.9", optional = true }
 # imported ONLY in src/adapters/extensions/serde_toml.rs behind the serde-toml feature
-# (preserve_order keeps table key order = insertion order)
+# (preserve_order keeps table key order = insertion order);
+# serde-json is implied because the normalized (native=false) toml tree is serde_json::Value
 toml = { version = "0.8", features = ["preserve_order"], optional = true }
 
 [dev-dependencies]

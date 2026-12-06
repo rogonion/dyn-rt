@@ -1,98 +1,243 @@
 //! Directive extraction (ADR 0018): the comrak-markdown `PostProcessor` that
-//! walks a parsed code-cell tree and collects dyn-rt directives into an
-//! ordered [`Directive`] list — from `<!-- dynrt:key value -->` HTML
-//! comments (block or inline) and ```` ```dynrt.key ```` fenced blocks.
+//! walks a parsed code-cell tree and collects dyn-rt directives. HTML comment
+//! markers toggle sections — `<!--dynrt-directive-->` opens the directive
+//! envelope, `<!--dynrt-kernel-request-->` the kernel-request section the md
+//! kernel itself processes — and fenced blocks tagged in their info string
+//! (```` ```toml dynrt.<key> ```` or url-like ```` ```toml?dynrt=<key> ````)
+//! carry directive payloads. The md kernel parses ONLY the kernel-request
+//! configuration (`dynrt.md-kernel.config`); instruction directives are
+//! forwarded raw (the backend handler reads them from the AST).
 
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue, PostProcessor};
-use dyn_rt_reflect::{EntityMap, box_reflect};
+use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
 
-use crate::domain::kernel::{DIRECTIVE_INFO_PREFIX, DIRECTIVE_PREFIX, Directive};
+use crate::domain::kernel::{
+    CellDirectives, DIRECTIVE_ENVELOPE_MARKER, DIRECTIVE_INFO_PREFIX, DIRECTIVE_INFO_QUERY,
+    Directive, KERNEL_CONFIG_KEY, KERNEL_REQUEST_MARKER, KernelRequest,
+};
 use crate::error::MdKernelError;
 
-/// The `PostProcessor` collecting [`Directive`]s in document order.
+/// The `PostProcessor` collecting a cell's [`CellDirectives`].
 #[derive(Debug, Default)]
 pub struct DirectiveCollector {
-    /// The collected directives, in the order their nodes appear in the tree.
-    pub directives: Vec<Directive>,
+    in_envelope: bool,
+    in_kernel_request: bool,
+    /// The collected cell directives.
+    pub cell: CellDirectives,
 }
 
 impl PostProcessor for DirectiveCollector {
     fn process_node<'a>(&mut self, _arena: &'a Arena<AstNode<'a>>, node: &'a AstNode<'a>) {
         let data = node.data.borrow();
         match &data.value {
-            NodeValue::HtmlBlock(block) => {
-                if let Some(directive) = parse_comment_directive(&block.literal) {
-                    self.directives.push(directive);
-                }
-            }
-            NodeValue::HtmlInline(literal) => {
-                if let Some(directive) = parse_comment_directive(literal) {
-                    self.directives.push(directive);
-                }
-            }
-            NodeValue::CodeBlock(block) => {
-                if let Some(key) = block.info.trim().strip_prefix(DIRECTIVE_INFO_PREFIX) {
-                    let key = key.trim();
-                    if !key.is_empty() {
-                        self.directives.push(Directive {
-                            key: key.to_string(),
-                            value: block.literal.trim_end().to_string(),
-                        });
-                    }
-                }
-            }
+            NodeValue::HtmlBlock(block) => self.visit_html(&block.literal),
+            NodeValue::HtmlInline(literal) => self.visit_html(literal),
+            NodeValue::CodeBlock(block) => self.visit_code_block(&block.info, &block.literal),
             _ => {}
         }
     }
 }
 
-/// Parses one HTML comment literal into a [`Directive`]: the literal must be
-/// `<!-- dynrt:key value -->` (key and value separated by whitespace; the
-/// value may itself contain spaces and may be empty).
-pub fn parse_comment_directive(literal: &str) -> Option<Directive> {
+impl DirectiveCollector {
+    /// Handles an HTML block/inline literal: section-marker comments toggle
+    /// the envelope / kernel-request state.
+    fn visit_html(&mut self, literal: &str) {
+        match parse_comment_marker(literal) {
+            Some(DIRECTIVE_ENVELOPE_MARKER) => self.in_envelope = !self.in_envelope,
+            Some(KERNEL_REQUEST_MARKER) => self.in_kernel_request = !self.in_kernel_request,
+            _ => {}
+        }
+    }
+
+    /// Handles a fenced code block: if its info string tags a dyn-rt
+    /// directive and we are inside the envelope, record it — the kernel
+    /// config block inside the kernel-request section becomes the kernel
+    /// request, everything else is an instruction directive.
+    fn visit_code_block(&mut self, info: &str, literal: &str) {
+        if !self.in_envelope {
+            return;
+        }
+        let Some((format, key)) = parse_code_info(info) else {
+            return;
+        };
+        if self.in_kernel_request && key == KERNEL_CONFIG_KEY {
+            self.cell.kernel_request = Some(KernelRequest {
+                name: None,
+                tags: Vec::new(),
+                capabilities: Vec::new(),
+                format,
+                raw: literal.trim_end().to_string(),
+            });
+            return;
+        }
+        self.cell.instructions.push(Directive {
+            key,
+            format,
+            value: literal.trim_end().to_string(),
+        });
+    }
+}
+
+/// Reads an HTML comment literal as a section marker: the inner text (between
+/// `<!--` and `-->`) must be exactly a marker (`dynrt-directive` /
+/// `dynrt-kernel-request`); anything else is not a marker.
+pub fn parse_comment_marker(literal: &str) -> Option<&'static str> {
     let trimmed = literal.trim();
     let inner = trimmed.strip_prefix("<!--")?.strip_suffix("-->")?;
-    let inner = inner.trim().strip_prefix(DIRECTIVE_PREFIX)?;
-    let (key, value) = match inner.split_once(char::is_whitespace) {
-        Some((key, value)) => (key.trim(), value.trim()),
-        None => (inner.trim(), ""),
+    match inner.trim() {
+        DIRECTIVE_ENVELOPE_MARKER => Some(DIRECTIVE_ENVELOPE_MARKER),
+        KERNEL_REQUEST_MARKER => Some(KERNEL_REQUEST_MARKER),
+        _ => None,
+    }
+}
+
+/// Parses a fenced block's info string into `(format, directive key)`. The
+/// first whitespace-separated token is the format (`toml` / `json` / …);
+/// the rest must tag the block as dyn-rt, either as a `dynrt.<key>` token
+/// (```` ```toml dynrt.rust-fn-kernel.invoke ````) or url-like
+/// (```` ```toml?dynrt=rust-fn-kernel.invoke ````). Plain info strings are not
+/// directives.
+pub fn parse_code_info(info: &str) -> Option<(String, String)> {
+    let trimmed = info.trim();
+    let first = trimmed.split_whitespace().next().unwrap_or("");
+    // the format token ends at whitespace or at a url-like `?` query
+    let (format, query) = match first.split_once('?') {
+        Some((format, query)) => (format, query),
+        None => (first, ""),
     };
-    if key.is_empty() {
+    let rest = &trimmed[first.len()..];
+    if format.is_empty() {
         return None;
     }
-    Some(Directive {
-        key: key.to_string(),
-        value: value.to_string(),
-    })
+    // url-like `dynrt=<key>` query param (in the first token's query or later)
+    let haystack = if query.is_empty() { rest } else { query };
+    if let Some(pos) = haystack.find(DIRECTIVE_INFO_QUERY) {
+        let after = &haystack[pos + DIRECTIVE_INFO_QUERY.len()..];
+        let key: String = after
+            .chars()
+            .take_while(|c| !c.is_whitespace() && *c != '&')
+            .collect();
+        if !key.is_empty() {
+            return Some((format.to_string(), key));
+        }
+    }
+    // space-separated `dynrt.<key>` token
+    for token in rest.split_whitespace() {
+        if let Some(key) = token.strip_prefix(DIRECTIVE_INFO_PREFIX) {
+            if !key.is_empty() {
+                return Some((format.to_string(), key.to_string()));
+            }
+        }
+    }
+    None
 }
 
-/// Parses `code` (a code cell's markdown) and extracts its dyn-rt directives in
-/// document order, via the comrak-markdown `parse_with` hook loop.
-pub fn extract_directives(
+/// Parses `code` (a code cell's markdown) and runs `f` with the AST root and
+/// the extracted [`CellDirectives`]. The arena stays alive for the whole
+/// call, so `f` may walk the AST (that is how handlers receive it).
+pub fn with_parsed_cell<R>(
     parser: &dyn MarkdownParser,
     code: &str,
-) -> Result<Vec<Directive>, MdKernelError> {
+    f: impl for<'a> FnOnce(&'a AstNode<'a>, &CellDirectives) -> R,
+) -> Result<R, MdKernelError> {
     let arena: Arena<AstNode> = Arena::new();
     let mut collector = DirectiveCollector::default();
-    dyn_rt_comrak_markdown::application::parse_with(parser, &arena, code, &mut [&mut collector])?;
-    Ok(collector.directives)
+    let root = dyn_rt_comrak_markdown::application::parse_with(
+        parser,
+        &arena,
+        code,
+        &mut [&mut collector],
+    )
+    .map_err(|err| MdKernelError::Markdown {
+        message: err.to_string(),
+    })?;
+    Ok(f(root, &collector.cell))
 }
 
-/// Folds an ordered directive list into an `EntityMap` (last occurrence of a
-/// key wins) — the shape handlers receive.
-pub fn directives_map(directives: &[Directive]) -> EntityMap {
+/// Parses `code` and extracts its [`CellDirectives`] (AST dropped; use
+/// [`with_parsed_cell`] when the AST itself is needed).
+pub fn extract_cell(
+    parser: &dyn MarkdownParser,
+    code: &str,
+) -> Result<CellDirectives, MdKernelError> {
+    with_parsed_cell(parser, code, |_root, cell| cell.clone())
+}
+
+/// Parses a kernel-config snippet as its declared format into a reflect-able
+/// tree (normalized cross-format tree, `native=false`). Uses the reflect
+/// module's deser helpers (features `toml` / `yaml` / `json` of this crate
+/// map to reflect's `serde-toml` / `serde-yaml` / `serde-json`).
+pub fn parse_kernel_config(format: &str, raw: &str) -> Result<Box<dyn Reflect>, MdKernelError> {
+    #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+    {
+        dyn_rt_reflect::adapters::extensions::deser::from_str_by_format(format, raw, false).map_err(
+            |err| MdKernelError::ConfigParse {
+                format: format.to_string(),
+                message: err.to_string(),
+            },
+        )
+    }
+    #[cfg(not(any(feature = "toml", feature = "yaml", feature = "json")))]
+    {
+        Err(MdKernelError::ConfigParse {
+            format: format.to_string(),
+            message: "no config format feature enabled (toml/yaml/json)".to_string(),
+        })
+    }
+}
+
+/// Reads a parsed kernel-config tree into a [`KernelRequest`]: `name` (string),
+/// `tags` and `capabilities` (string arrays), plus the format/raw provenance.
+pub fn kernel_request_of(
+    config: &dyn Reflect,
+    format: &str,
+    raw: &str,
+) -> Result<KernelRequest, MdKernelError> {
+    let mut request = KernelRequest {
+        name: None,
+        tags: Vec::new(),
+        capabilities: Vec::new(),
+        format: format.to_string(),
+        raw: raw.to_string(),
+    };
+    let map = as_map(config).ok_or_else(|| MdKernelError::ConfigParse {
+        format: format.to_string(),
+        message: "kernel config is not a map/table".to_string(),
+    })?;
+    if let Some(name) = map.reflect_get(&box_reflect("name".to_string())) {
+        request.name = name.reflect_scalar_string();
+    }
+    for key in ["tags", "capabilities"] {
+        if let Some(value) = map.reflect_get(&box_reflect(key.to_string())) {
+            let seq = as_sequence(value).ok_or_else(|| MdKernelError::ConfigParse {
+                format: format.to_string(),
+                message: format!("kernel config '{key}' is not an array"),
+            })?;
+            let entries: Vec<String> = seq
+                .reflect_iter()
+                .filter_map(|item| item.reflect_scalar_string())
+                .collect();
+            if key == "tags" {
+                request.tags = entries;
+            } else {
+                request.capabilities = entries;
+            }
+        }
+    }
+    Ok(request)
+}
+
+/// Folds a cell's directives into the `EntityMap` handlers receive: the parsed
+/// kernel config tree under `kernel` (when the cell declares a kernel
+/// request), plus each instruction directive's raw payload under its full key
+/// (last occurrence wins).
+pub fn directives_map(cell: &CellDirectives, kernel_config: Option<Box<dyn Reflect>>) -> EntityMap {
     let mut map = EntityMap::new();
-    for directive in directives {
+    if let Some(config) = kernel_config {
+        map.insert("kernel", config);
+    }
+    for directive in &cell.instructions {
         map.insert(&directive.key, box_reflect(directive.value.clone()));
     }
     map
-}
-
-/// Reads one directive value from the ordered list (last occurrence wins).
-pub fn directive_value<'a>(directives: &'a [Directive], key: &str) -> Option<&'a str> {
-    directives
-        .iter()
-        .rev()
-        .find(|directive| directive.key == key)
-        .map(|directive| directive.value.as_str())
 }

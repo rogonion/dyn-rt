@@ -3,8 +3,6 @@
 //! registered as factories (one fresh handler instance per launched kernel,
 //! since `KernelProvisioner::launch` takes `&self`).
 
-use std::collections::HashMap;
-
 use dyn_rt_jupyter_server::domain::server::{KernelBackend, KernelProvisioner, KernelSpec};
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, entity_map};
@@ -18,7 +16,7 @@ pub type HandlerFactory = Box<dyn Fn() -> Box<dyn DirectiveHandler> + Send + Syn
 /// Launches [`MdKernel`]s under the `dynrt` kernel spec (configurable).
 pub struct MdKernelProvisioner {
     spec_name: String,
-    factories: HashMap<String, HandlerFactory>,
+    factories: Vec<HandlerFactory>,
     default_factory: Option<HandlerFactory>,
 }
 
@@ -33,7 +31,7 @@ impl MdKernelProvisioner {
     pub fn new() -> Self {
         MdKernelProvisioner {
             spec_name: KERNEL_SPEC_NAME.to_string(),
-            factories: HashMap::new(),
+            factories: Vec::new(),
             default_factory: None,
         }
     }
@@ -44,14 +42,13 @@ impl MdKernelProvisioner {
         self
     }
 
-    /// Registers a handler factory under `name` (the `dynrt:kernel` value it
-    /// answers to).
+    /// Registers a handler factory. The routing metadata (name / tags /
+    /// capabilities) comes from each handler instance itself.
     pub fn register_handler(
         &mut self,
-        name: &str,
         factory: impl Fn() -> Box<dyn DirectiveHandler> + Send + Sync + 'static,
     ) {
-        self.factories.insert(name.to_string(), Box::new(factory));
+        self.factories.push(Box::new(factory));
     }
 
     /// Sets the default-handler factory (cells without `dynrt:kernel`).
@@ -86,7 +83,7 @@ impl KernelProvisioner for MdKernelProvisioner {
             });
         }
         let mut kernel = MdKernel::new();
-        for factory in self.factories.values() {
+        for factory in &self.factories {
             kernel.register_handler(factory());
         }
         if let Some(factory) = &self.default_factory {

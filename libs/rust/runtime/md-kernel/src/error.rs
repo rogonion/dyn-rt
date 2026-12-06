@@ -10,6 +10,9 @@ pub enum MdKernelError {
     Markdown { message: String },
     /// A directive was malformed (e.g. an empty key).
     Directive { message: String },
+    /// The kernel-configuration snippet could not be parsed as its declared
+    /// format (toml/json/yaml).
+    ConfigParse { format: String, message: String },
     /// No handler is registered for the `dynrt:kernel` directive value and no
     /// default handler exists.
     NoHandler { kernel: String },
@@ -24,6 +27,9 @@ impl fmt::Display for MdKernelError {
         match self {
             MdKernelError::Markdown { message } => write!(f, "markdown error: {message}"),
             MdKernelError::Directive { message } => write!(f, "directive error: {message}"),
+            MdKernelError::ConfigParse { format, message } => {
+                write!(f, "kernel config parse error ({format}): {message}")
+            }
             MdKernelError::NoHandler { kernel } => {
                 write!(f, "no directive handler registered for kernel: {kernel}")
             }

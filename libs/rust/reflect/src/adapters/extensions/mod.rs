@@ -9,3 +9,10 @@ pub mod serde_json;
 pub mod serde_toml;
 #[cfg(feature = "serde-yaml")]
 pub mod serde_yaml;
+
+// text -> reflect-able value tree helpers (moved from the schema module);
+// each function is gated on its own format feature inside the module
+#[cfg(any(feature = "serde-json", feature = "serde-yaml", feature = "serde-toml"))]
+pub mod deser;
+#[cfg(any(feature = "serde-json", feature = "serde-yaml", feature = "serde-toml"))]
+pub use deser::*;

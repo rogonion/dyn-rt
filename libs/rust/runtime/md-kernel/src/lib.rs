@@ -1,15 +1,36 @@
 //! dyn-rt md-kernel module (ADR 0018/0019): the dyn-rt kernel backend of
-//! the jupyter-server runtime. The Jupyter protocol passes a kernel only
-//! `code` + `cell_id` + flags — so for dyn-rt the **code string is the
-//! metadata carrier**: code cells contain markdown, and dyn-rt directives
-//! ride inside it as `<!-- dynrt:key value -->` HTML comments or
-//! ` ```dynrt.key ` fenced blocks. The nbformat itself is never extended.
+//! the jupyter-server runtime — a markdown kernel that is also an internal
+//! kernel registry/router. The Jupyter protocol passes a kernel only
+//! `code`, `cell_id` and flags, so for dyn-rt the code string is the
+//! metadata carrier: code cells contain markdown, and dyn-rt directives
+//! ride inside it. The nbformat itself is never extended.
 //!
-//! The [`application::kernel::MdKernel`] parses that markdown with
-//! `dyn-rt-comrak-markdown`, extracts the directives into an `EntityMap`, and
-//! dispatches on the `dynrt:kernel` directive to a registered
-//! [`domain::kernel::DirectiveHandler`] (rust-fn, jsonpath-notebook, … plug in
-//! here). A default handler catches cells without a `dynrt:kernel` directive.
+//! Directive syntax in a code cell:
+//!
+//! ````text
+//! <!--dynrt-directive-->
+//! <!--dynrt-kernel-request-->
+//! ```toml dynrt.md-kernel.config
+//! name = "rust-fn"
+//! tags = ["fn", "local"]
+//! capabilities = ["stream"]
+//! ```
+//! <!--dynrt-kernel-request-->
+//! ```toml dynrt.rust-fn-kernel.invoke
+//! fn_name = "compute"
+//! ```
+//! <!--dynrt-directive-->
+//! ````
+//!
+//! `<!--dynrt-directive-->` toggles the directive envelope,
+//! `<!--dynrt-kernel-request-->` the kernel-request section. Fenced blocks
+//! tagged in their info string (```` ```toml dynrt.<key> ````, or url-like
+//! ```` ```toml?dynrt=<key> ````) carry directive payloads. The md kernel
+//! parses ONLY the kernel-request configuration and routes on it (exact
+//! `name`, else `tags`/`capabilities` in declared order, else the default
+//! handler); the routed [`domain::kernel::DirectiveHandler`] receives the
+//! parsed AST itself and interprets the instruction blocks (rust-fn,
+//! jsonpath-notebook, … plug in here).
 //!
 //! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
 //! - `domain/kernel.rs` — the directive model + the `DirectiveHandler` port.

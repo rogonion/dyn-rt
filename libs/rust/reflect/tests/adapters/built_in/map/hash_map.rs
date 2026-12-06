@@ -103,15 +103,29 @@ fn hash_map_cases() {
         ),
         map_case!(
             || {
+                // HashMap iteration order is randomized per instance, so
+                // compare clones by sorted key->value pairs, not raw rendering
+                let render_sorted = |v: &dyn Reflect| {
+                    let mut pairs: Vec<String> = as_map(v)
+                        .unwrap()
+                        .reflect_iter()
+                        .map(|(k, val)| {
+                            format!(
+                                "{}:{}",
+                                k.reflect_scalar_string().unwrap(),
+                                val.reflect_stable_string()
+                            )
+                        })
+                        .collect();
+                    pairs.sort();
+                    format!("{{{}}}", pairs.join(","))
+                };
                 let m = sample();
                 let cloned = m.reflect_clone();
-                format!(
-                    "{}",
-                    cloned.reflect_stable_string() == m.reflect_stable_string()
-                )
+                format!("{}", render_sorted(&*cloned) == render_sorted(&m))
             },
             "true",
-            test_title = "hashmap clone renders equal"
+            test_title = "hashmap clone renders equal (sorted keys: HashMap order is randomized)"
         ),
     ];
     let mut report = TestReport::new(

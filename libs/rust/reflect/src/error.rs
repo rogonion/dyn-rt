@@ -34,6 +34,9 @@ pub enum ReflectError {
     InnerNotProvided { type_name: String },
     /// The enum does not have a variant with this name.
     UnknownVariant { variant: String, type_name: String },
+    /// Text could not be deserialized into a reflect-able value tree
+    /// (the `adapters::extensions::deser` helpers).
+    DeserializationFailed { message: String },
 }
 
 impl fmt::Display for ReflectError {
@@ -78,6 +81,9 @@ impl fmt::Display for ReflectError {
             }
             ReflectError::UnknownVariant { variant, type_name } => {
                 write!(f, "unknown variant '{variant}' for type '{type_name}'")
+            }
+            ReflectError::DeserializationFailed { message } => {
+                write!(f, "deserialization failed: {message}")
             }
         }
     }

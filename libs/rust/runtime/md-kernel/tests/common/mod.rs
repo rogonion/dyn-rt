@@ -1,6 +1,7 @@
-//! Shared helpers for the md kernel test suites (ADR 0009): test directive
+//! Shared helpers for the md-kernel test suites (ADR 0009): test directive
 //! handlers and message-content readers.
 
+use dyn_rt_comrak_markdown::domain::{AstNode, NodeValue};
 use dyn_rt_jupyter_protocol::application::new_header;
 use dyn_rt_jupyter_protocol::domain::{Channel, Envelope, Message, msg};
 use dyn_rt_jupyter_server::domain::server::ExecutionContext;
@@ -17,8 +18,9 @@ pub fn testdata(name: &str) -> String {
     std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
 }
 
-/// A handler named `echo`: streams the `dynrt:echo` directive value (or the
-/// raw code) on stdout and returns an `execute_result` map.
+/// A handler named `echo` (tags `demo`, capabilities `stream`): streams the
+/// `echo` instruction directive's payload (or the raw code) and returns an
+/// `execute_result` map.
 pub struct EchoHandler;
 
 impl DirectiveHandler for EchoHandler {
@@ -26,8 +28,17 @@ impl DirectiveHandler for EchoHandler {
         "echo"
     }
 
-    fn handle(
+    fn tags(&self) -> Vec<String> {
+        vec!["demo".to_string()]
+    }
+
+    fn capabilities(&self) -> Vec<String> {
+        vec!["stream".to_string()]
+    }
+
+    fn handle<'a>(
         &mut self,
+        _ast: &'a AstNode<'a>,
         directives: &EntityMap,
         request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
         _ctx: &ExecutionContext,
@@ -48,6 +59,47 @@ impl DirectiveHandler for EchoHandler {
     }
 }
 
+/// A handler named `ast` (tags `inspect`): counts code blocks in the AST it
+/// is forwarded — proving the md kernel passes the parsed AST, not just the
+/// directive map.
+#[allow(dead_code)]
+pub struct AstHandler;
+
+impl DirectiveHandler for AstHandler {
+    fn name(&self) -> &str {
+        "ast"
+    }
+
+    fn tags(&self) -> Vec<String> {
+        vec!["inspect".to_string()]
+    }
+
+    fn handle<'a>(
+        &mut self,
+        ast: &'a AstNode<'a>,
+        _directives: &EntityMap,
+        _request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
+        _ctx: &ExecutionContext,
+    ) -> Result<HandlerOutcome, MdKernelError> {
+        let mut code_blocks = 0usize;
+        let mut dynrt_blocks = 0usize;
+        let mut stack: Vec<&AstNode> = vec![ast];
+        while let Some(node) = stack.pop() {
+            if let NodeValue::CodeBlock(block) = &node.data.borrow().value {
+                code_blocks += 1;
+                if block.info.contains("dynrt.") || block.info.contains("dynrt=") {
+                    dynrt_blocks += 1;
+                }
+            }
+            stack.extend(node.children());
+        }
+        Ok(HandlerOutcome::streams(vec![StreamOutput {
+            name: "stdout".to_string(),
+            text: format!("code_blocks={code_blocks} dynrt_blocks={dynrt_blocks}\n"),
+        }]))
+    }
+}
+
 /// A handler named `fail` that always errors.
 #[allow(dead_code)]
 pub struct FailHandler;
@@ -57,8 +109,9 @@ impl DirectiveHandler for FailHandler {
         "fail"
     }
 
-    fn handle(
+    fn handle<'a>(
         &mut self,
+        _ast: &'a AstNode<'a>,
         _directives: &EntityMap,
         _request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
         _ctx: &ExecutionContext,
@@ -71,7 +124,7 @@ impl DirectiveHandler for FailHandler {
     }
 }
 
-/// A handler named `plain` for cells without a `dynrt:kernel` directive.
+/// A handler named `plain` for cells without a kernel request.
 pub struct PlainHandler;
 
 impl DirectiveHandler for PlainHandler {
@@ -79,8 +132,9 @@ impl DirectiveHandler for PlainHandler {
         "plain"
     }
 
-    fn handle(
+    fn handle<'a>(
         &mut self,
+        _ast: &'a AstNode<'a>,
         _directives: &EntityMap,
         request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
         _ctx: &ExecutionContext,
@@ -175,4 +229,10 @@ pub fn kind_of(message: &Message) -> String {
         message.channel.as_str(),
         message.envelope.header.msg_type
     )
+}
+
+/// A full directive cell asking for the `echo` kernel by exact name.
+#[allow(dead_code)]
+pub fn echo_cell_code() -> &'static str {
+    "<!--dynrt-directive-->\n<!--dynrt-kernel-request-->\n```toml dynrt.md-kernel.config\nname = \"echo\"\ntags = [\"demo\"]\ncapabilities = [\"stream\"]\n```\n<!--dynrt-kernel-request-->\n```toml dynrt.echo\nhello dyn-rt\n```\n<!--dynrt-directive-->\n"
 }

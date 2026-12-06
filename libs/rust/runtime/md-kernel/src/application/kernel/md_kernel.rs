@@ -1,11 +1,13 @@
 //! The md kernel itself (ADR 0018): a [`KernelBackend`] whose language is
-//! markdown. For each `execute_request` it parses the code string with
-//! comrak-markdown, extracts the dyn-rt directives, and dispatches on the
-//! `dynrt:kernel` directive to a registered [`DirectiveHandler`] (falling back
-//! to the default handler). Handler outcomes become the protocol broadcasts
-//! (`stream` / `execute_result` / `error` on iopub) plus the `execute_reply`.
-
-use std::collections::HashMap;
+//! markdown, acting as an internal kernel registry + router. For each
+//! `execute_request` it parses the code string with comrak-markdown,
+//! extracts the cell's directives, parses ONLY the kernel-request
+//! configuration (`dynrt.md-kernel.config`), routes to the matching
+//! registered [`DirectiveHandler`] (exact name, else tags/capabilities in
+//! declared order, else the default handler), and forwards the parsed AST
+//! root + directive map + request to it. Handler outcomes become the
+//! protocol broadcasts (`stream` / `execute_result` / `error` on iopub) plus
+//! the `execute_reply`.
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_jupyter_protocol::application::{parse_execute_request, reply_envelope};
@@ -16,19 +18,32 @@ use dyn_rt_jupyter_server::domain::server::{
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
-use crate::domain::kernel::{DirectiveHandler, HandlerError, HandlerOutcome, KERNEL_DIRECTIVE};
+use crate::domain::kernel::{DirectiveHandler, HandlerError, HandlerOutcome, KernelRequest};
 use crate::error::MdKernelError;
 
-use super::directives::{directives_map, extract_directives};
+use super::directives::{directives_map, kernel_request_of, parse_kernel_config, with_parsed_cell};
 
 /// The kernel-spec name the md kernel provisioner answers to.
 pub const KERNEL_SPEC_NAME: &str = "dynrt";
 
+/// One registered handler in the md kernel's registry, with the routing
+/// metadata the handler declares about itself.
+pub struct HandlerEntry {
+    /// The handler's name (exact-match routing key).
+    pub name: String,
+    /// Tags the handler answers to.
+    pub tags: Vec<String>,
+    /// Capabilities the handler offers.
+    pub capabilities: Vec<String>,
+    /// The handler itself.
+    pub handler: Box<dyn DirectiveHandler>,
+}
+
 /// The dyn-rt md kernel: markdown in, protocol messages out. Holds the
-/// markdown parser and the handler registry (keyed by `dynrt:kernel` value).
+/// markdown parser and the handler registry.
 pub struct MdKernel {
     parser: ComrakParser,
-    handlers: HashMap<String, Box<dyn DirectiveHandler>>,
+    entries: Vec<HandlerEntry>,
     default_handler: Option<Box<dyn DirectiveHandler>>,
     execution_count: i64,
     interrupted: bool,
@@ -42,12 +57,12 @@ impl Default for MdKernel {
 }
 
 impl MdKernel {
-    /// An md kernel with no handlers registered (the default handler is
-    /// used for every cell).
+    /// An md kernel with no handlers registered (the default handler is used
+    /// for every cell).
     pub fn new() -> Self {
         MdKernel {
             parser: ComrakParser::new(),
-            handlers: HashMap::new(),
+            entries: Vec::new(),
             default_handler: None,
             execution_count: 0,
             interrupted: false,
@@ -55,12 +70,18 @@ impl MdKernel {
         }
     }
 
-    /// Registers a handler under its own [`DirectiveHandler::name`].
+    /// Registers a handler; the routing metadata comes from the handler's own
+    /// `name()` / `tags()` / `capabilities()`.
     pub fn register_handler(&mut self, handler: Box<dyn DirectiveHandler>) {
-        self.handlers.insert(handler.name().to_string(), handler);
+        self.entries.push(HandlerEntry {
+            name: handler.name().to_string(),
+            tags: handler.tags(),
+            capabilities: handler.capabilities(),
+            handler,
+        });
     }
 
-    /// Sets the handler for cells without a `dynrt:kernel` directive.
+    /// Sets the handler for cells without a kernel request.
     pub fn set_default_handler(&mut self, handler: Box<dyn DirectiveHandler>) {
         self.default_handler = Some(handler);
     }
@@ -80,8 +101,47 @@ impl MdKernel {
         &self.shutdowns
     }
 
+    /// Routes a kernel request to a registered handler: exact `name` match
+    /// first, then the first entry (in registration order) containing the
+    /// request's first tag, then its second tag, …, then likewise for
+    /// capabilities. `None` when nothing matches.
+    fn route<'e>(
+        entries: &'e mut [HandlerEntry],
+        request: &KernelRequest,
+    ) -> Option<&'e mut Box<dyn DirectiveHandler>> {
+        let index = Self::route_index(entries, request)?;
+        Some(&mut entries[index].handler)
+    }
+
+    /// The index of the entry a kernel request routes to: exact `name` match
+    /// first, then the first entry (in registration order) containing the
+    /// request's first tag, then its second tag, …, then likewise for
+    /// capabilities.
+    fn route_index(entries: &[HandlerEntry], request: &KernelRequest) -> Option<usize> {
+        if let Some(name) = &request.name {
+            if let Some(pos) = entries.iter().position(|e| &e.name == name) {
+                return Some(pos);
+            }
+        }
+        for tag in &request.tags {
+            if let Some(pos) = entries.iter().position(|e| e.tags.iter().any(|t| t == tag)) {
+                return Some(pos);
+            }
+        }
+        for capability in &request.capabilities {
+            if let Some(pos) = entries
+                .iter()
+                .position(|e| e.capabilities.iter().any(|c| c == capability))
+            {
+                return Some(pos);
+            }
+        }
+        None
+    }
+
     /// Handles one `execute_request`: parse markdown → extract directives →
-    /// dispatch to the handler → wrap the outcome into protocol messages.
+    /// parse kernel config → route → forward AST + directives to the
+    /// handler → wrap the outcome into protocol messages.
     fn execute(
         &mut self,
         request: &Message,
@@ -96,35 +156,56 @@ impl MdKernel {
                 message: "execute_request content is not a map".to_string(),
             })?;
         let exec = parse_execute_request(content)?;
-        let directives =
-            extract_directives(&self.parser, &exec.code).map_err(|err| ServerError::Kernel {
-                message: err.to_string(),
-            })?;
-        let map = directives_map(&directives);
-        let kernel_key = map.get_str(KERNEL_DIRECTIVE).map(str::to_string);
 
-        let outcome = match kernel_key {
-            Some(key) => match self.handlers.get_mut(&key) {
-                Some(handler) => handler.handle(&map, &exec, ctx),
-                None => match &mut self.default_handler {
-                    Some(handler) => handler.handle(&map, &exec, ctx),
-                    None => Err(MdKernelError::NoHandler { kernel: key }),
+        let parser = self.parser.clone();
+        let mut entries = std::mem::take(&mut self.entries);
+        let mut default_handler = self.default_handler.take();
+        let outcome = with_parsed_cell(&parser, &exec.code, |ast, cell| {
+            // parse ONLY the kernel-request configuration; instruction
+            // directives are forwarded raw via the directive map
+            let (kernel_request, kernel_config) = match &cell.kernel_request {
+                Some(raw_request) => {
+                    let config = parse_kernel_config(&raw_request.format, &raw_request.raw)?;
+                    let parsed =
+                        kernel_request_of(&*config, &raw_request.format, &raw_request.raw)?;
+                    (Some(parsed), Some(config))
+                }
+                None => (None, None),
+            };
+            let map = directives_map(cell, kernel_config);
+            let handler = match &kernel_request {
+                Some(kernel_request) => Self::route(&mut entries, kernel_request),
+                None => None,
+            };
+            let handler = match handler {
+                Some(handler) => handler,
+                None => match default_handler.as_mut() {
+                    Some(handler) => handler,
+                    None => {
+                        return Err(MdKernelError::NoHandler {
+                            kernel: kernel_request
+                                .as_ref()
+                                .and_then(|r| r.name.clone())
+                                .unwrap_or_else(|| "<default>".to_string()),
+                        });
+                    }
                 },
-            },
-            None => match &mut self.default_handler {
-                Some(handler) => handler.handle(&map, &exec, ctx),
-                None => Err(MdKernelError::NoHandler {
-                    kernel: "<default>".to_string(),
-                }),
-            },
-        }
-        .unwrap_or_else(|err| {
-            HandlerOutcome::error(HandlerError {
-                ename: "HandlerError".to_string(),
-                evalue: err.to_string(),
-                traceback: Vec::new(),
-            })
+            };
+            handler.handle(ast, &map, &exec, ctx)
         });
+        self.entries = entries;
+        self.default_handler = default_handler;
+        let outcome = outcome
+            .map_err(|err| ServerError::Kernel {
+                message: err.to_string(),
+            })?
+            .unwrap_or_else(|err| {
+                HandlerOutcome::error(HandlerError {
+                    ename: "HandlerError".to_string(),
+                    evalue: err.to_string(),
+                    traceback: Vec::new(),
+                })
+            });
 
         self.execution_count += 1;
         self.interrupted = false;
@@ -230,7 +311,7 @@ impl KernelBackend for MdKernel {
                 })
             }
             other => Err(ServerError::InvalidRequest {
-                message: format!("md kernel does not handle msg_type: {other}"),
+                message: format!("md-kernel does not handle msg_type: {other}"),
             }),
         }
     }

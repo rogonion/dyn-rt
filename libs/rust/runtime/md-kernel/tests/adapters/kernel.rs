@@ -12,7 +12,9 @@ use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisi
 use dyn_rt_md_kernel::adapters::kernel::MdKernelProvisioner;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-use crate::common::{EchoHandler, PlainHandler, content_i64, content_str, kind_of, testdata};
+use crate::common::{
+    EchoHandler, PlainHandler, content_i64, content_str, echo_cell_code, kind_of, testdata,
+};
 
 struct Case {
     test_title: Option<String>,
@@ -32,7 +34,7 @@ macro_rules! case {
 
 fn provisioner() -> MdKernelProvisioner {
     let mut provisioner = MdKernelProvisioner::new();
-    provisioner.register_handler("echo", || Box::new(EchoHandler));
+    provisioner.register_handler(|| Box::new(EchoHandler));
     provisioner.set_default_handler(|| Box::new(PlainHandler));
     provisioner
 }
@@ -120,12 +122,7 @@ fn end_to_end_cases() {
             || {
                 let (client, kernel_id, session_id) = client_with_session();
                 let outcome = client
-                    .execute(
-                        &kernel_id,
-                        "<!-- dynrt:kernel echo -->\n<!-- dynrt:echo hello dyn-rt -->\n",
-                        "code-0001",
-                        &session_id,
-                    )
+                    .execute(&kernel_id, echo_cell_code(), "code-0001", &session_id)
                     .unwrap();
                 let kinds: Vec<String> = outcome.outputs.iter().map(kind_of).collect();
                 let stream_text = outcome

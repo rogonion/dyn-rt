@@ -1,111 +1,111 @@
 //! Data-driven suite for src/application/kernel/directives.rs (ADR 0004/0009):
-//! extracting dyn-rt directives from code-cell markdown via the comrak
-//! post-processor loop.
+//! extracting dyn-rt directives from code-cell markdown — envelope/kernel-
+//! request comment markers, info-string-tagged fenced blocks, kernel config
+//! parsing.
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_md_kernel::application::kernel::{
-    directive_value, directives_map, extract_directives, parse_comment_directive,
+    extract_cell, kernel_request_of, parse_code_info, parse_comment_marker, parse_kernel_config,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
     test_title: Option<String>,
-    code: &'static str,
+    run: fn() -> String,
     expected: &'static str,
 }
 
 macro_rules! case {
-    ($code:expr, $expected:expr $(, test_title = $title:expr)?) => {
+    ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            code: $code,
+            run: $run,
             expected: $expected,
         }
     };
 }
 
-/// Runs extraction and renders the directives as `key=value;key=value`.
-fn run(code: &str) -> String {
+/// Renders a CellDirectives as `kernel=<format>|<raw with newlines as \n>;
+/// instructions=<key>(<format>)=<value>;...`.
+fn render_cell(code: &str) -> String {
     let parser = ComrakParser::new();
-    let directives = extract_directives(&parser, code).expect("extract");
-    directives
+    let cell = extract_cell(&parser, code).expect("extract");
+    let kernel = match &cell.kernel_request {
+        Some(req) => format!("{}|{}", req.format, req.raw.replace('\n', "\\n")),
+        None => "none".to_string(),
+    };
+    let instructions = cell
+        .instructions
         .iter()
-        .map(|d| format!("{}={}", d.key, d.value))
+        .map(|d| format!("{}({})={}", d.key, d.format, d.value.replace('\n', "\\n")))
         .collect::<Vec<_>>()
-        .join(";")
+        .join(";");
+    format!("kernel={kernel};instructions={instructions}")
 }
 
 #[test]
 fn extract_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            "<!-- dynrt:kernel rust-fn -->\n\n# Title\n",
-            "kernel=rust-fn",
-            test_title = "html block comment directive"
+            || render_cell(
+                "<!--dynrt-directive-->\n<!--dynrt-kernel-request-->\n```toml dynrt.md-kernel.config\nname = \"rust-fn\"\ntags = [\"fn\", \"local\"]\n```\n<!--dynrt-kernel-request-->\n```toml dynrt.rust-fn-kernel.invoke\nfn_name = \"compute\"\n```\n<!--dynrt-directive-->\n"
+            ),
+            "kernel=toml|name = \"rust-fn\"\\ntags = [\"fn\", \"local\"];instructions=rust-fn-kernel.invoke(toml)=fn_name = \"compute\"",
+            test_title = "full directive cell: kernel config in kernel-request + instruction fence"
         ),
         case!(
-            "Some text <!-- dynrt:echo hello world --> trailing text\n",
-            "echo=hello world",
-            test_title = "inline html comment directive, value keeps inner spaces"
+            || render_cell(
+                "<!--dynrt-directive-->\n```toml?dynrt=rust-fn-kernel.invoke\nfn_name = \"x\"\n```\n<!--dynrt-directive-->\n"
+            ),
+            "kernel=none;instructions=rust-fn-kernel.invoke(toml)=fn_name = \"x\"",
+            test_title = "url-like info string `toml?dynrt=<key>` tags the block"
         ),
         case!(
-            "```dynrt.args\n{\"x\": 1}\n```\n",
-            "args={\"x\": 1}",
-            test_title = "fenced dynrt.<key> block, literal is the value"
+            || render_cell(
+                "<!--dynrt-directive-->\n```toml\nplain = true\n```\n<!--dynrt-directive-->\n"
+            ),
+            "kernel=none;instructions=",
+            test_title = "plain fenced block without dynrt marker is not a directive"
         ),
         case!(
-            "<!-- dynrt:kernel echo -->\n\n```dynrt.args\na=1\nb=2\n```\n",
-            "kernel=echo;args=a=1\nb=2",
-            test_title = "comment + fenced block, document order preserved"
+            || render_cell("```toml dynrt.echo\noutside envelope\n```\n"),
+            "kernel=none;instructions=",
+            test_title = "dynrt-tagged fence outside the envelope is ignored"
         ),
         case!(
-            "<!-- a regular comment -->\n\n```rust\nfn main() {}\n```\n",
-            "",
-            test_title = "non-dynrt comments and code blocks are ignored"
+            || render_cell(
+                "<!--dynrt-directive-->\n```toml dynrt.md-kernel.config\nname = \"x\"\n```\n<!--dynrt-directive-->\n"
+            ),
+            "kernel=none;instructions=md-kernel.config(toml)=name = \"x\"",
+            test_title = "config block outside the kernel-request section is an instruction, not the kernel request"
         ),
         case!(
-            "```dynrt\nplain info string without dot\n```\n",
-            "",
-            test_title = "info string 'dynrt' without dot is not a directive"
+            || render_cell(
+                "<!-- dynrt-directive -->\n<!-- dynrt-kernel-request -->\n```json dynrt.md-kernel.config\n{\"name\": \"echo\"}\n```\n<!-- dynrt-kernel-request -->\n<!-- dynrt-directive -->\n"
+            ),
+            "kernel=json|{\"name\": \"echo\"};instructions=",
+            test_title = "markers tolerate inner whitespace; json format token"
         ),
         case!(
-            "<!-- dynrt:flag -->\n",
-            "flag=",
-            test_title = "directive with empty value"
+            || render_cell(
+                "<!--dynrt-directive-->\n```toml dynrt.a\n1\n```\n\n```yaml dynrt.b\n2\n```\n<!--dynrt-directive-->\n"
+            ),
+            "kernel=none;instructions=a(toml)=1;b(yaml)=2",
+            test_title = "multiple instruction directives keep document order and formats"
         ),
         case!(
-            "<!--   dynrt:kernel    echo   -->\n",
-            "kernel=echo",
-            test_title = "extra whitespace around key and value is trimmed"
-        ),
-        case!(
-            "- item one\n- item <!-- dynrt:echo from-list -->\n",
-            "echo=from-list",
-            test_title = "directive inside a list item (nested node)"
-        ),
-        case!(
-            "> quote <!-- dynrt:echo from-quote -->\n",
-            "echo=from-quote",
-            test_title = "directive inside a blockquote"
-        ),
-        case!(
-            "<!-- dynrt:args a b c -->\n",
-            "args=a b c",
-            test_title = "value keeps all words after the key"
-        ),
-        case!(
-            "```dynrt.toml\n[section]\nkey = 1\n```\n",
-            "toml=[section]\nkey = 1",
-            test_title = "multi-line fenced value keeps its lines"
+            || render_cell("# just markdown\n\nno directives here\n"),
+            "kernel=none;instructions=",
+            test_title = "plain markdown cell extracts nothing"
         ),
     ];
     let mut report = TestReport::new(
         "extract_cases",
-        "md kernel application directives: extract_directives over comrak markdown (src/application/kernel/directives.rs)",
+        "md-kernel application directives: extract_cell over comrak markdown (src/application/kernel/directives.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = run(case.code);
+        let got = (case.run)();
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
@@ -114,33 +114,28 @@ fn extract_cases() {
 }
 
 #[test]
-fn map_and_value_cases() {
-    let test_data: Vec<(&'static str, &'static str, &'static str)> = vec![
+fn parse_code_info_cases() {
+    let test_data: Vec<(&'static str, &'static str)> = vec![
+        ("toml dynrt.md-kernel.config", "toml|md-kernel.config"),
+        ("json dynrt.echo", "json|echo"),
         (
-            "repeated key: last wins in the map and in directive_value",
-            "<!-- dynrt:kernel echo -->\n<!-- dynrt:kernel rust-fn -->\n",
-            "rust-fn|rust-fn",
+            "toml?dynrt=rust-fn-kernel.invoke",
+            "toml|rust-fn-kernel.invoke",
         ),
-        (
-            "single key: map and directive_value agree",
-            "<!-- dynrt:kernel echo -->\n",
-            "echo|echo",
-        ),
+        ("yaml?dynrt=a&x=1", "yaml|a"),
+        ("rust", ""),
+        ("toml", ""),
+        ("", ""),
     ];
     let mut report = TestReport::new(
-        "map_and_value_cases",
-        "md kernel application directives: directives_map / directive_value last-wins (src/application/kernel/directives.rs)",
+        "parse_code_info_cases",
+        "md-kernel application directives: parse_code_info (src/application/kernel/directives.rs)",
     );
-    for (title, code, expected) in &test_data {
-        report.begin_case(new_test_title!(Some(title.to_string())));
-        let parser = ComrakParser::new();
-        let directives = extract_directives(&parser, code).expect("extract");
-        let map = directives_map(&directives);
-        let got = format!(
-            "{}|{}",
-            map.get_str("kernel").unwrap_or("<missing>"),
-            directive_value(&directives, "kernel").unwrap_or("<missing>")
-        );
+    for (info, expected) in &test_data {
+        report.begin_case(new_test_title!(Some(format!("info {info:?}"))));
+        let got = parse_code_info(info)
+            .map(|(format, key)| format!("{format}|{key}"))
+            .unwrap_or_default();
         if &got != expected {
             report.fail_case(format!("expected {:?}, got {:?}", expected, got));
         }
@@ -149,25 +144,108 @@ fn map_and_value_cases() {
 }
 
 #[test]
-fn parse_comment_cases() {
+fn parse_comment_marker_cases() {
     let test_data: Vec<(&'static str, &'static str)> = vec![
-        ("<!-- dynrt:kernel echo -->", "kernel=echo"),
-        ("<!-- dynrt:flag -->", "flag="),
-        ("<!-- other x -->", ""),
-        ("not a comment", ""),
-        ("<!-- dynrt: -->", ""),
+        ("<!--dynrt-directive-->", "dynrt-directive"),
+        ("<!-- dynrt-kernel-request -->", "dynrt-kernel-request"),
+        ("<!--dynrt-directive -->", "dynrt-directive"),
+        ("<!-- a regular comment -->", ""),
+        ("text <!--dynrt-directive-->", ""),
     ];
     let mut report = TestReport::new(
-        "parse_comment_cases",
-        "md kernel application directives: parse_comment_directive (src/application/kernel/directives.rs)",
+        "parse_comment_marker_cases",
+        "md-kernel application directives: parse_comment_marker (src/application/kernel/directives.rs)",
     );
     for (literal, expected) in &test_data {
         report.begin_case(new_test_title!(Some(format!("literal {literal:?}"))));
-        let got = parse_comment_directive(literal)
-            .map(|d| format!("{}={}", d.key, d.value))
-            .unwrap_or_default();
-        if &got != expected {
+        let got = parse_comment_marker(literal).unwrap_or("");
+        if got != *expected {
             report.fail_case(format!("expected {:?}, got {:?}", expected, got));
+        }
+    }
+    report.finish();
+}
+
+#[test]
+fn kernel_config_cases() {
+    let test_data: Vec<Case> = vec![
+        case!(
+            || {
+                let config = parse_kernel_config(
+                    "toml",
+                    "name = \"rust-fn\"\ntags = [\"fn\", \"local\"]\ncapabilities = [\"stream\"]\n",
+                )
+                .unwrap();
+                let request = kernel_request_of(&*config, "toml", "raw").unwrap();
+                format!(
+                    "{}|{:?}|{:?}",
+                    request.name.unwrap(),
+                    request.tags,
+                    request.capabilities
+                )
+            },
+            "rust-fn|[\"fn\", \"local\"]|[\"stream\"]",
+            test_title = "toml kernel config parses into name/tags/capabilities"
+        ),
+        case!(
+            || {
+                let config =
+                    parse_kernel_config("json", r#"{"name": "echo", "capabilities": ["stream"]}"#)
+                        .unwrap();
+                let request = kernel_request_of(&*config, "json", "raw").unwrap();
+                format!(
+                    "{}|{:?}|{:?}",
+                    request.name.unwrap(),
+                    request.tags,
+                    request.capabilities
+                )
+            },
+            "echo|[]|[\"stream\"]",
+            test_title = "json kernel config parses (secondary format)"
+        ),
+        case!(
+            || {
+                let config = parse_kernel_config("yaml", "name: echo\ntags:\n  - demo\n").unwrap();
+                let request = kernel_request_of(&*config, "yaml", "raw").unwrap();
+                format!(
+                    "{}|{:?}|{:?}",
+                    request.name.unwrap(),
+                    request.tags,
+                    request.capabilities
+                )
+            },
+            "echo|[\"demo\"]|[]",
+            test_title = "yaml kernel config parses (secondary format)"
+        ),
+        case!(
+            || parse_kernel_config("toml", "= bad")
+                .err()
+                .map(|e| e.to_string().lines().next().unwrap_or("?").to_string())
+                .unwrap_or_else(|| "no error".to_string()),
+            "kernel config parse error (toml): deserialization failed: toml: TOML parse error at line 1, column 1",
+            test_title = "invalid toml config is a ConfigParse error, not a panic"
+        ),
+        case!(
+            || {
+                let config = parse_kernel_config("json", "[1, 2]").unwrap();
+                kernel_request_of(&*config, "json", "raw")
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "no error".to_string())
+            },
+            "kernel config parse error (json): kernel config is not a map/table",
+            test_title = "non-map config is rejected by kernel_request_of"
+        ),
+    ];
+    let mut report = TestReport::new(
+        "kernel_config_cases",
+        "md-kernel application directives: parse_kernel_config / kernel_request_of (src/application/kernel/directives.rs)",
+    );
+    for case in &test_data {
+        report.begin_case(new_test_title!(case.test_title));
+        let got = (case.run)();
+        if got != case.expected {
+            report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
     }
     report.finish();
