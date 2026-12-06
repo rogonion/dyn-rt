@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-comrak-markdown"
-description = "dyn-rt comrak-markdown module: markdown as a mutable tree AST — the domain IS comrak's (AstNode arena tree / NodeValue, BSD-2-Clause; ADR 0002 broken deliberately for this crate), with our ports on top: MarkdownParser (parse/render/stream) and the PostProcessor hook loop over the tree. Built on comrak (CommonMark 0.30 + GFM extensions), not pulldown-cmark."
+description = "dyn-rt comrak-markdown module: markdown as a mutable tree AST — the domain IS comrak's (AstNode arena tree / NodeValue; deliberate ADR 0002 exception), with our ports on top: MarkdownParser (parse/render/stream) and the PostProcessor hook loop over the tree. Built on comrak (BSD-2-Clause; CommonMark 0.30 + GFM extensions)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

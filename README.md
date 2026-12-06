@@ -1,5 +1,12 @@
 # dyn-rt
 
+> Branch note (`jupyter-server`): this branch is a clean slate for the
+> jupyter-server runtime — it keeps only the notebook-runtime-independent
+> Rust crates (`reflect`, `reflect-derive`, `jsonpath`, `test-support`) plus
+> `comrak-markdown`; `schema`, `manipulation`, `metadatamodel`, the facade and
+> `libs/schemas` live on `main` and are copied back one at a time. Markdown
+> (not the nb format) is extended with dyn-rt directives inside code cells.
+
 dyn-rt is a **dynamic runtime layer over a language's own data types** —
 built-in types and user-defined structs/classes alike — explored and
 manipulated at any tree depth via JSONPath-style paths, reflection, and
@@ -104,3 +111,17 @@ uv run poe build   # cargo build --workspace + pnpm -r build
 ```
 
 Or directly: `cargo test --workspace` for Rust, `pnpm -r test` for TypeScript.
+
+## Third-party licenses
+
+This repository is MIT (see [LICENSE](LICENSE)). Bundled third-party Rust
+crates and their licenses:
+
+| Crate  | License      | Used by                  |
+| ------ | ------------ | ------------------------ |
+| comrak | BSD-2-Clause | `dyn-rt-comrak-markdown` |
+
+BSD-2-Clause requires retaining the copyright notice; comrak's copyright
+("Copyright (c) 2017–2025, Comrak contributors") is retained in the crate's
+distribution (`cargo vendor` / the registry copy under `~/.cargo`). No
+copyleft obligations apply.

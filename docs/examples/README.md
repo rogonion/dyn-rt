@@ -14,7 +14,7 @@ area; every snippet shown was executed against the current code.
 | ------------------------------------------------------------------------------ | ----------------------------------------------------- | ---------------------------------------------------------- |
 | `jsonpath` (JSONPath)                                                          | [rust/jsonpath.md](rust/jsonpath.md)                  | [typescript/path.md](typescript/path.md)                   |
 | `reflect` (runtime reflection)                                                 | [rust/reflect.md](rust/reflect.md)                    | [typescript/reflect.md](typescript/reflect.md)             |
-| `markdown` (CommonMark AST parse/render/stream, post-processor hooks)          | — (this branch: crate in progress)                    | —                                                          |
+| `comrak-markdown` (comrak tree AST: parse/render/stream, post-processor hooks) | [rust/comrak-markdown.md](rust/comrak-markdown.md)    | — (TS port planned)                                        |
 | `schema` (validate / convert)                                                  | — (on `main`)                                         | [typescript/schema.md](typescript/schema.md)               |
 | `manipulation` (`DynObject` get/set/delete/forEach)                            | — (on `main`)                                         | [typescript/manipulation.md](typescript/manipulation.md)   |
 | `metadatamodel` (core, address, fieldcolumns, database, iter, filter, …, rows) | — (on `main`)                                         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
