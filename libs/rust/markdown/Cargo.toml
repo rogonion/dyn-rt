@@ -1,0 +1,23 @@
+[package]
+name = "dyn-rt-markdown"
+description = "dyn-rt markdown module: a general-purpose CommonMark utility — parse markdown to our own AST and back, with streaming conversion and a post-processor hook loop. No dyn-rt-specific concepts; the parser port lives in domain, the pulldown-cmark adapter behind a feature in adapters only (ADR 0002/0007)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[features]
+default = ["pulldown-cmark"]
+# the CommonMark parser adapter (third-party crate, adapters only, ADR 0002)
+pulldown-cmark = ["dep:pulldown-cmark"]
+
+[dependencies]
+# domain/application are std-only: the AST is plain data
+pulldown-cmark = { version = "0.13", optional = true }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../test-support" }
+# enable the adapter under test when running this crate's own tests
+dyn-rt-markdown = { path = ".", features = ["pulldown-cmark"] }
