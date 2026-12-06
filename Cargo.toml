@@ -1,9 +1,17 @@
 [workspace]
-# jupyter-server branch clean slate: only the notebook-runtime-independent
-# crates (reflect, reflect-derive, jsonpath, test-support) plus markdown.
-# schema / manipulation / metadatamodel / the facade are copied back from
-# main one at a time as the jupyter-notebook-runtime is rebuilt.
-members = ["libs/rust/*"]
+# jupyter-server branch clean slate: the notebook-runtime-independent crates
+# (reflect, reflect-derive, jsonpath, comrak-markdown, test-support) at
+# libs/rust/<module>/; the jupyter protocol/server/kernel crates land under
+# libs/rust/runtime/ (ADR 0018). schema / manipulation / metadatamodel / the
+# facade are copied back from main one at a time (hybrid data-shape + runtime).
+members = [
+    "libs/rust/comrak-markdown",
+    "libs/rust/jsonpath",
+    "libs/rust/reflect",
+    "libs/rust/reflect-derive",
+    "libs/rust/test-support",
+    "libs/rust/runtime/*",
+]
 resolver = "3"
 
 [workspace.package]

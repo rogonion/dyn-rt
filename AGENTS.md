@@ -29,6 +29,12 @@ libs/<lang>/<module>/     ONE crate per module (ADR 0007): test-support (dev-onl
                           used in domain/application, see ADR 0002).
                           metadatamodel has one submodule per subdomain under src/, each with
                           its own domain/application/adapters dirs.
+libs/rust/runtime/        runtime crates that execute over the shape modules:
+                          jupyter-protocol, jupyter-server, and later the fn /
+                          jsonpath kernels — all notebook interaction is a standard
+                          .ipynb via the jupyter protocol (ADR 0018). The hybrid
+                          modules (schema, manipulation, metadatamodel) stay at
+                          libs/rust/<module>/ when copied back from main.
 packages/<lang>/          publishable export entrypoints (façades over libs); for Go: ONE module at
                           packages/go/ with contexts as subpackages (.../packages/go/json), released
                           via subdir-prefixed tags packages/go/vX.Y.Z, local dev via root go.work (ADR 0006)

@@ -1,6 +1,6 @@
 # @dyn-rt/path
 
-dyn-rt path module (ADR 0010): JSONPath AST + parse use cases over any reflected tree. Port of libs/rust/path. Hexagon inside: domain (std only), application, adapters (regex tokenizer).
+dyn-rt path module (ADR 0010): JSONPath AST + parse use cases over any reflected tree. Port of libs/rust/jsonpath. Hexagon inside: domain (std only), application, adapters (regex tokenizer).
 
 JSONPath parsing and resolution over any reflected tree: keys, indexes, slices, unions (incl. negative indexes), wildcards, recursive descent. Filter selectors are not supported.
 
