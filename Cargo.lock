@@ -338,6 +338,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-reference-router-kernel"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-jsonpath",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-md-router-kernel",
+ "dyn-rt-reflect",
+ "dyn-rt-rust-fn-kernel",
+ "dyn-rt-test-support",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-reflect"
 version = "2.0.0"
 dependencies = [
