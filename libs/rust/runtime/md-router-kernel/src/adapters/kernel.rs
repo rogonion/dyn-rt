@@ -29,7 +29,7 @@ use crate::application::kernel::{KERNEL_SPEC_NAME, MdRouterKernel};
 use crate::domain::kernel::KernelRouter;
 
 /// A factory producing one fresh kernel backend per launch.
-pub type BackendFactory = Box<dyn Fn() -> Box<dyn KernelBackend> + Send + Sync>;
+pub type BackendFactory = Box<dyn Fn() -> Box<dyn KernelBackend>>;
 
 /// The [`KernelRouter`] port over the jupyter-server's kernel manager.
 pub struct ServerKernelRouter {
@@ -108,7 +108,7 @@ impl MdRouterKernelProvisioner {
     pub fn register_kernel(
         &self,
         spec: KernelSpec,
-        factory: impl Fn() -> Box<dyn KernelBackend> + Send + Sync + 'static,
+        factory: impl Fn() -> Box<dyn KernelBackend> + 'static,
     ) {
         self.state
             .lock()
