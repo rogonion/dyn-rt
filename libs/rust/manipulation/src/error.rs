@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use dyn_rt_reflect::ReflectError;
+
 /// Everything that can go wrong while getting/setting/deleting at a JSONPath.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManipulationError {
@@ -16,8 +18,9 @@ pub enum ManipulationError {
     ValueAtPathSegmentInvalid { message: String },
     /// Applying the value to set onto the destination failed — manipulation
     /// does no conversion, so the value must already match the destination
-    /// type (reflect's shape-mismatch error is wrapped here).
-    ApplyFailed { message: String },
+    /// type. The reflect error (usually a shape mismatch from
+    /// `reflect_apply`) is carried as the source, not flattened to a string.
+    ReflectApply { source: ReflectError },
 }
 
 impl fmt::Display for ManipulationError {
@@ -29,11 +32,18 @@ impl fmt::Display for ManipulationError {
             ManipulationError::ValueAtPathSegmentInvalid { message } => {
                 write!(f, "value at path segment invalid: {message}")
             }
-            ManipulationError::ApplyFailed { message } => {
-                write!(f, "apply failed: {message}")
+            ManipulationError::ReflectApply { source } => {
+                write!(f, "apply failed: {source}")
             }
         }
     }
 }
 
-impl std::error::Error for ManipulationError {}
+impl std::error::Error for ManipulationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ManipulationError::ReflectApply { source } => Some(source),
+            _ => None,
+        }
+    }
+}

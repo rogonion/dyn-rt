@@ -137,11 +137,15 @@ fn error_display_cases() {
             test_title = "value invalid renders with prefix"
         ),
         error_case!(
-            ManipulationError::ApplyFailed {
-                message: "nope".to_string()
+            ManipulationError::ReflectApply {
+                source: dyn_rt_reflect::ReflectError::ShapeMismatch {
+                    operation: "reflect_apply",
+                    target: "i64".to_string(),
+                    source: "string".to_string(),
+                }
             },
-            "apply failed: nope",
-            test_title = "conversion failure renders with prefix"
+            "apply failed: shape mismatch in 'reflect_apply': target 'i64', source 'string'",
+            test_title = "apply failure renders 'apply failed' + the carried reflect error"
         ),
     ];
 
@@ -160,4 +164,16 @@ fn error_display_cases() {
         }
     }
     report.finish();
+
+    // inline (not data): Error::source() must chain to the carried ReflectError
+    let err = ManipulationError::ReflectApply {
+        source: dyn_rt_reflect::ReflectError::ShapeMismatch {
+            operation: "reflect_apply",
+            target: "i64".to_string(),
+            source: "string".to_string(),
+        },
+    };
+    let source = std::error::Error::source(&err).expect("source");
+    assert!(source.is::<dyn_rt_reflect::ReflectError>());
+    assert!(source.to_string().contains("shape mismatch"));
 }

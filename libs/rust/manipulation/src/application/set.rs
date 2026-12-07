@@ -29,9 +29,7 @@ pub fn set(
     if is_root_only(segments) {
         source
             .reflect_apply(value)
-            .map_err(|err| ManipulationError::ApplyFailed {
-                message: format!("set root failed: {err}"),
-            })?;
+            .map_err(|err| ManipulationError::ReflectApply { source: err })?;
         return Ok(1);
     }
 
@@ -46,16 +44,11 @@ pub fn set(
 }
 
 /// Applies `value` onto `target` as-is (no conversion): a type mismatch is a
-/// `ApplyFailed` error.
+/// `ReflectApply` error carrying the reflect source.
 fn apply_value(value: &dyn Reflect, target: &mut dyn Reflect) -> Result<(), ManipulationError> {
     target
         .reflect_apply(value)
-        .map_err(|err| ManipulationError::ApplyFailed {
-            message: format!(
-                "apply value onto {} failed: {err}",
-                target.reflect_type_name()
-            ),
-        })
+        .map_err(|err| ManipulationError::ReflectApply { source: err })
 }
 
 /// Ensures a map entry exists, creating it with a default value when absent.
@@ -417,9 +410,7 @@ fn advance_set(
     if cursor.is_terminal(segments) {
         value
             .reflect_apply(value_to_set)
-            .map_err(|err| ManipulationError::ApplyFailed {
-                message: format!("set root failed: {err}"),
-            })?;
+            .map_err(|err| ManipulationError::ReflectApply { source: err })?;
         *count += 1;
         Ok(())
     } else if cursor.is_group_end(segments) {
