@@ -10,15 +10,19 @@ area; every snippet shown was executed against the current code.
 > `main` and are copied back one at a time as the jupyter-server runtime is
 > rebuilt). The table below marks them accordingly.
 
-| Module                                                                         | Rust                                                  | TypeScript                                                 |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------- | ---------------------------------------------------------- |
-| `jsonpath` (JSONPath)                                                          | [rust/jsonpath.md](rust/jsonpath.md)                  | [typescript/path.md](typescript/path.md)                   |
-| `reflect` (runtime reflection)                                                 | [rust/reflect.md](rust/reflect.md)                    | [typescript/reflect.md](typescript/reflect.md)             |
-| `comrak-markdown` (comrak tree AST: parse/render/stream, post-processor hooks) | [rust/comrak-markdown.md](rust/comrak-markdown.md)    | — (TS port planned)                                        |
-| `schema` (validate / convert)                                                  | — (on `main`)                                         | [typescript/schema.md](typescript/schema.md)               |
-| `manipulation` (`DynObject` get/set/delete/forEach)                            | — (on `main`)                                         | [typescript/manipulation.md](typescript/manipulation.md)   |
-| `metadatamodel` (core, address, fieldcolumns, database, iter, filter, …, rows) | — (on `main`)                                         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
-| `notebook-runtime` / `jsonpath-notebook`                                       | — (iceboxed; being rebuilt as jupyter-server-runtime) | — (TS port planned)                                        |
+| Module                                                                          | Rust                                                  | TypeScript                                                 |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
+| `jsonpath` (JSONPath)                                                           | [rust/jsonpath.md](rust/jsonpath.md)                  | [typescript/path.md](typescript/path.md)                   |
+| `reflect` (runtime reflection)                                                  | [rust/reflect.md](rust/reflect.md)                    | [typescript/reflect.md](typescript/reflect.md)             |
+| `comrak-markdown` (comrak tree AST: parse/render/stream, post-processor hooks)  | [rust/comrak-markdown.md](rust/comrak-markdown.md)    | — (TS port planned)                                        |
+| `jupyter-protocol` (JMP 5.4 wire types + nbformat codec)                        | [rust/jupyter-protocol.md](rust/jupyter-protocol.md)  | — (TS port planned)                                        |
+| `jupyter-server` (default composed server: ports + in-process adapter)          | [rust/jupyter-server.md](rust/jupyter-server.md)      | — (TS port planned)                                        |
+| `jupyter-client` (general-purpose client over a transport port)                 | [rust/jupyter-client.md](rust/jupyter-client.md)      | — (TS port planned)                                        |
+| `md-router-kernel` (dynrt router kernel: markdown directives -> server kernels) | [rust/md-router-kernel.md](rust/md-router-kernel.md)  | — (TS port planned)                                        |
+| `schema` (validate / convert)                                                   | — (on `main`)                                         | [typescript/schema.md](typescript/schema.md)               |
+| `manipulation` (`DynObject` get/set/delete/forEach)                             | — (on `main`)                                         | [typescript/manipulation.md](typescript/manipulation.md)   |
+| `metadatamodel` (core, address, fieldcolumns, database, iter, filter, …, rows)  | — (on `main`)                                         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
+| `notebook-runtime` / `jsonpath-notebook`                                        | — (iceboxed; being rebuilt as jupyter-server-runtime) | — (TS port planned)                                        |
 
 TypeScript snippets import from the published facade:
 
