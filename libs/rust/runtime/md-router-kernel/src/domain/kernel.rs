@@ -57,20 +57,29 @@ pub struct Directive {
     pub value: String,
 }
 
-/// The parsed kernel request: which server kernelspec should execute the cell.
-/// Mirrors the kernelspec shape (superset): `name` matches `KernelSpec::name`;
-/// `tags` / `capabilities` match against the spec's `metadata` arrays.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct KernelRequest {
+/// The kernel-request directive's data shape: which server kernelspec should
+/// execute the cell. Mirrors the kernelspec shape (superset): `name` matches
+/// `KernelSpec::name`; `tags` / `capabilities` match against the spec's
+/// `metadata` arrays. Derives serde so the shape serializes to/from toml, json
+/// and yaml payloads (the format crates are used only in
+/// `adapters::directive_serde`); `format`/`raw` are parse provenance and are
+/// skipped by serde.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DirectiveKernelRequest {
     /// The exact kernelspec name (`name = "rust-fn"` in the config).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Tags, in declared order (order = importance for matching).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// Capabilities, in declared order (order = importance for matching).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capabilities: Vec<String>,
-    /// The config snippet's format token.
+    /// The config snippet's format token (parse provenance; not serialized).
+    #[serde(skip)]
     pub format: String,
-    /// The raw config snippet text.
+    /// The raw config snippet text (parse provenance; not serialized).
+    #[serde(skip)]
     pub raw: String,
 }
 
@@ -80,7 +89,7 @@ pub struct KernelRequest {
 #[derive(Debug, Default, Clone)]
 pub struct CellDirectives {
     /// The kernel request, if the cell declares one.
-    pub kernel_request: Option<KernelRequest>,
+    pub kernel_request: Option<DirectiveKernelRequest>,
     /// Instruction directives, in document order.
     pub instructions: Vec<Directive>,
 }

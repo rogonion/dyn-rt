@@ -14,7 +14,7 @@ use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
 
 use crate::domain::kernel::{
     CellDirectives, DIRECTIVE_ENVELOPE_MARKER, DIRECTIVE_INFO_PREFIX, DIRECTIVE_INFO_QUERY,
-    Directive, KERNEL_CONFIG_KEY, KERNEL_REQUEST_MARKER, KernelRequest,
+    Directive, DirectiveKernelRequest, KERNEL_CONFIG_KEY, KERNEL_REQUEST_MARKER,
 };
 use crate::error::MdRouterKernelError;
 
@@ -52,7 +52,7 @@ impl DirectiveCollector {
             // first-come-first-serve: only the FIRST kernel-config snippet is
             // processed; later ones with the same tag are ignored
             if self.cell.kernel_request.is_none() {
-                self.cell.kernel_request = Some(KernelRequest {
+                self.cell.kernel_request = Some(DirectiveKernelRequest {
                     name: None,
                     tags: Vec::new(),
                     capabilities: Vec::new(),
@@ -181,14 +181,14 @@ pub fn parse_kernel_config(
     }
 }
 
-/// Reads a parsed kernel-config tree into a [`KernelRequest`]: `name` (string),
+/// Reads a parsed kernel-config tree into a [`DirectiveKernelRequest`]: `name` (string),
 /// `tags` and `capabilities` (string arrays), plus the format/raw provenance.
 pub fn kernel_request_of(
     config: &dyn Reflect,
     format: &str,
     raw: &str,
-) -> Result<KernelRequest, MdRouterKernelError> {
-    let mut request = KernelRequest {
+) -> Result<DirectiveKernelRequest, MdRouterKernelError> {
+    let mut request = DirectiveKernelRequest {
         name: None,
         tags: Vec::new(),
         capabilities: Vec::new(),
@@ -255,7 +255,7 @@ fn spec_meta_strings(metadata: &EntityMap, key: &str) -> Vec<String> {
 /// match first, then the request's tags in declared order matched against each
 /// spec's `metadata.tags`, then likewise for capabilities against
 /// `metadata.capabilities`. Returns the selected spec's name.
-pub fn select_spec(specs: &[KernelSpec], request: &KernelRequest) -> Option<String> {
+pub fn select_spec(specs: &[KernelSpec], request: &DirectiveKernelRequest) -> Option<String> {
     if let Some(name) = &request.name {
         if let Some(spec) = specs.iter().find(|s| s.name == *name) {
             return Some(spec.name.clone());

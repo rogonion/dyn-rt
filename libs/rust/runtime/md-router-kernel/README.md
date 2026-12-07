@@ -22,6 +22,7 @@ value = "ada"
 
 - The info string tags a fence: ` ```toml dynrt.<key> ` (space form) or url-like ` ```toml?dynrt=<key> `. First token = format (`toml` primary; `json`/`yaml` secondary via crate features), literal = payload. Plain fences are ordinary code. `<!--dynrt-directive-->` comments are optional annotations.
 - **Only the first `dynrt.md-router-kernel.config` snippet is processed** (first-come-first-serve; later same-tag blocks ignored). It is a **superset of the kernelspec shape**: `name`, `display_name`, `language`, plus `tags` / `capabilities` / `metadata`.
+- The config directive's data shape is [`DirectiveKernelRequest`](src/domain/kernel.rs) (serde `Serialize`/`Deserialize`). `adapters::directive_serde` constructs and (de)serializes it: `to_fence` / `to_fence_url` render an instance as a tagged fence (toml primary, json/yaml via features), `from_cell` / `from_payload` parse markdown/payload back into the typed shape. Format crates are imported only there (ADR 0002/0003). Each kernel's own directive shape gets its own def type — this is md-router-kernel's, not a shared utility.
 
 ## Proxying (the whole point)
 

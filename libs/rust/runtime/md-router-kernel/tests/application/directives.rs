@@ -9,7 +9,7 @@ use dyn_rt_md_router_kernel::application::kernel::{
     extract_cell, kernel_request_of, parse_code_info, parse_comment_marker, parse_kernel_config,
     select_spec,
 };
-use dyn_rt_md_router_kernel::domain::kernel::KernelRequest;
+use dyn_rt_md_router_kernel::domain::kernel::DirectiveKernelRequest;
 use dyn_rt_reflect::entity_map;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -290,14 +290,14 @@ fn select_spec_cases() {
             },
         },
     ];
-    let req = |name: Option<&str>, tags: &[&str], caps: &[&str]| KernelRequest {
+    let req = |name: Option<&str>, tags: &[&str], caps: &[&str]| DirectiveKernelRequest {
         name: name.map(str::to_string),
         tags: tags.iter().map(|s| s.to_string()).collect(),
         capabilities: caps.iter().map(|s| s.to_string()).collect(),
         format: "toml".to_string(),
         raw: String::new(),
     };
-    let test_data: Vec<(&str, KernelRequest, &str)> = vec![
+    let test_data: Vec<(&str, DirectiveKernelRequest, &str)> = vec![
         ("name match", req(Some("echo"), &[], &[]), "echo"),
         (
             "name wins over tags",

@@ -13,6 +13,9 @@ pub enum MdRouterKernelError {
     /// The kernel-configuration snippet could not be parsed as its declared
     /// format (toml/json/yaml).
     ConfigParse { format: String, message: String },
+    /// A directive definition could not be SERIALIZED as its declared format
+    /// (toml/json/yaml) in adapters::directive_serde.
+    DirectiveSerialize { format: String, message: String },
     /// No kernelspec matches the cell's kernel request and no default kernel
     /// is configured.
     NoMatchingKernel { message: String },
@@ -34,6 +37,9 @@ impl fmt::Display for MdRouterKernelError {
             MdRouterKernelError::Directive { message } => write!(f, "directive error: {message}"),
             MdRouterKernelError::ConfigParse { format, message } => {
                 write!(f, "kernel config parse error ({format}): {message}")
+            }
+            MdRouterKernelError::DirectiveSerialize { format, message } => {
+                write!(f, "directive serialize error ({format}): {message}")
             }
             MdRouterKernelError::NoMatchingKernel { message } => {
                 write!(f, "no kernelspec matches the kernel request: {message}")

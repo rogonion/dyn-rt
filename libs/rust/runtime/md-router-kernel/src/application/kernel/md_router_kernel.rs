@@ -20,7 +20,9 @@ use dyn_rt_jupyter_server::domain::server::{
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
-use crate::domain::kernel::{KernelRequest, KernelRouter, PROXY_CHAIN_KEY, PROXY_STAMP_KEY};
+use crate::domain::kernel::{
+    DirectiveKernelRequest, KernelRouter, PROXY_CHAIN_KEY, PROXY_STAMP_KEY,
+};
 use crate::error::MdRouterKernelError;
 
 use super::directives::{extract_cell, kernel_request_of, parse_kernel_config, select_spec};
@@ -79,7 +81,7 @@ impl MdRouterKernel {
     /// then tags, then capabilities against the server's specs; falls back to
     /// the configured default kernel. Refuses to route to the md router kernel's own
     /// spec (recursion guard).
-    fn resolve_target(&self, request: &KernelRequest) -> Result<String, ServerError> {
+    fn resolve_target(&self, request: &DirectiveKernelRequest) -> Result<String, ServerError> {
         // recursion guard first: naming the md router kernel's own spec is refused
         // outright, whether or not the server lists it
         if request.name.as_deref() == Some(KERNEL_SPEC_NAME) {
