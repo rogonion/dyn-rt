@@ -10,6 +10,12 @@
 //! key = "$.refs.add"
 //! ```
 //!
+//! Naming note: the tag is namespaced under the PROVIDER's own name, NOT under
+//! `dynrt.reference-router-kernel.lookup.*` — the router owns only
+//! `dynrt.reference-router-kernel.lookup` itself. A db_type label like
+//! `jsonpath` describes a key FORMAT, and different providers can serve the
+//! same format in different contexts, so the provider labels itself.
+//!
 //! The provider is a `JsonPathRegistry<Reference>`: register a pattern ->
 //! reference, and `find` matches the lookup `key` against the registered
 //! patterns via the lineage index. The pattern grammar belongs to

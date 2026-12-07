@@ -18,6 +18,12 @@
 //! key = "$.refs.add"
 //! ```
 //!
+//! Provider tags are namespaced under the PROVIDER's own name, not under
+//! `dynrt.reference-router-kernel.lookup.*`: the router owns only the
+//! `reference-router-kernel.lookup` snippet itself, because a db_type label
+//! (e.g. `jsonpath`) is just a key format that different providers can serve
+//! in different contexts.
+//!
 //! The router resolves the reference and, for `op = "run"`, re-routes the
 //! referenced code/cell to a kernel through the server's `KernelRouter`.
 
