@@ -214,7 +214,7 @@ impl KernelBackend for EchoKernel {
         let text = cell
             .instructions
             .iter()
-            .find(|d| d.key == "echo")
+            .find(|d| d.key.domain == "echo")
             .map(|d| d.value.clone())
             .unwrap_or_else(|| exec.code.clone());
         let stream = Message {

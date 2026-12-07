@@ -14,11 +14,10 @@
 
 use std::sync::Mutex;
 
-use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_jsonpath::{
     JsonPathRegistry, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, parse_path,
 };
-use dyn_rt_md_router_kernel::application::kernel::extract_cell;
+use dyn_rt_md_directives::application::extract_directives;
 use dyn_rt_reference_router_kernel::domain::kernel::{Reference, ReferenceProvider};
 use dyn_rt_reference_router_kernel::error::ReferenceRouterError;
 use dyn_rt_reflect::{Reflect, as_map, box_reflect};
@@ -94,14 +93,13 @@ impl ReferenceProvider for JsonPathReferenceIndex {
 
     fn find(&self, code: &str) -> Result<Option<Reference>, ReferenceRouterError> {
         // the provider recognizes its OWN tag in the raw cell markdown
-        let parser = ComrakParser::new();
-        let cell = extract_cell(&parser, code).map_err(|err| ReferenceRouterError::Markdown {
-            message: err.to_string(),
-        })?;
-        let directive = cell
-            .instructions
+        let directives =
+            extract_directives(code).map_err(|err| ReferenceRouterError::Markdown {
+                message: err.to_string(),
+            })?;
+        let directive = directives
             .iter()
-            .find(|d| d.key == LOOKUP_KEY)
+            .find(|d| d.key.domain == LOOKUP_KEY)
             .ok_or_else(|| ReferenceRouterError::LookupParse {
                 message: format!("no dynrt.{LOOKUP_KEY} snippet in cell"),
             })?;

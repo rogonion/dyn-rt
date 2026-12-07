@@ -10,28 +10,27 @@ readme = "README.md"
 
 [features]
 # kernel-config snippet formats the md router kernel can parse (via reflect's deser
-# helpers). toml is primary; json/yaml secondary. The same features also enable the
-# serde format crates in src/adapters/directive_serde.rs (serializing directive
-# definition shapes to/from payload text).
+# helpers), forwarded to dyn-rt-md-directives' payload (de)serialization. toml is
+# primary; json/yaml secondary. The format crates themselves live ONLY in
+# dyn-rt-md-directives' adapters (ADR 0002/0003) — this crate never imports them.
 default = ["toml"]
-toml = ["dep:toml", "dyn-rt-reflect/serde-toml"]
-yaml = ["dep:serde_yaml", "dyn-rt-reflect/serde-yaml"]
-json = ["dep:serde_json", "dyn-rt-reflect/serde-json"]
+toml = ["dyn-rt-reflect/serde-toml", "dyn-rt-md-directives/toml"]
+yaml = ["dyn-rt-reflect/serde-yaml", "dyn-rt-md-directives/yaml"]
+json = ["dyn-rt-reflect/serde-json", "dyn-rt-md-directives/json"]
 
 [dependencies]
 dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
 dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
+dyn-rt-md-directives = { path = "../md-directives", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
 dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
-# serde derive only (ADR 0002: pure std-only-underneath helper, allowed in domain);
-# the format crates below are imported ONLY in src/adapters/directive_serde.rs
+# serde derive only (ADR 0002: pure std-only-underneath helper, allowed in domain)
+# — used by the DirectiveKernelRequest data shape
 serde = { version = "1", features = ["derive"] }
-toml = { version = "0.8", features = ["preserve_order"], optional = true }
-serde_json = { version = "1", features = ["preserve_order"], optional = true }
-serde_yaml = { version = "0.9", optional = true }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-md-directives = { path = "../md-directives" }
 dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
 dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }

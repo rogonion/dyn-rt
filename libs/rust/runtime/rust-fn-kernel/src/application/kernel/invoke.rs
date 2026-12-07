@@ -5,8 +5,8 @@
 //! the snippet, `type = "invocation"` calls another registered fn (nested
 //! `arguments`) for the native value.
 
-use dyn_rt_md_router_kernel::application::kernel::extract_cell;
-use dyn_rt_md_router_kernel::domain::kernel::CellDirectives;
+use dyn_rt_md_directives::application::with_parsed_directives;
+use dyn_rt_md_directives::domain::Directive;
 use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
 
 use crate::domain::kernel::{ARG_TYPE_INVOCATION, ARG_TYPE_VALUE, INVOKE_KEY, InvokeSpec};
@@ -14,12 +14,10 @@ use crate::error::RustFnError;
 
 use super::registry::FnRegistry;
 
-/// Finds the invoke instruction in an extracted cell (the
+/// Finds the invoke instruction in a cell's extracted directives (the
 /// `dynrt.rust-fn-kernel.invoke` fenced block), if any.
-pub fn find_invoke(
-    cell: &CellDirectives,
-) -> Option<&dyn_rt_md_router_kernel::domain::kernel::Directive> {
-    cell.instructions.iter().find(|d| d.key == INVOKE_KEY)
+pub fn find_invoke(directives: &[Directive]) -> Option<&Directive> {
+    directives.iter().find(|d| d.key.domain == INVOKE_KEY)
 }
 
 /// Extracts the cell's invoke instruction from raw code markdown and parses
@@ -28,10 +26,11 @@ pub fn parse_invoke_code(
     parser: &dyn_rt_comrak_markdown::adapters::comrak::ComrakParser,
     code: &str,
 ) -> Result<InvokeSpec, RustFnError> {
-    let cell = extract_cell(parser, code).map_err(|err| RustFnError::Markdown {
-        message: err.to_string(),
-    })?;
-    let directive = find_invoke(&cell).ok_or_else(|| RustFnError::InvokeParse {
+    let directives = with_parsed_directives(parser, code, |_root, directives| directives.to_vec())
+        .map_err(|err| RustFnError::Markdown {
+            message: err.to_string(),
+        })?;
+    let directive = find_invoke(&directives).ok_or_else(|| RustFnError::InvokeParse {
         message: format!("no dynrt.{INVOKE_KEY} snippet in cell"),
     })?;
     parse_invoke(&directive.format, &directive.value)

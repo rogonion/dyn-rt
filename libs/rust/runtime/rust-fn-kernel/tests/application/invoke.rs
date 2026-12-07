@@ -3,7 +3,7 @@
 //! invocation).
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
-use dyn_rt_md_router_kernel::application::kernel::extract_cell;
+use dyn_rt_md_directives::application::with_parsed_directives;
 use dyn_rt_reflect::{Reflect, entity_map};
 use dyn_rt_rust_fn_kernel::application::kernel::{
     find_invoke, parse_invoke, parse_invoke_code, resolve_arguments, resolve_invoke,
@@ -90,9 +90,10 @@ fn parse_invoke_cases() {
             || {
                 let parser = ComrakParser::new();
                 let code = "```toml dynrt.rust-fn-kernel.invoke\nfn_name = \"add\"\n```\n";
-                let cell = extract_cell(&parser, code).unwrap();
-                let found = find_invoke(&cell)
-                    .map(|d| format!("{}:{}", d.format, d.key))
+                let directives =
+                    with_parsed_directives(&parser, code, |_root, ds| ds.to_vec()).unwrap();
+                let found = find_invoke(&directives)
+                    .map(|d| format!("{}:{}", d.format, d.key.to_tag_string()))
                     .unwrap_or_default();
                 let spec = parse_invoke_code(&parser, code).unwrap();
                 format!("{}|{}", found, spec.fn_name)

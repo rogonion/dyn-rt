@@ -35,10 +35,16 @@
 //! to proxy again, so loops cannot form even across distributed instances.
 //! `<!--dynrt-directive-->` HTML comments are optional annotations.
 //!
+//! The generic directive machinery (tag grammar, comrak extraction into a
+//! `DirectiveManager`, serde payload adapter) lives in `dyn-rt-md-directives`;
+//! this crate adds only its own kernel-config key/request shape on top.
+//!
 //! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
-//! - `domain/kernel.rs` — the directive model + the `KernelRouter` port.
-//! - `application/kernel/` — directive extraction (a comrak `PostProcessor`)
-//!   and the `MdRouterKernel` `KernelBackend` proxy implementation.
+//! - `domain/kernel.rs` — the `KERNEL_CONFIG_KEY`, the `DirectiveKernelRequest`
+//!   data shape, and the `KernelRouter` port.
+//! - `application/kernel/` — folding `dyn-rt-md-directives`' extracted directives
+//!   into `CellDirectives` and the `MdRouterKernel` `KernelBackend` proxy
+//!   implementation.
 //! - `adapters/kernel.rs` — `ServerKernelRouter`, `MdRouterKernelProvisioner`, and
 //!   `compose_in_process_server` wiring for a jupyter-server.
 

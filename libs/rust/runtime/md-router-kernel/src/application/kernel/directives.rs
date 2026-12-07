@@ -1,158 +1,48 @@
-//! Directive extraction (ADR 0018): the comrak-markdown `PostProcessor` that
-//! walks a parsed code-cell tree and collects dyn-rt directives. Fenced blocks
-//! tagged in their info string (```` ```toml dynrt.<key> ```` or url-like
-//! ```` ```toml?dynrt=<key> ````) carry directive payloads — the tag is the true
-//! determiner; the `<!--dynrt-directive-->` / `<!--dynrt-kernel-request-->`
-//! HTML comments are optional annotations. The md router kernel processes ONLY the
-//! first kernel-configuration snippet (`dynrt.md-router-kernel.config`,
-//! first-come-first-serve); instruction directives are forwarded raw (the
-//! backend handler reads them from the AST).
+//! Cell-directive extraction for the md router kernel (ADR 0018): the generic
+//! machinery (tag grammar, comrak `PostProcessor` extraction, `DirectiveManager`)
+//! lives in `dyn-rt-md-directives`; here we only fold the extracted directives
+//! into md-router-kernel's own [`CellDirectives`]: the FIRST
+//! `dynrt.md-router-kernel.config` snippet becomes the kernel request
+//! (first-come-first-serve; later same-tag snippets are ignored), everything
+//! else is an instruction directive passed through raw.
 
-use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue, PostProcessor};
+use dyn_rt_comrak_markdown::domain::MarkdownParser;
 use dyn_rt_jupyter_server::domain::server::KernelSpec;
 use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
 
-use crate::domain::kernel::{
-    CellDirectives, DIRECTIVE_ENVELOPE_MARKER, DIRECTIVE_INFO_PREFIX, DIRECTIVE_INFO_QUERY,
-    Directive, DirectiveKernelRequest, KERNEL_CONFIG_KEY, KERNEL_REQUEST_MARKER,
-};
+use crate::domain::kernel::{CellDirectives, DirectiveKernelRequest, KERNEL_CONFIG_KEY};
 use crate::error::MdRouterKernelError;
 
-/// The `PostProcessor` collecting a cell's [`CellDirectives`]. The info-string
-/// tag on a fenced block is the true determiner: any `dynrt.`-tagged fence
-/// counts wherever it appears — the `<!--dynrt-directive-->` /
-/// `<!--dynrt-kernel-request-->` HTML comments are optional annotations only
-/// (see [`parse_comment_marker`]). The FIRST `dynrt.md-router-kernel.config` fence is
-/// the kernel request (first-come-first-serve, one per cell); later ones
-/// demote to instruction directives.
-#[derive(Debug, Default)]
-pub struct DirectiveCollector {
-    /// The collected cell directives.
-    pub cell: CellDirectives,
-}
-
-impl PostProcessor for DirectiveCollector {
-    fn process_node<'a>(&mut self, _arena: &'a Arena<AstNode<'a>>, node: &'a AstNode<'a>) {
-        let data = node.data.borrow();
-        if let NodeValue::CodeBlock(block) = &data.value {
-            self.visit_code_block(&block.info, &block.literal);
-        }
-    }
-}
-
-impl DirectiveCollector {
-    /// Handles a fenced code block: if its info string tags a dyn-rt
-    /// directive, record it — the first kernel-config block becomes the
-    /// kernel request, everything else is an instruction directive.
-    fn visit_code_block(&mut self, info: &str, literal: &str) {
-        let Some((format, key)) = parse_code_info(info) else {
-            return;
-        };
-        if key == KERNEL_CONFIG_KEY {
-            // first-come-first-serve: only the FIRST kernel-config snippet is
-            // processed; later ones with the same tag are ignored
-            if self.cell.kernel_request.is_none() {
-                self.cell.kernel_request = Some(DirectiveKernelRequest {
-                    name: None,
-                    tags: Vec::new(),
-                    capabilities: Vec::new(),
-                    format,
-                    raw: literal.trim_end().to_string(),
-                });
-            }
-            return;
-        }
-        self.cell.instructions.push(Directive {
-            key,
-            format,
-            value: literal.trim_end().to_string(),
-        });
-    }
-}
-
-/// Reads an HTML comment literal as a section marker: the inner text (between
-/// `<!--` and `-->`) must be exactly a marker (`dynrt-directive` /
-/// `dynrt-kernel-request`); anything else is not a marker.
-pub fn parse_comment_marker(literal: &str) -> Option<&'static str> {
-    let trimmed = literal.trim();
-    let inner = trimmed.strip_prefix("<!--")?.strip_suffix("-->")?;
-    match inner.trim() {
-        DIRECTIVE_ENVELOPE_MARKER => Some(DIRECTIVE_ENVELOPE_MARKER),
-        KERNEL_REQUEST_MARKER => Some(KERNEL_REQUEST_MARKER),
-        _ => None,
-    }
-}
-
-/// Parses a fenced block's info string into `(format, directive key)`. The
-/// first whitespace-separated token is the format (`toml` / `json` / …);
-/// the rest must tag the block as dyn-rt, either as a `dynrt.<key>` token
-/// (```` ```toml dynrt.rust-fn-kernel.invoke ````) or url-like
-/// (```` ```toml?dynrt=rust-fn-kernel.invoke ````). Plain info strings are not
-/// directives.
-pub fn parse_code_info(info: &str) -> Option<(String, String)> {
-    let trimmed = info.trim();
-    let first = trimmed.split_whitespace().next().unwrap_or("");
-    // the format token ends at whitespace or at a url-like `?` query
-    let (format, query) = match first.split_once('?') {
-        Some((format, query)) => (format, query),
-        None => (first, ""),
-    };
-    let rest = &trimmed[first.len()..];
-    if format.is_empty() {
-        return None;
-    }
-    // url-like `dynrt=<key>` query param (in the first token's query or later)
-    let haystack = if query.is_empty() { rest } else { query };
-    if let Some(pos) = haystack.find(DIRECTIVE_INFO_QUERY) {
-        let after = &haystack[pos + DIRECTIVE_INFO_QUERY.len()..];
-        let key: String = after
-            .chars()
-            .take_while(|c| !c.is_whitespace() && *c != '&')
-            .collect();
-        if !key.is_empty() {
-            return Some((format.to_string(), key));
-        }
-    }
-    // space-separated `dynrt.<key>` token
-    for token in rest.split_whitespace() {
-        if let Some(key) = token.strip_prefix(DIRECTIVE_INFO_PREFIX) {
-            if !key.is_empty() {
-                return Some((format.to_string(), key.to_string()));
-            }
-        }
-    }
-    None
-}
-
-/// Parses `code` (a code cell's markdown) and runs `f` with the AST root and
-/// the extracted [`CellDirectives`]. The arena stays alive for the whole
-/// call, so `f` may walk the AST (that is how handlers receive it).
-pub fn with_parsed_cell<R>(
-    parser: &dyn MarkdownParser,
-    code: &str,
-    f: impl for<'a> FnOnce(&'a AstNode<'a>, &CellDirectives) -> R,
-) -> Result<R, MdRouterKernelError> {
-    let arena: Arena<AstNode> = Arena::new();
-    let mut collector = DirectiveCollector::default();
-    let root = dyn_rt_comrak_markdown::application::parse_with(
-        parser,
-        &arena,
-        code,
-        &mut [&mut collector],
-    )
-    .map_err(|err| MdRouterKernelError::Markdown {
-        message: err.to_string(),
-    })?;
-    Ok(f(root, &collector.cell))
-}
-
-/// Parses `code` and extracts its [`CellDirectives`] (AST dropped; use
-/// [`with_parsed_cell`] when the AST itself is needed).
+/// Parses `code` (a code cell's markdown) and folds the extracted directives into
+/// a [`CellDirectives`]: the first `dynrt.md-router-kernel.config` snippet is the
+/// kernel request (format/raw provenance kept); every other directive is an
+/// instruction, in document order.
 pub fn extract_cell(
     parser: &dyn MarkdownParser,
     code: &str,
 ) -> Result<CellDirectives, MdRouterKernelError> {
-    with_parsed_cell(parser, code, |_root, cell| cell.clone())
+    dyn_rt_md_directives::application::with_parsed_directives(parser, code, |_root, directives| {
+        let mut cell = CellDirectives::default();
+        for directive in directives {
+            if directive.key.domain == KERNEL_CONFIG_KEY {
+                // first-come-first-serve: only the FIRST kernel-config snippet is
+                // processed; later ones with the same tag are ignored
+                if cell.kernel_request.is_none() {
+                    cell.kernel_request = Some(DirectiveKernelRequest {
+                        name: None,
+                        tags: Vec::new(),
+                        capabilities: Vec::new(),
+                        format: directive.format.clone(),
+                        raw: directive.value.clone(),
+                    });
+                }
+                continue;
+            }
+            cell.instructions.push(directive.clone());
+        }
+        cell
+    })
+    .map_err(MdRouterKernelError::from)
 }
 
 /// Parses a kernel-config snippet as its declared format into a reflect-able
@@ -224,15 +114,18 @@ pub fn kernel_request_of(
 
 /// Folds a cell's directives into the `EntityMap` handlers receive: the parsed
 /// kernel config tree under `kernel` (when the cell declares a kernel
-/// request), plus each instruction directive's raw payload under its full key
-/// (last occurrence wins).
+/// request), plus each instruction directive's raw payload under its full
+/// canonical key (last occurrence wins).
 pub fn directives_map(cell: &CellDirectives, kernel_config: Option<Box<dyn Reflect>>) -> EntityMap {
     let mut map = EntityMap::new();
     if let Some(config) = kernel_config {
         map.insert("kernel", config);
     }
     for directive in &cell.instructions {
-        map.insert(&directive.key, box_reflect(directive.value.clone()));
+        map.insert(
+            &directive.key.to_tag_string(),
+            box_reflect(directive.value.clone()),
+        );
     }
     map
 }

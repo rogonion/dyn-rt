@@ -6,7 +6,7 @@
 //! parses provider-level content).
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
-use dyn_rt_md_router_kernel::application::kernel::extract_cell;
+use dyn_rt_md_directives::application::with_parsed_directives;
 use dyn_rt_reflect::{Reflect, as_map, box_reflect};
 
 use crate::domain::kernel::{LOOKUP_KEY, LookupSpec, OP_RESOLVE, OP_RUN};
@@ -31,13 +31,13 @@ pub fn parse_lookup(
     code: &str,
     default_db: Option<&str>,
 ) -> Result<LookupRequest, ReferenceRouterError> {
-    let cell = extract_cell(parser, code).map_err(|err| ReferenceRouterError::Markdown {
-        message: err.to_string(),
-    })?;
-    let lookup = cell
-        .instructions
+    let directives = with_parsed_directives(parser, code, |_root, directives| directives.to_vec())
+        .map_err(|err| ReferenceRouterError::Markdown {
+            message: err.to_string(),
+        })?;
+    let lookup = directives
         .iter()
-        .find(|d| d.key == LOOKUP_KEY)
+        .find(|d| d.key.domain == LOOKUP_KEY)
         .ok_or_else(|| ReferenceRouterError::LookupParse {
             message: format!("no dynrt.{LOOKUP_KEY} snippet in cell"),
         })?;

@@ -1,11 +1,18 @@
-//! Data-driven suite for src/adapters/directive_serde.rs (ADR 0004/0009):
-//! constructing DirectiveKernelRequest definitions and serializing to/from
-//! their directive markdown (toml primary, json/yaml via features, both tag
-//! forms), plus round-trips over the shared .ipynb fixtures.
+//! Data-driven suite for the DirectiveKernelRequest data shape's (de)serialization
+//! through the GENERIC directive machinery of dyn-rt-md-directives
+//! (`dyn_rt_md_directives::adapters::directive_serde`): constructing the def and
+//! serializing to/from directive markdown (toml primary, json/yaml via features,
+//! both tag forms), plus round-trips over the shared .ipynb fixtures. The
+//! md-router-kernel crate itself owns only the DirectiveKernelRequest shape and
+//! the KERNEL_CONFIG_KEY.
 
-use dyn_rt_md_router_kernel::adapters::directive_serde::{
-    from_cell, from_payload, to_fence, to_fence_url, to_payload,
+#[cfg(feature = "json")]
+use dyn_rt_md_directives::adapters::directive_serde::from_payload;
+use dyn_rt_md_directives::adapters::directive_serde::{
+    DirectiveExt, extract_first, fence_of, fence_url_of, to_payload,
 };
+use dyn_rt_md_directives::application::DirectiveManager;
+use dyn_rt_md_directives::domain::DirectiveKey;
 use dyn_rt_md_router_kernel::domain::kernel::{DirectiveKernelRequest, KERNEL_CONFIG_KEY};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -37,6 +44,19 @@ fn def() -> DirectiveKernelRequest {
     }
 }
 
+fn config_key() -> DirectiveKey {
+    DirectiveKey::parse(KERNEL_CONFIG_KEY).expect("valid key")
+}
+
+/// Parses cell markdown and extracts the first KERNEL_CONFIG_KEY directive cast
+/// to DirectiveKernelRequest (the from_cell equivalent via md-directives).
+fn from_cell(
+    code: &str,
+) -> Result<Option<DirectiveKernelRequest>, dyn_rt_md_directives::MdDirectivesError> {
+    let manager = DirectiveManager::from_code(code)?;
+    extract_first(&manager, KERNEL_CONFIG_KEY)
+}
+
 /// Compares two defs on their serde-relevant fields (format/raw are provenance).
 fn same_def(a: &DirectiveKernelRequest, b: &DirectiveKernelRequest) -> bool {
     a.name == b.name && a.tags == b.tags && a.capabilities == b.capabilities
@@ -44,23 +64,22 @@ fn same_def(a: &DirectiveKernelRequest, b: &DirectiveKernelRequest) -> bool {
 
 #[test]
 fn directive_serde_cases() {
+    #[allow(unused_mut)]
     let mut test_data: Vec<Case> = vec![
         case!(
-            || to_fence(KERNEL_CONFIG_KEY, &def(), "toml").unwrap(),
+            || fence_of(&config_key(), &def(), "toml").unwrap(),
             "```toml dynrt.md-router-kernel.config\nname = \"rust-fn\"\ntags = [\"fn\", \"local\"]\ncapabilities = [\"stream\"]\n```\n",
-            test_title = "to_fence renders the toml config directive (spaced tag form)"
+            test_title = "fence_of renders the toml config directive (spaced tag form)"
         ),
         case!(
-            || to_fence_url(KERNEL_CONFIG_KEY, &def(), "toml").unwrap(),
+            || fence_url_of(&config_key(), &def(), "toml").unwrap(),
             "```toml?dynrt=md-router-kernel.config\nname = \"rust-fn\"\ntags = [\"fn\", \"local\"]\ncapabilities = [\"stream\"]\n```\n",
-            test_title = "to_fence_url renders the url-like tag form"
+            test_title = "fence_url_of renders the url-like tag form"
         ),
         case!(
             || {
-                let fence = to_fence(KERNEL_CONFIG_KEY, &def(), "toml").unwrap();
-                let back = from_cell::<DirectiveKernelRequest>(&fence, KERNEL_CONFIG_KEY)
-                    .unwrap()
-                    .unwrap();
+                let fence = fence_of(&config_key(), &def(), "toml").unwrap();
+                let back = from_cell(&fence).unwrap().unwrap();
                 same_def(&def(), &back).to_string()
             },
             "true",
@@ -68,10 +87,8 @@ fn directive_serde_cases() {
         ),
         case!(
             || {
-                let fence = to_fence_url(KERNEL_CONFIG_KEY, &def(), "toml").unwrap();
-                let back = from_cell::<DirectiveKernelRequest>(&fence, KERNEL_CONFIG_KEY)
-                    .unwrap()
-                    .unwrap();
+                let fence = fence_url_of(&config_key(), &def(), "toml").unwrap();
+                let back = from_cell(&fence).unwrap().unwrap();
                 same_def(&def(), &back).to_string()
             },
             "true",
@@ -92,10 +109,7 @@ fn directive_serde_cases() {
         case!(
             || {
                 let code = "```toml dynrt.rust-fn-kernel.invoke\nfn_name = \"add\"\n```\n";
-                from_cell::<DirectiveKernelRequest>(code, KERNEL_CONFIG_KEY)
-                    .unwrap()
-                    .is_none()
-                    .to_string()
+                from_cell(code).unwrap().is_none().to_string()
             },
             "true",
             test_title = "from_cell with a different key present returns None"
@@ -103,10 +117,7 @@ fn directive_serde_cases() {
         case!(
             || {
                 let code = "no snippets at all\n";
-                from_cell::<DirectiveKernelRequest>(code, KERNEL_CONFIG_KEY)
-                    .unwrap()
-                    .is_none()
-                    .to_string()
+                from_cell(code).unwrap().is_none().to_string()
             },
             "true",
             test_title = "from_cell with no directives returns None"
@@ -114,32 +125,44 @@ fn directive_serde_cases() {
         case!(
             || {
                 let code = "```toml dynrt.md-router-kernel.config\nname = \n```\n";
-                from_cell::<DirectiveKernelRequest>(code, KERNEL_CONFIG_KEY)
+                from_cell(code)
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
-                    .contains("kernel config parse error (toml)")
+                    .contains("payload parse error (toml)")
                     .to_string()
             },
             "true",
-            test_title = "malformed payload is a ConfigParse error naming the format"
+            test_title = "malformed payload is a PayloadParse error naming the format"
         ),
         case!(
             || {
                 // fixture round-trip: parse the shared ipynb cell, re-render, re-parse
                 let (_id, code) = code_cell_of("echo-by-tags.ipynb");
-                let first = from_cell::<DirectiveKernelRequest>(&code, KERNEL_CONFIG_KEY)
-                    .unwrap()
-                    .unwrap();
-                let fence = to_fence(KERNEL_CONFIG_KEY, &first, "toml").unwrap();
-                let second = from_cell::<DirectiveKernelRequest>(&fence, KERNEL_CONFIG_KEY)
-                    .unwrap()
-                    .unwrap();
+                let first = from_cell(&code).unwrap().unwrap();
+                let fence = fence_of(&config_key(), &first, "toml").unwrap();
+                let second = from_cell(&fence).unwrap().unwrap();
                 format!("{}|{}", first.tags.join(","), same_def(&first, &second))
             },
             "demo|true",
             test_title =
                 "fixture cell (echo-by-tags.ipynb) parses, re-renders, re-parses identically"
+        ),
+        case!(
+            || {
+                // cast() on a directive extracted from a fixture cell, and the
+                // manager query used by the kernel (first config snippet wins)
+                let (_id, code) = code_cell_of("echo-by-name.ipynb");
+                let manager = DirectiveManager::from_code(&code).unwrap();
+                let req: DirectiveKernelRequest = manager
+                    .get(KERNEL_CONFIG_KEY)
+                    .expect("config directive")
+                    .cast()
+                    .expect("cast");
+                format!("{}|{}", req.name.unwrap(), req.capabilities.join(","))
+            },
+            "echo|stream",
+            test_title = "fixture echo-by-name.ipynb: manager.get(config key).cast::<DirectiveKernelRequest>()"
         ),
     ];
     #[cfg(feature = "json")]
@@ -167,10 +190,8 @@ fn directive_serde_cases() {
     #[cfg(feature = "yaml")]
     test_data.push(case!(
         || {
-            let fence = to_fence(KERNEL_CONFIG_KEY, &def(), "yaml").unwrap();
-            let back = from_cell::<DirectiveKernelRequest>(&fence, KERNEL_CONFIG_KEY)
-                .unwrap()
-                .unwrap();
+            let fence = fence_of(&config_key(), &def(), "yaml").unwrap();
+            let back = from_cell(&fence).unwrap().unwrap();
             same_def(&def(), &back).to_string()
         },
         "true",
@@ -178,7 +199,7 @@ fn directive_serde_cases() {
     ));
     let mut report = TestReport::new(
         "directive_serde_cases",
-        "md-router-kernel adapters directive_serde: DirectiveKernelRequest <-> directive markdown (src/adapters/directive_serde.rs)",
+        "md-router-kernel DirectiveKernelRequest <-> directive markdown via dyn-rt-md-directives' adapters::directive_serde (shape: src/domain/kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

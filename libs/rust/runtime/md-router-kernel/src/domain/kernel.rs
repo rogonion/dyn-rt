@@ -1,6 +1,9 @@
-//! md router kernel domain, kernel subdomain (ADR 0018): the dyn-rt directive model
-//! and the [`KernelRouter`] port. The md router kernel is a PURE PROXY: a code cell
-//! is markdown, and the first fenced block tagged in its info string
+//! md router kernel domain, kernel subdomain (ADR 0018): the md router kernel's own
+//! directive shapes and the [`KernelRouter`] port. The GENERIC directive machinery
+//! (tag grammar, extraction, `DirectiveManager`, serde adapter) lives in
+//! `dyn-rt-md-directives`; this crate only adds its own kernel-config key and
+//! request shape. The md router kernel is a PURE PROXY: a code cell is markdown,
+//! and the first fenced block tagged in its info string
 //! ```` ```toml dynrt.md-router-kernel.config ```` (or url-like ```` ```toml?dynrt=md-router-kernel.config ````)
 //! is the kernel configuration — a SUPERSET of the kernelspec shape (`name`,
 //! `display_name`, `language`, plus `tags` / `capabilities` / `metadata`).
@@ -8,32 +11,17 @@
 //! the server offers, and forwards the ORIGINAL request message to that
 //! kernel via the [`KernelRouter`]. Everything else in the cell is passed
 //! through untouched — the downstream kernel parses the markdown itself.
-//! `<!--dynrt-directive-->` / `<!--dynrt-kernel-request-->` HTML comments are
-//! optional annotations.
+//! `<!--dynrt-directive-->` HTML comments are optional annotations.
 
 use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelReply, KernelSpec};
 use dyn_rt_jupyter_server::error::ServerError;
+use dyn_rt_md_directives::domain::Directive;
 
-/// The optional HTML comment annotation marking the directive envelope:
-/// `<!--dynrt-directive-->`. Purely cosmetic — the info-string tags on fenced
-/// blocks are the true determiners.
-pub const DIRECTIVE_ENVELOPE_MARKER: &str = "dynrt-directive";
-
-/// The optional HTML comment annotation marking the kernel-request section:
-/// `<!--dynrt-kernel-request-->`. Purely cosmetic.
-pub const KERNEL_REQUEST_MARKER: &str = "dynrt-kernel-request";
-
-/// The directive key of the kernel-configuration fenced block,
+/// The directive key (domain) of the kernel-configuration fenced block,
 /// e.g. ```` ```toml dynrt.md-router-kernel.config ````. Only the FIRST such snippet
 /// in a cell is processed (first-come-first-serve).
 pub const KERNEL_CONFIG_KEY: &str = "md-router-kernel.config";
-
-/// The `dynrt.` marker in a fenced block's info string (`toml dynrt.<key>`).
-pub const DIRECTIVE_INFO_PREFIX: &str = "dynrt.";
-
-/// The url-like in-line marker variant (`toml?dynrt=<key>`).
-pub const DIRECTIVE_INFO_QUERY: &str = "dynrt=";
 
 /// Envelope metadata key the md router kernel stamps onto a forwarded message
 /// (`dynrt.proxied_by` = the proxying instance id). Any md-router-kernel instance
@@ -44,18 +32,6 @@ pub const PROXY_STAMP_KEY: &str = "dynrt.proxied_by";
 /// Envelope metadata key holding the chain of proxy instance ids that have
 /// already routed the message (`dynrt.proxy_chain`, a string array).
 pub const PROXY_CHAIN_KEY: &str = "dynrt.proxy_chain";
-
-/// One extracted instruction directive, in document order (forwarded raw —
-/// the md router kernel never interprets these).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Directive {
-    /// The full directive key after the `dynrt.` / `dynrt=` marker.
-    pub key: String,
-    /// The fenced block's format token (`toml` / `json` / `yaml` / …).
-    pub format: String,
-    /// The fenced block's literal (the payload).
-    pub value: String,
-}
 
 /// The kernel-request directive's data shape: which server kernelspec should
 /// execute the cell. Mirrors the kernelspec shape (superset): `name` matches
@@ -85,7 +61,8 @@ pub struct DirectiveKernelRequest {
 
 /// Everything the md router kernel extracts from one code cell: the kernel request
 /// (from the first `dynrt.md-router-kernel.config` snippet) plus the instruction
-/// directives (passed through, not interpreted).
+/// directives (passed through, not interpreted). The directives themselves are the
+/// generic [`dyn_rt_md_directives::domain::Directive`] type.
 #[derive(Debug, Default, Clone)]
 pub struct CellDirectives {
     /// The kernel request, if the cell declares one.
