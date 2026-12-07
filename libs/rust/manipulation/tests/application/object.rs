@@ -1,6 +1,6 @@
 //! Data-driven suite for src/application/object.rs (ADR 0004/0009): the
 //! `DynObject` entrypoint wrapper — text vs parsed-segment path inputs,
-//! borrowed vs owned source, schema attachment, get/set/delete/for_each.
+//! borrowed vs owned source, get/set/delete/for_each.
 
 use dyn_rt_jsonpath::{RecursiveDescentSegments, RegexPathTokenizer, parse_path};
 use dyn_rt_manipulation::application::{DynObject, are_equal};
@@ -137,7 +137,7 @@ fn dyn_object_cases() {
                 Ok(())
             }
             ObjectOp::Set(value) => {
-                crate::common::block_on(obj.set(case.path, &**value)).map_err(|e| e.to_string())?;
+                obj.set(case.path, &**value).map_err(|e| e.to_string())?;
                 Ok(())
             }
             ObjectOp::Delete => {
@@ -215,7 +215,7 @@ fn dyn_object_owned_source_case() {
     );
     report.begin_case("owned source: set then into_source returns the modified value");
     let mut obj = DynObject::owned(value_source());
-    match crate::common::block_on(obj.set("$.name", &json!("Carol"))) {
+    match obj.set("$.name", &json!("Carol")) {
         Ok(count) => {
             if count != 1 {
                 report.fail_case(format!("expected 1 set, got {count}"));

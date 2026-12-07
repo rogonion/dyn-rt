@@ -44,15 +44,15 @@ assert_eq!(obj.get("$..City[*]").unwrap().len(), 2);   // recursive descent
 
 ```rust
 let mut obj = DynObject::new(&mut doc);
-let n = block_on(obj.set("$.ID[0]", &box_reflect(7i64))).unwrap(); // 1 (set is async)
+let n = obj.set("$.ID[0]", &box_reflect(7i64)).unwrap(); // 1
 let n = obj.delete("$.ID[1]").unwrap();                  // 1
 // doc is now {"ID": [7], "Address": [...]}
 ```
 
-Attach a schema runtime to guide coercion on `set` (ADR 0014 — the converter
-registry is consulted at each concrete path; without one the default TypeInfo
-converter runs): `DynObject::new(&mut doc).with_runtime(&runtime)` (or
-per-call `set_with_runtime(path, value, Some(&runtime))`).
+On the `jupyter-server` branch `set` does **no conversion** and takes no
+runtime: the value is applied as-is and a type mismatch is an error.
+Registry-guided coercion is the schema layer's job (it wraps `set` with
+pre-converted values), so this example sets a native `i64` directly.
 
 ## for_each
 

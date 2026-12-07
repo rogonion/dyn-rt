@@ -10,7 +10,7 @@ use dyn_rt_jsonpath::{PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectRefMut};
 
 use super::{
-    convert_path_key, is_root_only, key_matches, resolve_index, selector_label, slice_indices,
+    is_root_only, key_matches, path_key_ref, resolve_index, selector_label, slice_indices,
 };
 use crate::domain::PathCursor;
 use crate::error::ManipulationError;
@@ -77,7 +77,7 @@ fn linear_delete(
         ReflectRefMut::Map(map) => match &segment.selector {
             PathSelector::Root => advance_delete(value, segments, cursor, count),
             PathSelector::Key(key) => {
-                let key_ref = convert_path_key(key, map.reflect_key_type_info())?;
+                let key_ref = path_key_ref(key);
                 if !map.reflect_contains_key(&*key_ref) {
                     // deleting a non-existent key: nothing to do
                     return Ok(());
@@ -119,7 +119,7 @@ fn linear_delete(
             PathSelector::Union(members) => {
                 for member in members {
                     if let PathSelector::Key(key) = &member.selector {
-                        let key_ref = convert_path_key(key, map.reflect_key_type_info())?;
+                        let key_ref = path_key_ref(key);
                         if !map.reflect_contains_key(&*key_ref) {
                             continue;
                         }

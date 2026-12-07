@@ -1,13 +1,12 @@
 //! Data-driven suite for src/application/set.rs (ADR 0004/0009): cases ported
-//! from go-json's object/set_test.go. The old schema-entity cases now run
-//! without a runtime (the TypeInfo fallback) — coercion/creation through a
-//! converter registry is covered by passing a `SchemaRuntime` (see the
-//! schema crate's own suites).
+//! from go-json's object/set_test.go. On this branch `set` does no conversion
+//! (that is the schema layer's job): values are applied as-is and a type
+//! mismatch is an error.
 
 use crate::common::*;
 use dyn_rt_jsonpath::{RegexPathTokenizer, parse_path};
 use dyn_rt_manipulation::application::{are_equal, set};
-use dyn_rt_reflect::Reflect;
+use dyn_rt_reflect::{Reflect, box_reflect};
 use dyn_rt_test_support::{TestReport, new_test_title};
 use serde_json::{Value, json};
 
@@ -26,7 +25,7 @@ struct SetCase {
 }
 
 macro_rules! set_case {
-    ($root:expr, $path:expr, $value:expr, $_schema:expr, $count:expr, $expected_root:expr $(, expect_error = $err:expr)? $(, render = $render:expr)? $(, test_title = $title:expr)?) => {
+    ($root:expr, $path:expr, $value:expr, $count:expr, $expected_root:expr $(, expect_error = $err:expr)? $(, render = $render:expr)? $(, test_title = $title:expr)?) => {
         SetCase {
             test_title: None $(.or(Some($title.to_string())))?,
             root: Box::new($root),
@@ -57,7 +56,6 @@ fn set_cases() {
             json!({ "a": 1 }),
             "$.a",
             json!("42"),
-            None,
             1,
             // map value type is any (json Value), so the string is stored as-is
             rv(json!({ "a": "42" })),
@@ -68,7 +66,6 @@ fn set_cases() {
             json!({ "a": 1 }),
             "$.b",
             json!("new"),
-            None,
             1,
             rv(json!({ "a": 1, "b": "new" })),
             test_title = "set creates a missing map entry"
@@ -78,7 +75,6 @@ fn set_cases() {
             json!([1, 2]),
             "$[0]",
             json!(9),
-            None,
             1,
             rv(json!([9, 2])),
             test_title = "set sequence index replaces in place"
@@ -88,7 +84,6 @@ fn set_cases() {
             json!([1]),
             "$[1]",
             json!(2),
-            None,
             1,
             rv(json!([1, 2])),
             test_title = "set at index == length appends"
@@ -98,44 +93,41 @@ fn set_cases() {
             json!([0]),
             "$[3]",
             json!(10),
-            None,
             1,
             rv(json!([0, null, null, 10])),
             test_title = "set past the end expands with defaults (go expansion)"
         ),
-        // set a struct field directly (TypeInfo fallback, no runtime)
+        // set a struct field directly with a native String value (no conversion:
+        // a json! string would be a shape mismatch now)
         set_case!(
             UserProfile::default(),
             "$.Name",
-            json!("amy"),
-            None,
+            box_reflect("amy".to_string()),
             1,
             UserProfile {
                 name: "amy".to_string(),
                 ..Default::default()
             },
             render = render_debug::<UserProfile>,
-            test_title = "set struct field via TypeInfo fallback (no runtime)"
+            test_title = "set struct field directly (native String value, no conversion)"
         ),
-        // descending through an empty Option (nilable field) errors without a
-        // converter registry to create the intermediate struct (ADR 0014)
+        // descending through an empty Option (nilable field) errors — no
+        // intermediate value is created
         set_case!(
             UserProfile::default(),
             "$.Address.ZipCode",
             json!("1234"),
-            None,
             0,
             UserProfile::default(),
             expect_error = "conversion failed",
             render = render_debug::<UserProfile>,
-            test_title = "set into an Option<String> field needs a converter registry (TypeInfo fallback cannot)"
+            test_title = "set into an empty Option<String> field errors (no intermediate creation)"
         ),
         // union set on a struct: both fields set
         set_case!(
             ComplexData::default(),
             "$.User['Name','Email']",
-            json!("x@y.z"),
-            None,
+            box_reflect("x@y.z".to_string()),
             2,
             ComplexData {
                 user: User {
@@ -153,7 +145,6 @@ fn set_cases() {
             json!([1, 2, 3, 4]),
             "$[::2]",
             json!(0),
-            None,
             2,
             rv(json!([0, 2, 0, 4])),
             test_title = "slice selector sets every second element (go $[::2])"
@@ -166,7 +157,6 @@ fn set_cases() {
             ]),
             "$..Name",
             json!("OneName"),
-            None,
             2,
             rv(json!([
                 { "User": { "Name": "OneName" } },
@@ -179,7 +169,6 @@ fn set_cases() {
             json!(1),
             "$",
             json!("root"),
-            None,
             1,
             rv(json!("root")),
             test_title = "set root replaces source (go Set root object)"
@@ -193,10 +182,9 @@ fn set_cases() {
             },
             "$.a",
             json!({ "x": 1 }),
-            None,
             0,
             String::new(),
-            expect_error = "convert",
+            expect_error = "conversion failed",
             test_title = "setting an object into an i64 map entry errors (go type mismatch)"
         ),
         // union with a negative index member sets first and last
@@ -204,7 +192,6 @@ fn set_cases() {
             json!([1, 2, 3]),
             "$[0,-1]",
             json!(99),
-            None,
             2,
             rv(json!([99, 2, 99])),
             test_title = "union set with negative index member sets first and last"
@@ -214,7 +201,6 @@ fn set_cases() {
             json!((0..5).map(|i| json!(i as i64)).collect::<Vec<Value>>()),
             "$[1, 2:4]",
             json!(9),
-            None,
             3,
             rv(json!([0, 9, 9, 9, 4])),
             test_title = "union set with slice member sets the expanded indices"
@@ -228,7 +214,6 @@ fn set_cases() {
             },
             "$.a",
             5i64,
-            None,
             1,
             {
                 let mut m = std::collections::HashMap::new();
@@ -242,7 +227,6 @@ fn set_cases() {
             std::collections::HashMap::<String, i64>::new(),
             "$.new_key",
             7i64,
-            None,
             1,
             {
                 let mut m = std::collections::HashMap::new();
@@ -267,7 +251,6 @@ fn set_cases() {
             ],
             "$[0].Name",
             "X".to_string(),
-            None,
             1,
             vec![
                 User {
@@ -288,7 +271,6 @@ fn set_cases() {
             [10i64, 20, 30],
             "$[1]",
             99i64,
-            None,
             1,
             [10i64, 99, 30],
             render = render_debug::<[i64; 3]>,
@@ -298,7 +280,6 @@ fn set_cases() {
             (1i64, "x".to_string(), true),
             "$.1",
             "y".to_string(),
-            None,
             1,
             (1i64, "y".to_string(), true),
             render = render_debug::<(i64, String, bool)>,
@@ -308,7 +289,6 @@ fn set_cases() {
             UserWithAddress::default(),
             "$.Address.City",
             "Mombasa".to_string(),
-            None,
             1,
             UserWithAddress {
                 name: String::new(),
@@ -331,7 +311,7 @@ fn set_cases() {
         report.begin_case(new_test_title!(case.test_title));
         let mut root = case.root.reflect_clone();
         let segments = parse_path(&RegexPathTokenizer, case.path);
-        let result = block_on(set(&mut *root, &segments, &*case.value, None));
+        let result = set(&mut *root, &segments, &*case.value);
         match (&case.expect_error, result) {
             (Some(fragment), Err(err)) => {
                 if !err.to_string().contains(fragment) {

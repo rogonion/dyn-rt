@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-manipulation"
-description = "dyn-rt manipulation module: get/set/delete over reflected data via JSONPath (application use cases over reflect; adapters parse string paths). Depends on reflect, path, schema."
+description = "dyn-rt manipulation module: get/set/delete over reflected data via JSONPath (application use cases over reflect; adapters parse string paths). Depends on reflect, jsonpath."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,6 @@ readme = "README.md"
 [dependencies]
 dyn-rt-reflect = { path = "../reflect", version = "2.0.0" }
 dyn-rt-jsonpath = { path = "../jsonpath", version = "2.0.0" }
-dyn-rt-schema = { path = "../schema", version = "2.0.0" }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }

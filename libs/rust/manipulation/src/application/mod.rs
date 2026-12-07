@@ -22,7 +22,6 @@ use std::any::TypeId;
 
 use dyn_rt_jsonpath::{PathSegment, PathSelector, RecursiveDescentSegments, SliceSelector};
 use dyn_rt_reflect::{Reflect, ReflectRef, ReflectRefMut, ReflectStruct, TypeInfo, box_reflect};
-use dyn_rt_schema::convert_by_type_info;
 
 use crate::error::ManipulationError;
 
@@ -252,26 +251,10 @@ pub(crate) fn construct_value(type_info: &TypeInfo) -> Option<Box<dyn Reflect>> 
     }
 }
 
-/// Converts a path key string into a map's key type via the default
-/// TypeInfo converter (port of go's `mapKey` conversion with a scalar node
-/// of the key type).
-pub(crate) fn convert_path_key(
-    key: &str,
-    key_type_info: &'static TypeInfo,
-) -> Result<Box<dyn Reflect>, ManipulationError> {
-    // string keys are the common case (JSON objects, map[string]...): direct
-    if key_type_info.type_id == std::any::TypeId::of::<String>() {
-        return Ok(Box::new(key.to_string()));
-    }
-    let source = box_reflect(key.to_string());
-    convert_by_type_info(&*source, key_type_info).map_err(|err| {
-        ManipulationError::ConversionFailed {
-            message: format!(
-                "convert map key {key:?} to type {} failed: {err}",
-                key_type_info.type_name
-            ),
-        }
-    })
+/// A path key string as a reflected map key. Manipulation does NO conversion
+/// (the schema layer owns that): the key is used as a plain string.
+pub(crate) fn path_key_ref(key: &str) -> Box<dyn Reflect> {
+    box_reflect(key.to_string())
 }
 
 /// Whether a reflected map key equals a path key string (keys render via

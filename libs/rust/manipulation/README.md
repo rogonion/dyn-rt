@@ -16,11 +16,10 @@ let mut doc = entity_map! {
 let mut obj = DynObject::new(&mut doc);
 assert_eq!(obj.get("$.ID[*]").unwrap().len(), 2);
 assert_eq!(obj.get("$..City[*]").unwrap().len(), 2);
-// set is async (a converter registry may execute):
 // block_on(obj.set("$.ID[0]", &box_reflect(7i64))).unwrap();
 obj.delete("$.ID[1]").unwrap();
 ```
 
-Full examples (negative indexes, unions, schema-guided set, for_each, complex pointer-nested structs): <https://github.com/rogonion/dyn-rt/blob/main/docs/examples/rust/manipulation.md>
+Full examples (negative indexes, unions, for_each, complex pointer-nested structs): [docs example](../../../docs/examples/rust/manipulation.md). Note: on the `jupyter-server` branch manipulation does no conversion and has no schema dependency — conversion/validation is the schema layer's job (it wraps `set` with pre-converted values).
 
 Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

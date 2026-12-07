@@ -2,7 +2,7 @@
 //! `get` / `set` / `delete` / `for_each` use cases (the Rust analogue of go's
 //! `object.Object` / js's `JSObject`, named `DynObject` because `Object`
 //! clashes with TypeScript's global `Object`). It wraps a source value —
-//! borrowed or owned — plus an optional schema runtime (converter registry
+//! borrowed or owned — with
 //! for `set` coercion), and accepts a JSONPath in any representation (text,
 //! parsed segment(s)), so callers do not have to parse paths themselves. It
 //! deliberately holds no result state (no last-error / result counters); a
@@ -13,7 +13,6 @@ use dyn_rt_jsonpath::{
     RecursiveDescentSegment, RecursiveDescentSegments, RegexPathTokenizer, parse_path,
 };
 use dyn_rt_reflect::Reflect;
-use dyn_rt_schema::SchemaRuntime;
 
 use super::{delete, for_each, get, set};
 use crate::error::ManipulationError;
@@ -101,13 +100,12 @@ impl PathInput<'_> {
     }
 }
 
-/// The manipulation entrypoint: a source value (borrowed or owned) plus an
-/// optional schema runtime, with `get` / `set` / `delete` / `for_each` methods
-/// taking a JSONPath in any [`PathInput`] representation. Thin wrapper over
-/// the pure application use cases.
+/// The manipulation entrypoint: a source value (borrowed or owned), with
+/// `get` / `set` / `delete` / `for_each` methods taking a JSONPath in any
+/// [`PathInput`] representation. Thin wrapper over the pure application use
+/// cases.
 pub struct DynObject<'a> {
     source: Source<'a>,
-    runtime: Option<&'a dyn SchemaRuntime>,
 }
 
 impl<'a> DynObject<'a> {
@@ -115,7 +113,6 @@ impl<'a> DynObject<'a> {
     pub fn new(source: &'a mut dyn Reflect) -> Self {
         DynObject {
             source: Source::Borrowed(source),
-            runtime: None,
         }
     }
 
@@ -123,7 +120,6 @@ impl<'a> DynObject<'a> {
     pub fn read_only(source: &'a dyn Reflect) -> Self {
         DynObject {
             source: Source::Shared(source),
-            runtime: None,
         }
     }
 
@@ -131,20 +127,7 @@ impl<'a> DynObject<'a> {
     pub fn owned(source: Box<dyn Reflect>) -> Self {
         DynObject {
             source: Source::Owned(source),
-            runtime: None,
         }
-    }
-
-    /// Attach a schema runtime (its converter registry guides `set` coercion).
-    pub fn with_runtime(mut self, runtime: &'a dyn SchemaRuntime) -> Self {
-        self.runtime = Some(runtime);
-        self
-    }
-
-    /// Attach an optional schema runtime.
-    pub fn with_runtime_opt(mut self, runtime: Option<&'a dyn SchemaRuntime>) -> Self {
-        self.runtime = runtime;
-        self
     }
 
     /// The wrapped source as a shared reference.
@@ -172,23 +155,11 @@ impl<'a> DynObject<'a> {
         get(self.source.as_reflect(), &segments)
     }
 
-    /// Set `value` at `path` (see [`set`]) using the attached schema runtime;
-    /// returns how many values were set.
-    pub async fn set<'p>(
+    /// Set `value` at `path` (see [`set`]); returns how many values were set.
+    pub fn set<'p>(
         &mut self,
         path: impl Into<PathInput<'p>>,
         value: &dyn Reflect,
-    ) -> Result<usize, ManipulationError> {
-        self.set_with_runtime(path, value, self.runtime).await
-    }
-
-    /// Set `value` at `path` with a per-call schema runtime (overrides the
-    /// attached one for this call; see [`set`]); returns how many values were set.
-    pub async fn set_with_runtime<'p>(
-        &mut self,
-        path: impl Into<PathInput<'p>>,
-        value: &dyn Reflect,
-        runtime: Option<&dyn SchemaRuntime>,
     ) -> Result<usize, ManipulationError> {
         let segments = path.into().resolve();
         let Some(source) = self.source.as_reflect_mut() else {
@@ -196,7 +167,7 @@ impl<'a> DynObject<'a> {
                 message: "cannot set on a read-only source (DynObject::read_only)".to_string(),
             });
         };
-        set(source, &segments, value, runtime).await
+        set(source, &segments, value)
     }
 
     /// Delete the value(s) at `path` (see [`delete`]); returns how many were deleted.

@@ -45,27 +45,3 @@ pub fn render_debug<T: std::fmt::Debug + 'static>(r: &dyn Reflect) -> String {
         None => render(r),
     }
 }
-
-/// Drive a future to completion with a no-op waker (std-only, same shape as
-/// notebook-runtime's test `block_on`; the set futures never pend on IO).
-pub fn block_on<F: std::future::Future>(future: F) -> F::Output {
-    use std::pin::Pin;
-    use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
-
-    fn clone_raw(_: *const ()) -> RawWaker {
-        RawWaker::new(std::ptr::null(), &VTABLE)
-    }
-    fn no_op(_: *const ()) {}
-    static VTABLE: RawWakerVTable = RawWakerVTable::new(clone_raw, no_op, no_op, no_op);
-
-    // SAFETY: the vtable functions never dereference the null data pointer.
-    let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
-    let mut cx = Context::from_waker(&waker);
-    let mut future = Box::pin(future);
-    loop {
-        match Pin::new(&mut future).poll(&mut cx) {
-            Poll::Ready(output) => return output,
-            Poll::Pending => std::thread::yield_now(),
-        }
-    }
-}

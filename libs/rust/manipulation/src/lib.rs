@@ -6,17 +6,18 @@
 //! - `application`: the `get` / `set` / `delete` use cases over
 //!   `&dyn Reflect` / `&mut dyn Reflect`, taking a parsed
 //!   [`dyn_rt_jsonpath::RecursiveDescentSegments`], plus [`DynObject`] — the
-//!   stateful entrypoint wrapper (borrowed or owned source, optional schema
-//!   runtime, JSONPath accepted as text or parsed segments)
+//!   stateful entrypoint wrapper (borrowed or owned source, JSONPath accepted
+//!   as text or parsed segments)
 //! - `adapters`: string-path entry points (parse via path's regex
 //!   tokenizer, then delegate to application)
 //!
-//! `set` is async and takes an optional [`dyn_rt_schema::SchemaRuntime`]: with
-//! one, the converter registry is consulted at each concrete path (ADR 0014);
-//! without one, schema's default TypeInfo converter coerces the value being
-//! set into the destination type (a JSON array into a typed sequence field
-//! appends element-wise). Missing map entries / sequence elements are created
-//! from the destination type's constructor / zero value.
+//! `set` coerces the value being set into the destination type with the
+//! default TypeInfo converter ([`convert_by_type_info`]; a JSON array into a
+//! typed sequence field appends element-wise). Missing map entries / sequence
+//! elements are created from the destination type's constructor / zero value.
+//! (On `main` an optional schema runtime could guide coercion per path; on
+//! this branch manipulation has no schema dependency — registry-guided
+//! conversion is schema's job and will wrap `set` with pre-converted values.)
 
 pub mod adapters;
 pub mod application;

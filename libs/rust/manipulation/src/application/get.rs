@@ -9,7 +9,7 @@ use dyn_rt_jsonpath::{PathSelector, RecursiveDescentSegments};
 use dyn_rt_reflect::{Reflect, ReflectRef};
 
 use super::{
-    children, convert_path_key, is_root_only, key_matches, resolve_index, selector_label,
+    children, is_root_only, key_matches, path_key_ref, resolve_index, selector_label,
     slice_indices, unwrap,
 };
 use crate::domain::PathCursor;
@@ -72,7 +72,7 @@ fn linear_get<'a>(
         PathSelector::Root => advance_get(value, segments, cursor),
         PathSelector::Key(key) => match value.reflect_ref() {
             ReflectRef::Map(map) => {
-                let key_ref = convert_path_key(key, map.reflect_key_type_info())?;
+                let key_ref = path_key_ref(key);
                 match map.reflect_get(&*key_ref) {
                     Some(entry) => advance_get(entry, segments, cursor),
                     None => Ok(Vec::new()),
@@ -180,7 +180,7 @@ fn union_select<'a>(
             for member in members {
                 match &member.selector {
                     PathSelector::Key(key) => {
-                        let key_ref = convert_path_key(key, map.reflect_key_type_info())?;
+                        let key_ref = path_key_ref(key);
                         if let Some(entry) = map.reflect_get(&*key_ref) {
                             selected.push(entry);
                         }

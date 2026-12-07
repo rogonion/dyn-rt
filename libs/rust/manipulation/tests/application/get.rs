@@ -189,7 +189,8 @@ fn get_cases() {
             expect_error = "unsupported",
             test_title = "index segment on an int-keyed map errors"
         ),
-        // map with int keys addressed by bracket key string: key converts
+        // map with int keys addressed by a string key: NO key conversion happens
+        // (that is the schema layer's job), so the string key simply doesn't match
         get_case!(
             {
                 let mut m = std::collections::HashMap::new();
@@ -197,10 +198,10 @@ fn get_cases() {
                 m
             },
             "$['3']",
-            [rv(json!("three"))],
-            test_title = "string path key coerced to int map key (go map key conversion)"
+            [],
+            test_title = "string key on int-keyed map does not match (no key conversion)"
         ),
-        // go: map key conversion failure (map[int] addressed by non-numeric key)
+        // non-numeric key on an int-keyed map: no match and no error either
         get_case!(
             {
                 let mut m: std::collections::HashMap<i64, String> =
@@ -210,8 +211,7 @@ fn get_cases() {
             },
             "$.not_an_int",
             [],
-            expect_error = "conversion failed",
-            test_title = "non-numeric key on int-keyed map fails conversion (go)"
+            test_title = "non-numeric key on int-keyed map: no match, no error (no key conversion)"
         ),
         // slice selector on a sequence
         get_case!(

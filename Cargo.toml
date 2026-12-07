@@ -7,6 +7,7 @@
 members = [
     "libs/rust/comrak-markdown",
     "libs/rust/jsonpath",
+    "libs/rust/manipulation",
     "libs/rust/reflect",
     "libs/rust/reflect-derive",
     "libs/rust/test-support",

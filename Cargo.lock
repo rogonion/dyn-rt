@@ -338,6 +338,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-manipulation"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-jsonpath",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-md-router-kernel"
 version = "2.0.0"
 dependencies = [
