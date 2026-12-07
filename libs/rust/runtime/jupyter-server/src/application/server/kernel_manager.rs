@@ -14,7 +14,7 @@ use dyn_rt_reflect::EntityMap;
 
 use crate::domain::server::{
     ExecutionContext, KernelBackend, KernelChannelBus, KernelManager, KernelModel,
-    KernelProvisioner, KernelReply,
+    KernelProvisioner, KernelReply, KernelSpec,
 };
 use crate::error::ServerError;
 
@@ -38,6 +38,8 @@ pub struct ActiveKernel {
 pub struct DefaultKernelManager {
     provisioner: Arc<dyn KernelProvisioner>,
     kernels: Arc<Mutex<HashMap<String, ActiveKernel>>>,
+    /// spec name -> kernel id, for start-or-get dispatch by name
+    by_name: Arc<Mutex<HashMap<String, String>>>,
 }
 
 impl DefaultKernelManager {
@@ -45,6 +47,7 @@ impl DefaultKernelManager {
         DefaultKernelManager {
             provisioner: Arc::from(provisioner),
             kernels: Arc::new(Mutex::new(HashMap::new())),
+            by_name: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -64,19 +67,38 @@ impl DefaultKernelManager {
 
     /// Dispatches one client message to the kernel: wraps execution requests in
     /// busy/idle status broadcasts, invokes the backend, forwards the reply.
+    /// The kernel is taken OUT of the registry while its backend runs, so a
+    /// backend that re-enters the manager (e.g. the md-kernel proxying to
+    /// another kernel) cannot deadlock on the registry lock.
     pub fn dispatch(
         &self,
         kernel_id: &str,
         request: Message,
         ctx: &ExecutionContext,
     ) -> Result<KernelReply, ServerError> {
-        let mut kernels = self.kernels.lock().expect("kernels lock");
-        let active = kernels
-            .get_mut(kernel_id)
-            .ok_or_else(|| ServerError::NotFound {
-                what: "kernel",
-                id: kernel_id.to_string(),
-            })?;
+        let mut active = {
+            let mut kernels = self.kernels.lock().expect("kernels lock");
+            kernels
+                .remove(kernel_id)
+                .ok_or_else(|| ServerError::NotFound {
+                    what: "kernel",
+                    id: kernel_id.to_string(),
+                })?
+        };
+        let result = Self::dispatch_active(&mut active, request, ctx);
+        self.kernels
+            .lock()
+            .expect("kernels lock")
+            .insert(kernel_id.to_string(), active);
+        result
+    }
+
+    /// The dispatch body over a checked-out kernel (registry lock NOT held).
+    fn dispatch_active(
+        active: &mut ActiveKernel,
+        request: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
         active.model.last_activity = system_date_iso8601();
         // kernel_info_request is answered by the server from the backend's
         // static info, without invoking the backend (protocol convention)
@@ -136,6 +158,10 @@ impl KernelManager for DefaultKernelManager {
             .lock()
             .expect("kernels lock")
             .insert(model.id.clone(), active);
+        self.by_name
+            .lock()
+            .expect("by_name lock")
+            .insert(name.to_string(), model.id.clone());
         Ok(model)
     }
 
@@ -192,6 +218,10 @@ impl KernelManager for DefaultKernelManager {
             what: "kernel",
             id: id.to_string(),
         })?;
+        self.by_name
+            .lock()
+            .expect("by_name lock")
+            .remove(&active.model.name);
         active.backend.shutdown(false)
     }
 
@@ -226,6 +256,41 @@ impl DefaultKernelManager {
             .inbox_tx
             .send(msg)
             .map_err(|e| ServerError::Adapter(e.to_string().into()))
+    }
+
+    /// The kernelspecs the provisioner offers.
+    pub fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        self.provisioner.list_specs()
+    }
+
+    /// Start-or-get: returns the id of the running kernel of spec `name`,
+    /// launching it first when needed.
+    pub fn kernel_id_for_name(&self, name: &str) -> Result<String, ServerError> {
+        if let Some(id) = self
+            .by_name
+            .lock()
+            .expect("by_name lock")
+            .get(name)
+            .cloned()
+        {
+            return Ok(id);
+        }
+        let model = self.start_kernel(name, None)?;
+        Ok(model.id)
+    }
+
+    /// Routes one client message to the kernel of spec `name` (starting it if
+    /// needed) — the server-side half of md-kernel proxying: the downstream
+    /// kernel is a normal server kernel, dispatched exactly like a
+    /// session-bound one.
+    pub fn dispatch_by_name(
+        &self,
+        name: &str,
+        request: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        let id = self.kernel_id_for_name(name)?;
+        self.dispatch(&id, request, ctx)
     }
 
     /// Drains pending client requests from a kernel's inbox (the in-process

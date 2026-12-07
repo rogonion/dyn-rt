@@ -13,11 +13,12 @@ pub enum MdKernelError {
     /// The kernel-configuration snippet could not be parsed as its declared
     /// format (toml/json/yaml).
     ConfigParse { format: String, message: String },
-    /// No handler is registered for the `dynrt:kernel` directive value and no
-    /// default handler exists.
-    NoHandler { kernel: String },
-    /// A directive handler failed while processing a cell.
-    Handler { message: String },
+    /// No kernelspec matches the cell's kernel request and no default kernel
+    /// is configured.
+    NoMatchingKernel { message: String },
+    /// The kernel request names the md-kernel's own spec — routing there
+    /// would recurse.
+    SelfRoute { name: String },
     /// An underlying adapter failed.
     Adapter(Box<dyn std::error::Error>),
 }
@@ -30,10 +31,12 @@ impl fmt::Display for MdKernelError {
             MdKernelError::ConfigParse { format, message } => {
                 write!(f, "kernel config parse error ({format}): {message}")
             }
-            MdKernelError::NoHandler { kernel } => {
-                write!(f, "no directive handler registered for kernel: {kernel}")
+            MdKernelError::NoMatchingKernel { message } => {
+                write!(f, "no kernelspec matches the kernel request: {message}")
             }
-            MdKernelError::Handler { message } => write!(f, "handler error: {message}"),
+            MdKernelError::SelfRoute { name } => {
+                write!(f, "md-kernel cannot route to its own spec: {name}")
+            }
             MdKernelError::Adapter(err) => write!(f, "md-kernel adapter failed: {err}"),
         }
     }

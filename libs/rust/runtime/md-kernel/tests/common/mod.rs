@@ -1,14 +1,18 @@
-//! Shared helpers for the md-kernel test suites (ADR 0009): test directive
-//! handlers and message-content readers.
+//! Shared helpers for the md-kernel test suites (ADR 0009): a stub
+//! [`KernelRouter`], a real downstream `KernelBackend` (echo), fixture
+//! loaders, and message-content readers.
 
-use dyn_rt_comrak_markdown::domain::{AstNode, NodeValue};
-use dyn_rt_jupyter_protocol::application::new_header;
+use std::sync::Mutex;
+
+use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
+use dyn_rt_jupyter_protocol::application::{new_header, parse_execute_request, reply_envelope};
 use dyn_rt_jupyter_protocol::domain::{Channel, Envelope, Message, msg};
-use dyn_rt_jupyter_server::domain::server::ExecutionContext;
-use dyn_rt_md_kernel::domain::kernel::{
-    DirectiveHandler, HandlerError, HandlerOutcome, StreamOutput,
+use dyn_rt_jupyter_server::domain::server::{
+    ExecutionContext, KernelBackend, KernelInfo, KernelReply, KernelSpec, LanguageInfo,
 };
-use dyn_rt_md_kernel::error::MdKernelError;
+use dyn_rt_jupyter_server::error::ServerError;
+use dyn_rt_md_kernel::application::kernel::extract_cell;
+use dyn_rt_md_kernel::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
 /// Reads a shared fixture from `libs/testdata/nbformat/` (ADR 0004 tier 2).
@@ -57,156 +61,188 @@ pub fn code_cell_of(fixture: &str) -> (String, String) {
     panic!("fixture {fixture} has no code cell");
 }
 
-/// A handler named `echo` (tags `demo`, capabilities `stream`): streams the
-/// `echo` instruction directive's payload (or the raw code) and returns an
-/// `execute_result` map.
-pub struct EchoHandler;
-
-impl DirectiveHandler for EchoHandler {
-    fn name(&self) -> &str {
-        "echo"
-    }
-
-    fn tags(&self) -> Vec<String> {
-        vec!["demo".to_string()]
-    }
-
-    fn capabilities(&self) -> Vec<String> {
-        vec!["stream".to_string()]
-    }
-
-    fn handle<'a>(
-        &mut self,
-        _ast: &'a AstNode<'a>,
-        directives: &EntityMap,
-        request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
-        _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, MdKernelError> {
-        let text = directives
-            .get_str("echo")
-            .map(str::to_string)
-            .unwrap_or_else(|| request.code.clone());
-        Ok(HandlerOutcome::result(
-            vec![StreamOutput {
-                name: "stdout".to_string(),
-                text: format!("{text}\n"),
-            }],
-            entity_map! {
-                "echoed" => text,
-            },
-        ))
-    }
+/// A stub [`KernelRouter`]: records every routed `(kernel_name, code)` pair
+/// and answers with a canned stream + execute_reply. Fails for the spec name
+/// `fail`.
+#[allow(dead_code)]
+pub struct StubRouter {
+    pub specs: Vec<KernelSpec>,
+    pub routed: Mutex<Vec<(String, String)>>,
 }
 
-/// A handler named `ast` (tags `inspect`): counts code blocks in the AST it
-/// is forwarded — proving the md kernel passes the parsed AST, not just the
-/// directive map.
-#[allow(dead_code)]
-pub struct AstHandler;
-
-impl DirectiveHandler for AstHandler {
-    fn name(&self) -> &str {
-        "ast"
-    }
-
-    fn tags(&self) -> Vec<String> {
-        vec!["inspect".to_string()]
-    }
-
-    fn handle<'a>(
-        &mut self,
-        ast: &'a AstNode<'a>,
-        _directives: &EntityMap,
-        _request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
-        _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, MdKernelError> {
-        let mut code_blocks = 0usize;
-        let mut dynrt_blocks = 0usize;
-        let mut stack: Vec<&AstNode> = vec![ast];
-        while let Some(node) = stack.pop() {
-            if let NodeValue::CodeBlock(block) = &node.data.borrow().value {
-                code_blocks += 1;
-                if block.info.contains("dynrt.") || block.info.contains("dynrt=") {
-                    dynrt_blocks += 1;
-                }
-            }
-            stack.extend(node.children());
+impl StubRouter {
+    /// Specs: `echo` (metadata tags `demo`, capabilities `stream`), `ast`
+    /// (metadata tags `inspect`), and `fail`.
+    #[allow(dead_code)]
+    pub fn new() -> Self {
+        StubRouter {
+            specs: vec![
+                KernelSpec {
+                    name: "echo".to_string(),
+                    display_name: "Echo".to_string(),
+                    language: "echo".to_string(),
+                    metadata: entity_map! {
+                        "tags" => vec!["demo".to_string()],
+                        "capabilities" => vec!["stream".to_string()],
+                    },
+                },
+                KernelSpec {
+                    name: "ast".to_string(),
+                    display_name: "Ast".to_string(),
+                    language: "ast".to_string(),
+                    metadata: entity_map! {
+                        "tags" => vec!["inspect".to_string()],
+                    },
+                },
+                KernelSpec {
+                    name: "fail".to_string(),
+                    display_name: "Fail".to_string(),
+                    language: "fail".to_string(),
+                    metadata: EntityMap::new(),
+                },
+            ],
+            routed: Mutex::new(Vec::new()),
         }
-        Ok(HandlerOutcome::streams(vec![StreamOutput {
-            name: "stdout".to_string(),
-            text: format!("code_blocks={code_blocks} dynrt_blocks={dynrt_blocks}\n"),
-        }]))
     }
 }
 
-/// A handler named `fail` that always errors.
+impl KernelRouter for StubRouter {
+    fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        Ok(self.specs.clone())
+    }
+
+    fn route(
+        &self,
+        kernel_name: &str,
+        message: Message,
+        _ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        if kernel_name == "fail" {
+            return Err(ServerError::Kernel {
+                message: "downstream kernel exploded".to_string(),
+            });
+        }
+        let content = message
+            .envelope
+            .content
+            .reflect_as_any()
+            .downcast_ref::<EntityMap>()
+            .expect("execute content map");
+        let exec = parse_execute_request(content)?;
+        self.routed
+            .lock()
+            .expect("routed lock")
+            .push((kernel_name.to_string(), exec.code));
+        let stream = Message {
+            envelope: reply_envelope(
+                &message.envelope,
+                msg::STREAM,
+                box_reflect(entity_map! {
+                    "name" => "stdout".to_string(),
+                    "text" => format!("proxied to {kernel_name}\n"),
+                }),
+            ),
+            channel: Channel::Iopub,
+        };
+        let reply = Message {
+            envelope: reply_envelope(
+                &message.envelope,
+                msg::EXECUTE_REPLY,
+                box_reflect(entity_map! {
+                    "status" => "ok".to_string(),
+                    "execution_count" => 1i64,
+                    "user_expressions" => EntityMap::new(),
+                }),
+            ),
+            channel: Channel::Shell,
+        };
+        Ok(KernelReply {
+            reply: Some(reply),
+            broadcasts: vec![stream],
+        })
+    }
+}
+
+/// A real downstream [`KernelBackend`] (kernelspec `echo`): parses the cell
+/// markdown itself and streams the `dynrt.echo` instruction payload — proving
+/// proxied kernels receive the full code and speak the normal port.
 #[allow(dead_code)]
-pub struct FailHandler;
+pub struct EchoKernel;
 
-impl DirectiveHandler for FailHandler {
-    fn name(&self) -> &str {
-        "fail"
+impl KernelBackend for EchoKernel {
+    fn info(&self) -> KernelInfo {
+        KernelInfo {
+            protocol_version: dyn_rt_jupyter_protocol::domain::PROTOCOL_VERSION.to_string(),
+            implementation: "echo-kernel".to_string(),
+            language_info: LanguageInfo {
+                name: "echo".to_string(),
+                version: "0.1".to_string(),
+                mimetype: "text/plain".to_string(),
+                file_extension: ".echo".to_string(),
+            },
+            banner: "echo kernel".to_string(),
+        }
     }
 
-    fn handle<'a>(
+    fn handle(
         &mut self,
-        _ast: &'a AstNode<'a>,
-        _directives: &EntityMap,
-        _request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
+        request: &Message,
         _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, MdKernelError> {
-        Ok(HandlerOutcome::error(HandlerError {
-            ename: "Boom".to_string(),
-            evalue: "fail handler exploded".to_string(),
-            traceback: vec!["line 1".to_string(), "line 2".to_string()],
-        }))
+    ) -> Result<KernelReply, ServerError> {
+        let content = request
+            .envelope
+            .content
+            .reflect_as_any()
+            .downcast_ref::<EntityMap>()
+            .ok_or_else(|| ServerError::InvalidRequest {
+                message: "execute_request content is not a map".to_string(),
+            })?;
+        let exec = parse_execute_request(content)?;
+        let parser = ComrakParser::new();
+        let cell = extract_cell(&parser, &exec.code).map_err(|err| ServerError::Kernel {
+            message: err.to_string(),
+        })?;
+        let text = cell
+            .instructions
+            .iter()
+            .find(|d| d.key == "echo")
+            .map(|d| d.value.clone())
+            .unwrap_or_else(|| exec.code.clone());
+        let stream = Message {
+            envelope: reply_envelope(
+                &request.envelope,
+                msg::STREAM,
+                box_reflect(entity_map! {
+                    "name" => "stdout".to_string(),
+                    "text" => format!("echo says: {text}\n"),
+                }),
+            ),
+            channel: Channel::Iopub,
+        };
+        let reply = Message {
+            envelope: reply_envelope(
+                &request.envelope,
+                msg::EXECUTE_REPLY,
+                box_reflect(entity_map! {
+                    "status" => "ok".to_string(),
+                    "execution_count" => 1i64,
+                    "user_expressions" => EntityMap::new(),
+                }),
+            ),
+            channel: Channel::Shell,
+        };
+        Ok(KernelReply {
+            reply: Some(reply),
+            broadcasts: vec![stream],
+        })
     }
-}
 
-/// A handler named `code-echo` that streams the ENTIRE code string it was
-/// forwarded, verbatim (newlines escaped) — proving the md kernel passes the
-/// whole markdown through untouched.
-#[allow(dead_code)]
-pub struct CodeEchoHandler;
-
-impl DirectiveHandler for CodeEchoHandler {
-    fn name(&self) -> &str {
-        "code-echo"
+    fn interrupt(&mut self) -> Result<(), ServerError> {
+        Ok(())
     }
 
-    fn handle<'a>(
-        &mut self,
-        _ast: &'a AstNode<'a>,
-        _directives: &EntityMap,
-        request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
-        _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, MdKernelError> {
-        Ok(HandlerOutcome::streams(vec![StreamOutput {
-            name: "stdout".to_string(),
-            text: format!("code={}\n", request.code.replace('\n', "\\n")),
-        }]))
-    }
-}
-
-/// A handler named `plain` for cells without a kernel request.
-pub struct PlainHandler;
-
-impl DirectiveHandler for PlainHandler {
-    fn name(&self) -> &str {
-        "plain"
-    }
-
-    fn handle<'a>(
-        &mut self,
-        _ast: &'a AstNode<'a>,
-        _directives: &EntityMap,
-        request: &dyn_rt_jupyter_protocol::domain::ExecuteRequest,
-        _ctx: &ExecutionContext,
-    ) -> Result<HandlerOutcome, MdKernelError> {
-        Ok(HandlerOutcome::streams(vec![StreamOutput {
-            name: "stdout".to_string(),
-            text: format!("plain: {}", request.cell_id.as_deref().unwrap_or_default()),
-        }]))
+    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
+        Ok(())
     }
 }
 

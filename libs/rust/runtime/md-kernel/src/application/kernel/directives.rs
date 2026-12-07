@@ -9,6 +9,7 @@
 //! backend handler reads them from the AST).
 
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode, MarkdownParser, NodeValue, PostProcessor};
+use dyn_rt_jupyter_server::domain::server::KernelSpec;
 use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
 
 use crate::domain::kernel::{
@@ -231,4 +232,49 @@ pub fn directives_map(cell: &CellDirectives, kernel_config: Option<Box<dyn Refle
         map.insert(&directive.key, box_reflect(directive.value.clone()));
     }
     map
+}
+
+/// Reads a string array from a kernelspec metadata map (`tags` /
+/// `capabilities`), empty when absent or not an array.
+fn spec_meta_strings(metadata: &EntityMap, key: &str) -> Vec<String> {
+    metadata
+        .get(key)
+        .and_then(as_sequence)
+        .map(|seq| {
+            seq.reflect_iter()
+                .filter_map(|item| item.reflect_scalar_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Resolves a kernel request against the server's kernelspecs: exact `name`
+/// match first, then the request's tags in declared order matched against each
+/// spec's `metadata.tags`, then likewise for capabilities against
+/// `metadata.capabilities`. Returns the selected spec's name.
+pub fn select_spec(specs: &[KernelSpec], request: &KernelRequest) -> Option<String> {
+    if let Some(name) = &request.name {
+        if let Some(spec) = specs.iter().find(|s| s.name == *name) {
+            return Some(spec.name.clone());
+        }
+    }
+    for tag in &request.tags {
+        if let Some(spec) = specs.iter().find(|s| {
+            spec_meta_strings(&s.metadata, "tags")
+                .iter()
+                .any(|t| t == tag)
+        }) {
+            return Some(spec.name.clone());
+        }
+    }
+    for capability in &request.capabilities {
+        if let Some(spec) = specs.iter().find(|s| {
+            spec_meta_strings(&s.metadata, "capabilities")
+                .iter()
+                .any(|c| c == capability)
+        }) {
+            return Some(spec.name.clone());
+        }
+    }
+    None
 }

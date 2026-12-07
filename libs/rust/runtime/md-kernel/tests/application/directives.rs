@@ -4,9 +4,13 @@
 //! parsing.
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
+use dyn_rt_jupyter_server::domain::server::KernelSpec;
 use dyn_rt_md_kernel::application::kernel::{
     extract_cell, kernel_request_of, parse_code_info, parse_comment_marker, parse_kernel_config,
+    select_spec,
 };
+use dyn_rt_md_kernel::domain::kernel::KernelRequest;
+use dyn_rt_reflect::entity_map;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
@@ -257,6 +261,65 @@ fn kernel_config_cases() {
         let got = (case.run)();
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
+        }
+    }
+    report.finish();
+}
+
+#[test]
+fn select_spec_cases() {
+    let specs = vec![
+        KernelSpec {
+            name: "echo".to_string(),
+            display_name: "Echo".to_string(),
+            language: "echo".to_string(),
+            metadata: entity_map! {
+                "tags" => vec!["demo".to_string()],
+                "capabilities" => vec!["stream".to_string()],
+            },
+        },
+        KernelSpec {
+            name: "ast".to_string(),
+            display_name: "Ast".to_string(),
+            language: "ast".to_string(),
+            metadata: entity_map! {
+                "tags" => vec!["inspect".to_string()],
+            },
+        },
+    ];
+    let req = |name: Option<&str>, tags: &[&str], caps: &[&str]| KernelRequest {
+        name: name.map(str::to_string),
+        tags: tags.iter().map(|s| s.to_string()).collect(),
+        capabilities: caps.iter().map(|s| s.to_string()).collect(),
+        format: "toml".to_string(),
+        raw: String::new(),
+    };
+    let test_data: Vec<(&str, KernelRequest, &str)> = vec![
+        ("name match", req(Some("echo"), &[], &[]), "echo"),
+        (
+            "name wins over tags",
+            req(Some("ast"), &["demo"], &[]),
+            "ast",
+        ),
+        (
+            "tag match against spec metadata",
+            req(None, &["demo"], &[]),
+            "echo",
+        ),
+        ("capability match", req(None, &[], &["stream"]), "echo"),
+        ("second tag", req(None, &["zzz", "inspect"], &[]), "ast"),
+        ("no match", req(Some("nope"), &["zzz"], &[]), ""),
+        ("empty request", req(None, &[], &[]), ""),
+    ];
+    let mut report = TestReport::new(
+        "select_spec_cases",
+        "md-kernel application directives: select_spec kernelspec resolution (src/application/kernel/directives.rs)",
+    );
+    for (title, request, expected) in &test_data {
+        report.begin_case(new_test_title!(Some(title.to_string())));
+        let got = select_spec(&specs, request).unwrap_or_default();
+        if &got != expected {
+            report.fail_case(format!("expected {:?}, got {:?}", expected, got));
         }
     }
     report.finish();

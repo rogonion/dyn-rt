@@ -176,3 +176,85 @@ fn kernel_manager_cases() {
     }
     report.finish();
 }
+
+#[test]
+fn dispatch_by_name_cases() {
+    let test_data: Vec<Case> = vec![
+        case!(
+            || {
+                let manager = manager();
+                let reply = manager
+                    .dispatch_by_name("stub", execute_request("x", "c1"), &test_ctx("s"))
+                    .unwrap();
+                let again = manager
+                    .dispatch_by_name("stub", execute_request("y", "c2"), &test_ctx("s"))
+                    .unwrap();
+                let kernels = manager.list_kernels().unwrap();
+                format!(
+                    "{}|{}|{}",
+                    reply.reply.as_ref().unwrap().envelope.header.msg_type,
+                    again.reply.as_ref().unwrap().envelope.header.msg_type,
+                    kernels.len()
+                )
+            },
+            "execute_reply|execute_reply|1",
+            test_title =
+                "dispatch_by_name starts the kernel once and reuses it (one running kernel)"
+        ),
+        case!(
+            || {
+                let manager = manager();
+                let first = manager.kernel_id_for_name("stub").unwrap();
+                let second = manager.kernel_id_for_name("stub").unwrap();
+                format!(
+                    "{}|{}",
+                    first == second,
+                    manager.list_specs().unwrap().len()
+                )
+            },
+            "true|2",
+            test_title =
+                "kernel_id_for_name is start-or-get; list_specs lists the provisioner's specs"
+        ),
+        case!(
+            || {
+                let manager = manager();
+                manager
+                    .dispatch_by_name("nope", execute_request("x", "c"), &test_ctx("s"))
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "no error".to_string())
+            },
+            "unknown kernel: nope",
+            test_title = "dispatch_by_name on an unknown spec is an UnknownKernel error"
+        ),
+        case!(
+            || {
+                let manager = manager();
+                let first = manager.kernel_id_for_name("stub").unwrap();
+                manager.shutdown_kernel(&first).unwrap();
+                let second = manager.kernel_id_for_name("stub").unwrap();
+                format!(
+                    "{}|{}",
+                    first != second,
+                    manager.list_kernels().unwrap().len()
+                )
+            },
+            "true|1",
+            test_title =
+                "shutdown removes the by-name entry: next dispatch_by_name starts a fresh kernel"
+        ),
+    ];
+    let mut report = TestReport::new(
+        "dispatch_by_name_cases",
+        "jupyter-server application kernel_manager: start-or-get dispatch by spec name (src/application/server/kernel_manager.rs)",
+    );
+    for case in &test_data {
+        report.begin_case(new_test_title!(case.test_title));
+        let got = (case.run)();
+        if got != case.expected {
+            report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
+        }
+    }
+    report.finish();
+}
