@@ -1,5 +1,5 @@
 //! The module's one closed error enum (ADR 0002). Adapters translate native
-//! failures (path parsing, reflection, schema conversion) into these variants.
+//! failures (path parsing, reflection) into these variants.
 
 use std::fmt;
 
@@ -14,9 +14,10 @@ pub enum ManipulationError {
     /// that does not exist, an index out of bounds, a nil source (go's
     /// `ErrValueAtPathSegmentInvalidError`).
     ValueAtPathSegmentInvalid { message: String },
-    /// Converting the value to set (or a map key) into the destination type
-    /// failed (wraps schema's conversion failure).
-    ConversionFailed { message: String },
+    /// Applying the value to set onto the destination failed — manipulation
+    /// does no conversion, so the value must already match the destination
+    /// type (reflect's shape-mismatch error is wrapped here).
+    ApplyFailed { message: String },
 }
 
 impl fmt::Display for ManipulationError {
@@ -28,8 +29,8 @@ impl fmt::Display for ManipulationError {
             ManipulationError::ValueAtPathSegmentInvalid { message } => {
                 write!(f, "value at path segment invalid: {message}")
             }
-            ManipulationError::ConversionFailed { message } => {
-                write!(f, "conversion failed: {message}")
+            ManipulationError::ApplyFailed { message } => {
+                write!(f, "apply failed: {message}")
             }
         }
     }

@@ -137,10 +137,10 @@ fn error_display_cases() {
             test_title = "value invalid renders with prefix"
         ),
         error_case!(
-            ManipulationError::ConversionFailed {
+            ManipulationError::ApplyFailed {
                 message: "nope".to_string()
             },
-            "conversion failed: nope",
+            "apply failed: nope",
             test_title = "conversion failure renders with prefix"
         ),
     ];

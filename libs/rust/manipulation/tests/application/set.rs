@@ -119,7 +119,7 @@ fn set_cases() {
             json!("1234"),
             0,
             UserProfile::default(),
-            expect_error = "conversion failed",
+            expect_error = "apply failed",
             render = render_debug::<UserProfile>,
             test_title = "set into an empty Option<String> field errors (no intermediate creation)"
         ),
@@ -184,7 +184,7 @@ fn set_cases() {
             json!({ "x": 1 }),
             0,
             String::new(),
-            expect_error = "conversion failed",
+            expect_error = "apply failed",
             test_title = "setting an object into an i64 map entry errors (go type mismatch)"
         ),
         // union with a negative index member sets first and last
