@@ -1,0 +1,27 @@
+[package]
+name = "dyn-rt-jsonpath-reference-provider"
+description = "dyn-rt jsonpath reference provider (ADR 0018/0019): implements the reference-router-kernel's ReferenceProvider port (db_type 'jsonpath') over dyn-rt-jsonpath's JsonPathRegistry. Receives the ENTIRE raw cell markdown from the router and recognizes its own tag (dynrt.jsonpath-reference-provider.lookup) in it — the lookup grammar (key = \"<jsonpath>\") belongs here/dyn-rt-jsonpath, not the router."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[features]
+# lookup snippet formats (via reflect's deser helpers). toml primary.
+default = ["toml"]
+toml = ["dyn-rt-reflect/serde-toml"]
+yaml = ["dyn-rt-reflect/serde-yaml"]
+json = ["dyn-rt-reflect/serde-json"]
+
+[dependencies]
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
+dyn-rt-jsonpath = { path = "../../jsonpath", version = "2.0.0" }
+dyn-rt-md-router-kernel = { path = "../md-router-kernel", version = "2.0.0" }
+dyn-rt-reference-router-kernel = { path = "../reference-router-kernel", version = "2.0.0" }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }

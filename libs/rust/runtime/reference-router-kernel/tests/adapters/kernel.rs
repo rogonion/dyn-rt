@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use dyn_rt_jsonpath_reference_provider::adapters::jsonpath_provider::JsonPathReferenceIndex;
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
 use dyn_rt_jupyter_client::application::client::JupyterClient;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
@@ -18,7 +19,6 @@ use dyn_rt_md_router_kernel::adapters::kernel::{
 use dyn_rt_reference_router_kernel::adapters::kernel::{
     REFERENCE_ROUTER_SPEC_NAME, ReferenceRouterProvisioner, register_on,
 };
-use dyn_rt_reference_router_kernel::application::kernel::JsonPathReferenceIndex;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_rust_fn_kernel::adapters::kernel::register_on as register_fn_on;
@@ -282,7 +282,7 @@ fn end_to_end_cases() {
                     got.contains("no reference matches key")
                 )
             },
-            "[\"iopub:status\", \"iopub:error\", \"iopub:status\"]|shell:execute_reply|error||no reference matches key 'key = \"$.refs.missing\"'|matches=true",
+            "[\"iopub:status\", \"iopub:error\", \"iopub:status\"]|shell:execute_reply|error||no reference matches key 'db_type 'jsonpath' in the cell'|matches=true",
             test_title =
                 "unknown lookup key through the composed server: error broadcast + error reply"
         ),
@@ -359,7 +359,7 @@ fn end_to_end_cases() {
                         },
                     )
                     .unwrap();
-                let code = "```toml dynrt.md-router-kernel.config\nname = \"reference-router\"\n```\n\n```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\nop = \"run\"\n```\n\n```toml dynrt.reference-router-kernel.lookup.jsonpath\nkey = \"$.refs.shout\"\n```\n";
+                let code = "```toml dynrt.md-router-kernel.config\nname = \"reference-router\"\n```\n\n```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\nop = \"run\"\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.shout\"\n```\n";
                 let session = client.open_session("demo.ipynb", None).unwrap();
                 exec_code(&client, &session.kernel.id, &session.id, code, "cell-late")
             },

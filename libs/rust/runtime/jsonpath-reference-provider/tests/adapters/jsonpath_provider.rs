@@ -1,12 +1,14 @@
-//! Data-driven suite for src/application/kernel/jsonpath_provider.rs
-//! (ADR 0004/0009): the JsonPathReferenceIndex — register/keys/find, and the
-//! provider grammar errors.
+//! Data-driven suite for src/adapters/jsonpath_provider.rs (ADR 0004/0009):
+//! the JsonPathReferenceIndex as a ReferenceProvider — register/keys, and
+//! `find` over ENTIRE raw cell markdowns (the provider recognizes its own
+//! `dynrt.jsonpath-reference-provider.lookup` tag; the router's snippets are
+//! just other content to it).
 
-use dyn_rt_reference_router_kernel::application::kernel::JsonPathReferenceIndex;
+use dyn_rt_jsonpath_reference_provider::adapters::jsonpath_provider::JsonPathReferenceIndex;
 use dyn_rt_reference_router_kernel::domain::kernel::{Reference, ReferenceProvider};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-use crate::common::sample_registry;
+use crate::common::{cell_with_key, sample_index};
 
 struct Case {
     test_title: Option<String>,
@@ -36,25 +38,19 @@ fn reference() -> Reference {
 fn provider_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
-                let (_registry, index) = sample_registry();
-                format!("{:?}", index.keys())
-            },
+            || format!("{:?}", sample_index().keys()),
             "[\"$.refs.add\", \"$.refs.greet\", \"$.refs.libadd\"]",
             test_title = "keys() lists the registered canonical patterns, sorted"
         ),
         case!(
-            || {
-                let (_registry, index) = sample_registry();
-                format!("db_type={}", index.db_type())
-            },
+            || format!("db_type={}", sample_index().db_type()),
             "db_type=jsonpath",
             test_title = "the provider answers to db_type jsonpath"
         ),
         case!(
             || {
-                let (_registry, index) = sample_registry();
-                match index.find("toml", "key = \"$.refs.add\"") {
+                let index = sample_index();
+                match index.find(&cell_with_key("$.refs.add")) {
                     Ok(Some(reference)) => format!(
                         "{}|{}",
                         reference.kernel.as_deref().unwrap_or("?"),
@@ -65,12 +61,12 @@ fn provider_cases() {
                 }
             },
             "rust-fn|true",
-            test_title = "find resolves key = \"$.refs.add\" to the registered reference"
+            test_title = "find over the FULL cell markdown resolves key = \"$.refs.add\" (router snippets ignored)"
         ),
         case!(
             || {
-                let (_registry, index) = sample_registry();
-                match index.find("toml", "key = \"$.refs.missing\"") {
+                let index = sample_index();
+                match index.find(&cell_with_key("$.refs.missing")) {
                     Ok(None) => "none".to_string(),
                     Ok(Some(_)) => "unexpected hit".to_string(),
                     Err(err) => format!("err:{err}"),
@@ -81,27 +77,55 @@ fn provider_cases() {
         ),
         case!(
             || {
-                let (_registry, index) = sample_registry();
+                let index = sample_index();
                 index
-                    .find("toml", "foo = 1")
+                    .find("no provider tag here, just prose\n")
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "no error".to_string())
+            },
+            "lookup parse error: no dynrt.jsonpath-reference-provider.lookup snippet in cell",
+            test_title = "raw code without the provider's own tag: the PROVIDER reports it"
+        ),
+        case!(
+            || {
+                let index = sample_index();
+                let code = "```toml dynrt.jsonpath-reference-provider.lookup\nfoo = 1\n```\n";
+                index
+                    .find(code)
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
             },
             "lookup parse error: jsonpath lookup params lack a string key",
-            test_title = "params without a string key are a parse error"
+            test_title = "own tag present but no string key: parse error"
         ),
         case!(
             || {
-                let (_registry, index) = sample_registry();
+                let index = sample_index();
+                let code = "```json dynrt.jsonpath-reference-provider.lookup\n[1, 2]\n```\n";
                 index
-                    .find("json", "[1, 2]")
+                    .find(code)
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
             },
             "lookup parse error: jsonpath lookup params are not a table",
-            test_title = "non-table params (json array) are a parse error"
+            test_title = "non-table params (json array fence) are a parse error"
+        ),
+        case!(
+            || {
+                let index = sample_index();
+                // url-like info-string tag form + yaml format
+                let code = "```yaml?dynrt=jsonpath-reference-provider.lookup\nkey: \"$.refs.greet\"\n```\n";
+                match index.find(code) {
+                    Ok(Some(reference)) => reference.code.unwrap_or_default(),
+                    Ok(None) => "none".to_string(),
+                    Err(err) => format!("err:{err}"),
+                }
+            },
+            "fn_name = \"greet\"",
+            test_title = "url-like tag (```yaml?dynrt=...) and yaml format work too"
         ),
         case!(
             || {
@@ -143,7 +167,7 @@ fn provider_cases() {
     ];
     let mut report = TestReport::new(
         "provider_cases",
-        "reference-router-kernel application jsonpath_provider: JsonPathReferenceIndex (src/application/kernel/jsonpath_provider.rs)",
+        "jsonpath-reference-provider adapters jsonpath_provider: JsonPathReferenceIndex (src/adapters/jsonpath_provider.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

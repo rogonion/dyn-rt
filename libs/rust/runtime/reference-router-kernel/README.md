@@ -1,6 +1,6 @@
 # dyn-rt-reference-router-kernel
 
-The reference router kernel of the jupyter-server runtime (ADR 0018/0019): an ordinary `KernelBackend` with kernelspec **`reference-router`** that is a **router by lookup**. A routed code cell carries a `dynrt.reference-router-kernel.lookup` snippet naming a reference db type (`reference_db_type`, optional when the kernel has a default db) and an `op` (`resolve` default | `run`), plus a provider-params snippet `dynrt.reference-router-kernel.lookup.<db_type>` whose grammar belongs to the selected provider — the bundled **jsonpath** provider matches the `key` against `JsonPathRegistry` patterns via the lineage index. Reachable two ways via the plain server ports: a session binds `reference-router` directly, or the [`md-router-kernel`](../md-router-kernel) routes a cell whose first `dynrt.md-router-kernel.config` names it (`name = "reference-router"` or `tags = ["lookup"]`).
+The reference router kernel of the jupyter-server runtime (ADR 0018/0019): an ordinary `KernelBackend` with kernelspec **`reference-router`** that is a **router by lookup**. A routed code cell carries a `dynrt.reference-router-kernel.lookup` snippet naming a reference db type (`reference_db_type`, optional when the kernel has a default db) and an `op` (`resolve` default | `run`) — **the only snippet the router reads**. It then hands the **entire raw cell markdown** to the selected provider (exactly like the md-router-kernel hands raw code to downstream kernels); each provider lives in its own crate and recognizes its own directive tags in that code — e.g. the jsonpath provider ([`jsonpath-reference-provider`](../jsonpath-reference-provider)) matches a `key` against `JsonPathRegistry` patterns via the lineage index. Reachable two ways via the plain server ports: a session binds `reference-router` directly, or the [`md-router-kernel`](../md-router-kernel) routes a cell whose first `dynrt.md-router-kernel.config` names it (`name = "reference-router"` or `tags = ["lookup"]`).
 
 ## Cell format
 
@@ -9,15 +9,17 @@ The reference router kernel of the jupyter-server runtime (ADR 0018/0019): an or
 name = "reference-router"
 ```
 
-```toml dynrt.reference-router-kernel.lookup
+```toml dynrt.reference-router-kernel.lookup   # the ONLY snippet the router reads
 reference_db_type = "jsonpath"   # optional when the kernel has a default db
 op = "run"                       # optional: "resolve" (default) | "run"
 ```
 
-```toml dynrt.reference-router-kernel.lookup.jsonpath
-key = "$.refs.add"               # provider-specific search params, raw
+```toml dynrt.jsonpath-reference-provider.lookup   # the provider's OWN tag, in the same raw code
+key = "$.refs.add"
 ```
 ````
+
+- The router never parses provider-level content: it passes the whole raw `code` to `ReferenceProvider::find(code)`, and the provider recognizes its own tags (kafka events, SQL, … — any db type registers its own provider crate).
 
 - `op = "resolve"` returns the matched [`Reference`] as the `execute_result` (`text/plain` = its stable string).
 - `op = "run"` re-routes the referenced code to its kernel through the server's `KernelRouter` — the downstream kernel cannot tell it was proxied, and the original execution flags (`silent`, `store_history`, `allow_stdin`, `stop_on_error`, …) pass through untouched. `op` is a dyn-rt extension; the protocol only defines `execute_request` for code cells.
@@ -27,9 +29,8 @@ key = "$.refs.add"               # provider-specific search params, raw
 
 ````rust
 use std::sync::Arc;
-use dyn_rt_reference_router_kernel::application::kernel::{
-    JsonPathReferenceIndex, ReferenceRegistry,
-};
+use dyn_rt_jsonpath_reference_provider::JsonPathReferenceIndex; // the provider crate
+use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 
 let index = Arc::new(JsonPathReferenceIndex::new());
@@ -47,7 +48,7 @@ registry.register_provider(index.clone()); // db_type "jsonpath"
 // bespoke databases register their own provider under their own db_type
 ````
 
-`Arc<ReferenceRegistry>` is shared by any number of kernel instances (and the provisioner), so references registered once — even after the server is composed — are visible everywhere. Providers are `Arc<dyn ReferenceProvider>`; `find(format, raw_params)` receives the provider-params snippet RAW (with its format token) and parses its own grammar.
+`Arc<ReferenceRegistry>` is shared by any number of kernel instances (and the provisioner), so references registered once — even after the server is composed — are visible everywhere. Providers are `Arc<dyn ReferenceProvider>`; `find(code)` receives the ENTIRE raw cell markdown and recognizes its own directive tags in it — the router stays agnostic.
 
 ## Wiring into a composed server
 
@@ -68,7 +69,7 @@ Alternatively `ReferenceRouterProvisioner::new(registry, default_db)` is a stand
 ## Layers
 
 - `src/domain/kernel.rs` — the lookup/reference model + `ReferenceProvider` port.
-- `src/application/kernel/` — `ReferenceRegistry`, lookup parsing (`invoke.rs`), the jsonpath provider (`jsonpath_provider.rs`), `ReferenceRouterKernel`.
+- `src/application/kernel/` — `ReferenceRegistry`, lookup parsing (`invoke.rs`, router-level fields only), `ReferenceRouterKernel`. Providers are NOT here — they live in their own crates (e.g. [`jsonpath-reference-provider`](../jsonpath-reference-provider)) implementing `domain::kernel::ReferenceProvider`.
 - `src/adapters/kernel.rs` — `ReferenceRouterProvisioner`, `register_on`.
 
 ## Tests

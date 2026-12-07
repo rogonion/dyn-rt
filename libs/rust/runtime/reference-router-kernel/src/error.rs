@@ -16,8 +16,6 @@ pub enum ReferenceRouterError {
     UnknownDbType { db_type: String, known: Vec<String> },
     /// No reference matched the lookup key.
     UnknownReference { key: String },
-    /// The lookup names a db type but the provider-params section is missing.
-    MissingProviderSection { section: String },
     /// A reference could not be turned into an execution (missing code /
     /// notebook+cell_id, no kernel, contents unavailable).
     ResolveFailed { message: String },
@@ -45,10 +43,6 @@ impl fmt::Display for ReferenceRouterError {
             ReferenceRouterError::UnknownReference { key } => {
                 write!(f, "no reference matches key '{key}'")
             }
-            ReferenceRouterError::MissingProviderSection { section } => write!(
-                f,
-                "lookup names the db type but the provider-params section '{section}' is missing"
-            ),
             ReferenceRouterError::ResolveFailed { message } => {
                 write!(f, "reference resolve failed: {message}")
             }

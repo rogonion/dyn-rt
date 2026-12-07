@@ -5,6 +5,5 @@
 mod common;
 
 mod invoke;
-mod jsonpath_provider;
 mod reference_router_kernel;
 mod registry;

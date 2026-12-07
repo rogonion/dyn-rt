@@ -10,6 +10,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use dyn_rt_jsonpath_reference_provider::adapters::jsonpath_provider::JsonPathReferenceIndex;
 use dyn_rt_jupyter_protocol::application::{new_header, reply_envelope};
 use dyn_rt_jupyter_protocol::domain::{Channel, Envelope, Message, exec, msg};
 use dyn_rt_jupyter_server::domain::server::{
@@ -17,9 +18,7 @@ use dyn_rt_jupyter_server::domain::server::{
 };
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_md_router_kernel::domain::kernel::KernelRouter;
-use dyn_rt_reference_router_kernel::application::kernel::{
-    JsonPathReferenceIndex, ReferenceRegistry,
-};
+use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 use dyn_rt_rust_fn_kernel::application::kernel::{FnRegistry, RustFnKernel};

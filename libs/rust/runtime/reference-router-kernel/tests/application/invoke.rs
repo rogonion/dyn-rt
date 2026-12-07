@@ -1,7 +1,7 @@
 //! Data-driven suite for src/application/kernel/invoke.rs (ADR 0004/0009):
-//! `parse_lookup` over the shared `.ipynb` fixtures — explicit vs default db
-//! type, op defaulting/validation, the provider-section requirement, and the
-//! url-like `?dynrt=` info-string tag form.
+//! `parse_lookup` over the shared `.ipynb` fixtures — the router reads ONLY
+//! the `dynrt.reference-router-kernel.lookup` snippet (db type + op) and keeps
+//! the ENTIRE raw cell markdown in the request for the provider.
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_reference_router_kernel::application::kernel::parse_lookup;
@@ -25,7 +25,8 @@ macro_rules! case {
     };
 }
 
-/// Runs parse_lookup over a fixture's code cell: `db_type|op|format|has_key`.
+/// Runs parse_lookup over a fixture's code cell:
+/// `db_type|op|code_is_full_markdown|has_provider_tag`.
 fn parsed(fixture: &str, default_db: Option<&str>) -> String {
     let parser = ComrakParser::new();
     let (_cell_id, code) = code_cell_of(fixture);
@@ -34,8 +35,10 @@ fn parsed(fixture: &str, default_db: Option<&str>) -> String {
             "{}|{}|{}|{}",
             request.db_type,
             request.op,
-            request.params_format,
-            request.params_raw.contains("key = \"$.refs")
+            request.code == code,
+            request
+                .code
+                .contains("dynrt.jsonpath-reference-provider.lookup")
         ),
         Err(err) => format!("err:{err}"),
     }
@@ -46,17 +49,17 @@ fn parse_lookup_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || parsed("lookup-resolve.ipynb", None),
-            "jsonpath|resolve|toml|true",
-            test_title = "explicit reference_db_type, op defaults to resolve"
+            "jsonpath|resolve|true|true",
+            test_title = "explicit reference_db_type, op defaults to resolve; full raw code kept for the provider"
         ),
         case!(
             || parsed("lookup-run.ipynb", None),
-            "jsonpath|run|toml|true",
+            "jsonpath|run|true|true",
             test_title = "op = run is read through"
         ),
         case!(
             || parsed("lookup-default-db.ipynb", Some("jsonpath")),
-            "jsonpath|run|toml|true",
+            "jsonpath|run|true|true",
             test_title = "no reference_db_type: the kernel's default db fills in"
         ),
         case!(
@@ -66,14 +69,13 @@ fn parse_lookup_cases() {
         ),
         case!(
             || parsed("unknown-db.ipynb", None),
-            "sparql|resolve|sparql|false",
-            test_title = "another db type parses fine (with its own provider section); the registry rejects it later"
+            "sparql|resolve|true|false",
+            test_title = "another db type parses fine (the router does not care); the registry rejects it later"
         ),
         case!(
-            || parsed("missing-section.ipynb", None),
-            "err:lookup names the db type but the provider-params section 'reference-router-kernel.lookup.jsonpath' is missing",
-            test_title =
-                "db type named but provider-params section missing: MissingProviderSection"
+            || parsed("missing-provider-tag.ipynb", None),
+            "jsonpath|resolve|true|false",
+            test_title = "the router does not require the provider's own tag — the provider reports that itself"
         ),
         case!(
             || {
@@ -96,24 +98,23 @@ fn parse_lookup_cases() {
                     .unwrap_or_else(|| "no error".to_string())
             },
             "lookup parse error: no dynrt.reference-router-kernel.lookup snippet in cell",
-            test_title = "a cell without a lookup snippet is a parse error"
+            test_title = "a cell without the router's lookup snippet is a parse error"
         ),
         case!(
             || {
                 let parser = ComrakParser::new();
-                let code = "```toml?dynrt=reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\n```\n\n```toml dynrt.reference-router-kernel.lookup.jsonpath\nkey = \"$.refs.add\"\n```\n";
+                let code = "```toml?dynrt=reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n```\n";
                 match parse_lookup(&parser, code, None) {
                     Ok(request) => format!(
-                        "{}|{}|{}|{}",
+                        "{}|{}|{}",
                         request.db_type,
                         request.op,
-                        request.params_format,
-                        request.params_raw.contains("key = \"$.refs.add\"")
+                        request.code == code
                     ),
                     Err(err) => format!("err:{err}"),
                 }
             },
-            "jsonpath|resolve|toml|true",
+            "jsonpath|resolve|true",
             test_title =
                 "url-like info-string tag (```toml?dynrt=...) parses the same as the spaced form"
         ),

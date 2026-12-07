@@ -13,8 +13,9 @@
 //!
 //! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
 //! - `domain/kernel.rs` — the lookup/reference model + `ReferenceProvider` port.
-//! - `application/kernel/` — `ReferenceRegistry`, lookup parsing, the jsonpath
-//!   provider, `ReferenceRouterKernel`.
+//! - `application/kernel/` — `ReferenceRegistry`, lookup parsing (router-level
+//!   fields only), `ReferenceRouterKernel`. Providers are NOT here — they live
+//!   in their own crates implementing `domain::kernel::ReferenceProvider`.
 //! - `adapters/kernel.rs` — `ReferenceRouterProvisioner` + `register_on` for an
 //!   md-router-kernel provisioner.
 

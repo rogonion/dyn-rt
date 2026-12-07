@@ -3,34 +3,31 @@
 //! two tagged snippets:
 //!
 //! ```toml
-//! # dynrt.reference-router-kernel.lookup — router-level fields
+//! # dynrt.reference-router-kernel.lookup — the ONLY snippet the router reads
 //! reference_db_type = "jsonpath"   # optional when the kernel has a default db
 //! op = "run"                       # optional: "resolve" (default) | "run"
 //! ```
 //!
+//! The router then hands the ENTIRE raw cell markdown to the selected
+//! provider (like the md-router-kernel hands raw code to downstream kernels).
+//! The provider recognizes its OWN tags in that code, e.g. the jsonpath
+//! provider (dyn-rt-jsonpath-reference-provider):
+//!
 //! ```toml
-//! # dynrt.reference-router-kernel.lookup.jsonpath — provider-specific search
-//! # params, handed RAW to the selected provider (the jsonpath pattern grammar
-//! # belongs to dyn-rt-jsonpath)
-//! key = "$.cells[?(@.id == 'cell-add')]"
+//! # dynrt.jsonpath-reference-provider.lookup — provider's own tag
+//! key = "$.refs.add"
 //! ```
 //!
-//! The router resolves the key to a [`Reference`] and, for `op = "run"`,
-//! re-routes the referenced code/cell to a kernel through the server's
-//! `KernelRouter`.
+//! The router resolves the reference and, for `op = "run"`, re-routes the
+//! referenced code/cell to a kernel through the server's `KernelRouter`.
 
 use dyn_rt_reflect::EntityMap;
 
 use crate::error::ReferenceRouterError;
 
-/// The lookup snippet key: `dynrt.reference-router-kernel.lookup`.
+/// The lookup snippet key: `dynrt.reference-router-kernel.lookup` — the only
+/// directive the router itself reads (for `reference_db_type` and `op`).
 pub const LOOKUP_KEY: &str = "reference-router-kernel.lookup";
-
-/// The provider-params section key for a db type:
-/// `dynrt.reference-router-kernel.lookup.<db_type>`.
-pub fn provider_section_key(db_type: &str) -> String {
-    format!("{LOOKUP_KEY}.{db_type}")
-}
 
 /// `op = "resolve"` — return the reference itself.
 pub const OP_RESOLVE: &str = "resolve";
@@ -84,18 +81,14 @@ pub struct LookupSpec {
 }
 
 /// PORT: one searchable reference database, selected by `reference_db_type`.
-/// `find` receives the RAW provider-params snippet text (e.g. the
-/// `dynrt.reference-router-kernel.lookup.jsonpath` block) and parses its own
-/// grammar.
+/// Implementations live in their own crates (jsonpath first, kafka/SQL/…
+/// later). `find` receives the ENTIRE RAW cell markdown — the provider
+/// recognizes its own directive tags in it and parses its own grammar; the
+/// router never looks at provider-level content.
 pub trait ReferenceProvider {
     /// The db type this provider answers to (e.g. `jsonpath`).
     fn db_type(&self) -> &str;
 
-    /// Resolves the provider-params snippet (in its declared `format`) to a
-    /// reference, if any matches.
-    fn find(
-        &self,
-        format: &str,
-        raw_params: &str,
-    ) -> Result<Option<Reference>, ReferenceRouterError>;
+    /// Resolves within the raw cell `code` to a reference, if any matches.
+    fn find(&self, code: &str) -> Result<Option<Reference>, ReferenceRouterError>;
 }

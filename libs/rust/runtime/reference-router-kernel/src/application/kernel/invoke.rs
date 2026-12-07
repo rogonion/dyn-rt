@@ -1,28 +1,27 @@
-//! Lookup parsing (ADR 0018/0019): the `dynrt.reference-router-kernel.lookup`
-//! snippet carries the router-level fields (`reference_db_type` — optional when
-//! the kernel has a default db — and `op`); the provider-params snippet
-//! `dynrt.reference-router-kernel.lookup.<db_type>` is passed RAW to the
-//! selected provider.
+//! Lookup parsing (ADR 0018/0019): the router reads ONLY the
+//! `dynrt.reference-router-kernel.lookup` snippet (router-level fields:
+//! `reference_db_type` — optional when the kernel has a default db — and
+//! `op`). The ENTIRE raw cell markdown is then handed to the selected
+//! provider, which recognizes its own directive tags in it (the router never
+//! parses provider-level content).
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_md_router_kernel::application::kernel::extract_cell;
 use dyn_rt_reflect::{Reflect, as_map, box_reflect};
 
-use crate::domain::kernel::{LOOKUP_KEY, LookupSpec, OP_RESOLVE, OP_RUN, provider_section_key};
+use crate::domain::kernel::{LOOKUP_KEY, LookupSpec, OP_RESOLVE, OP_RUN};
 use crate::error::ReferenceRouterError;
 
-/// A parsed lookup request: the resolved db type, the op, and the raw
-/// provider-params snippet.
+/// A parsed lookup request: the resolved db type, the op, and the ENTIRE raw
+/// cell markdown (handed to the provider as-is).
 #[derive(Debug, Clone)]
 pub struct LookupRequest {
-    /// The db type that will resolve the key (explicit or the default).
+    /// The db type that will resolve the lookup (explicit or the default).
     pub db_type: String,
     /// `resolve` (default) or `run`.
     pub op: String,
-    /// The raw provider-params snippet text.
-    pub params_raw: String,
-    /// The provider-params snippet's format token (toml/json/yaml).
-    pub params_format: String,
+    /// The full raw cell markdown — passed to the provider untouched.
+    pub code: String,
 }
 
 /// Parses a cell's lookup sections into a [`LookupRequest`].
@@ -65,19 +64,10 @@ pub fn parse_lookup(
         (None, Some(db)) => db.to_string(),
         (None, None) => return Err(ReferenceRouterError::NoDefaultDb),
     };
-    let section = provider_section_key(&db_type);
-    let params = cell
-        .instructions
-        .iter()
-        .find(|d| d.key == section)
-        .ok_or_else(|| ReferenceRouterError::MissingProviderSection {
-            section: section.clone(),
-        })?;
     Ok(LookupRequest {
         db_type,
         op: spec.op,
-        params_raw: params.value.clone(),
-        params_format: params.format.clone(),
+        code: code.to_string(),
     })
 }
 

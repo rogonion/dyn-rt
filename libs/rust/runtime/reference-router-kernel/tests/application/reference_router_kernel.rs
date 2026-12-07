@@ -236,16 +236,16 @@ fn kernel_cases() {
             || {
                 let router = Arc::new(StubRouter::new());
                 let mut kernel = kernel(router.clone(), None, None);
-                let outcome = run_fixture_cell(&mut kernel, "missing-section.ipynb", false);
+                let outcome = run_fixture_cell(&mut kernel, "missing-provider-tag.ipynb", false);
                 format!(
-                    "{}|section={}",
+                    "{}|tag={}",
                     summarize(&outcome),
-                    error_value(&outcome).contains("provider-params section")
+                    error_value(&outcome)
+                        .contains("no dynrt.jsonpath-reference-provider.lookup snippet in cell")
                 )
             },
-            "shell:execute_reply|error|1|iopub:error|section=true",
-            test_title =
-                "db type named without its provider-params section: MissingProviderSection"
+            "shell:execute_reply|error|1|iopub:error|tag=true",
+            test_title = "provider's own tag missing from the raw code: the PROVIDER reports it (router stays agnostic)"
         ),
         case!(
             || {

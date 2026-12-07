@@ -84,13 +84,9 @@ impl ReferenceRouterKernel {
         let request = parse_lookup(&self.parser, code, self.default_db.as_deref())?;
         let reference = self
             .registry
-            .resolve(
-                &request.db_type,
-                &request.params_format,
-                &request.params_raw,
-            )?
+            .resolve(&request.db_type, &request.code)?
             .ok_or_else(|| ReferenceRouterError::UnknownReference {
-                key: request.params_raw.clone(),
+                key: format!("db_type '{}' in the cell", request.db_type),
             })?;
         Ok((request, reference))
     }

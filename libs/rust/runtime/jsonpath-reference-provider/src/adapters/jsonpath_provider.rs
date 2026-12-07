@@ -1,20 +1,31 @@
 //! The jsonpath reference provider (ADR 0018/0019): a
-//! `JsonPathRegistry<Reference>` keyed by JSONPath patterns; `find` parses the
-//! provider-params snippet (`key = "<jsonpath>"`) and matches the key against
-//! the registered patterns via the lineage index. The pattern grammar belongs
-//! to `dyn-rt-jsonpath`.
+//! `JsonPathRegistry<Reference>` keyed by JSONPath patterns. The router hands
+//! `find` the ENTIRE RAW cell markdown; this provider recognizes its OWN
+//! directive tag in it and parses its own grammar:
+//!
+//! ```toml
+//! # dynrt.jsonpath-reference-provider.lookup — the provider's own tag
+//! key = "$.refs.add"
+//! ```
+//!
+//! The `key` is matched against the registered patterns via the lineage index
+//! (the pattern grammar belongs to `dyn-rt-jsonpath`). The router never sees
+//! any of this.
 
 use std::sync::Mutex;
 
+use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_jsonpath::{
     JsonPathRegistry, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, parse_path,
 };
-use dyn_rt_reflect::{as_map, box_reflect};
+use dyn_rt_md_router_kernel::application::kernel::extract_cell;
+use dyn_rt_reference_router_kernel::domain::kernel::{Reference, ReferenceProvider};
+use dyn_rt_reference_router_kernel::error::ReferenceRouterError;
+use dyn_rt_reflect::{Reflect, as_map, box_reflect};
 
-use crate::domain::kernel::{Reference, ReferenceProvider};
-use crate::error::ReferenceRouterError;
-
-use super::invoke::parse_snippet;
+/// The provider's own directive tag (without the `dynrt.` prefix):
+/// `dynrt.jsonpath-reference-provider.lookup`.
+pub const LOOKUP_KEY: &str = "jsonpath-reference-provider.lookup";
 
 /// The jsonpath provider: db_type `jsonpath`.
 pub struct JsonPathReferenceIndex {
@@ -34,8 +45,7 @@ impl JsonPathReferenceIndex {
         }
     }
 
-    /// Registers `reference` under the JSONPath `pattern` (e.g.
-    /// `$.cells[*]` with a `cell_id` prop distinguishing entries).
+    /// Registers `reference` under the JSONPath `pattern` (e.g. `$.refs.add`).
     pub fn register(
         &self,
         pattern: &str,
@@ -82,14 +92,22 @@ impl ReferenceProvider for JsonPathReferenceIndex {
         "jsonpath"
     }
 
-    fn find(
-        &self,
-        format: &str,
-        raw_params: &str,
-    ) -> Result<Option<Reference>, ReferenceRouterError> {
-        // provider grammar: a table with a `key` jsonpath
+    fn find(&self, code: &str) -> Result<Option<Reference>, ReferenceRouterError> {
+        // the provider recognizes its OWN tag in the raw cell markdown
+        let parser = ComrakParser::new();
+        let cell = extract_cell(&parser, code).map_err(|err| ReferenceRouterError::Markdown {
+            message: err.to_string(),
+        })?;
+        let directive = cell
+            .instructions
+            .iter()
+            .find(|d| d.key == LOOKUP_KEY)
+            .ok_or_else(|| ReferenceRouterError::LookupParse {
+                message: format!("no dynrt.{LOOKUP_KEY} snippet in cell"),
+            })?;
+        // provider grammar (ours, not the router's): a table with a `key` jsonpath
         let tokenizer = RegexPathTokenizer;
-        let tree = parse_snippet(format, raw_params)?;
+        let tree = parse_snippet(&directive.format, &directive.value)?;
         let map = as_map(&*tree).ok_or_else(|| ReferenceRouterError::LookupParse {
             message: "jsonpath lookup params are not a table".to_string(),
         })?;
@@ -108,5 +126,24 @@ impl ReferenceProvider for JsonPathReferenceIndex {
             }
         }
         Ok(None)
+    }
+}
+
+/// Parses the provider's own snippet payload as its declared format into a
+/// reflect tree via reflect's deser helpers (features `toml` / `yaml` / `json`
+/// of this crate map to reflect's `serde-toml` / `serde-yaml` / `serde-json`).
+fn parse_snippet(format: &str, payload: &str) -> Result<Box<dyn Reflect>, ReferenceRouterError> {
+    #[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+    {
+        dyn_rt_reflect::adapters::extensions::deser::from_str_by_format(format, payload, false)
+            .map_err(|err| ReferenceRouterError::LookupParse {
+                message: err.to_string(),
+            })
+    }
+    #[cfg(not(any(feature = "toml", feature = "yaml", feature = "json")))]
+    {
+        Err(ReferenceRouterError::LookupParse {
+            message: "no snippet format feature enabled (toml/yaml/json)".to_string(),
+        })
     }
 }

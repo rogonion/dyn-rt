@@ -1,6 +1,6 @@
 [package]
 name = "dyn-rt-reference-router-kernel"
-description = "dyn-rt reference-router-kernel module (ADR 0018/0019): a jupyter-server KernelBackend (kernelspec 'reference-router') that resolves a lookup key via a pluggable ReferenceRegistry of providers (jsonpath first) to a reference, and optionally re-routes the referenced cell/code to a kernel through the server's KernelRouter."
+description = "dyn-rt reference-router-kernel module (ADR 0018/0019): a jupyter-server KernelBackend (kernelspec 'reference-router') that resolves a lookup via a pluggable ReferenceRegistry of providers (db_type -> ReferenceProvider; e.g. dyn-rt-jsonpath-reference-provider for jsonpath) to a reference, and optionally re-routes the referenced cell/code to a kernel through the server's KernelRouter. The router hands providers the RAW cell markdown; providers recognize their own directive tags."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,7 +18,6 @@ json = ["dyn-rt-reflect/serde-json"]
 [dependencies]
 dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
 dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
-dyn-rt-jsonpath = { path = "../../jsonpath", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
 dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
 dyn-rt-md-router-kernel = { path = "../md-router-kernel", version = "2.0.0" }
@@ -29,4 +28,5 @@ dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml
 dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }
 dyn-rt-rust-fn-kernel = { path = "../rust-fn-kernel", version = "2.0.0" }
+dyn-rt-jsonpath-reference-provider = { path = "../jsonpath-reference-provider", version = "2.0.0" }
 serde_json = { version = "1", features = ["preserve_order"] }

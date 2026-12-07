@@ -53,12 +53,11 @@ impl ReferenceRegistry {
         types
     }
 
-    /// Resolves `raw_params` through the provider for `db_type`.
+    /// Resolves within the raw cell `code` through the provider for `db_type`.
     pub fn resolve(
         &self,
         db_type: &str,
-        format: &str,
-        raw_params: &str,
+        code: &str,
     ) -> Result<Option<Reference>, ReferenceRouterError> {
         let known = self.db_types();
         let provider =
@@ -67,6 +66,6 @@ impl ReferenceRegistry {
                     db_type: db_type.to_string(),
                     known,
                 })?;
-        provider.find(format, raw_params)
+        provider.find(code)
     }
 }

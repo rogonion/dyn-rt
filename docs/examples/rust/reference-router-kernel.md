@@ -8,9 +8,8 @@ Every snippet below was executed against the current code.
 
 ````rust
 use std::sync::Arc;
-use dyn_rt_reference_router_kernel::application::kernel::{
-    JsonPathReferenceIndex, ReferenceRegistry,
-};
+use dyn_rt_jsonpath_reference_provider::JsonPathReferenceIndex;
+use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 
 let index = Arc::new(JsonPathReferenceIndex::new());
@@ -30,43 +29,43 @@ let registry = Arc::new(ReferenceRegistry::new());
 registry.register_provider(index.clone());
 assert_eq!(registry.db_types(), vec!["jsonpath".to_string()]);
 
-// resolve a lookup key through the provider (raw provider-params snippet + format)
-let hit = registry
-    .resolve("jsonpath", "toml", "key = \"$.refs.add\"")
-    .unwrap()
-    .unwrap();
+// resolve within the ENTIRE raw cell markdown through the provider
+let cell = "```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n```\n";
+let hit = registry.resolve("jsonpath", cell).unwrap().unwrap();
 assert_eq!(hit.kernel.as_deref(), Some("rust-fn"));
-assert!(registry.resolve("jsonpath", "toml", "key = \"$.refs.missing\"").unwrap().is_none());
-assert!(registry.resolve("sparql", "sparql", "SELECT * WHERE { ?s ?p ?o }").is_err());
+let other = cell.replace("$.refs.add", "$.refs.missing");
+assert!(registry.resolve("jsonpath", &other).unwrap().is_none());
+assert!(registry.resolve("sparql", cell).is_err()); // unregistered db type
 ````
 
 ## Parse a lookup cell
 
 ````text
-```toml dynrt.reference-router-kernel.lookup
+```toml dynrt.reference-router-kernel.lookup   # the only snippet the ROUTER reads
 reference_db_type = "jsonpath"
 op = "run"
 ```
 
-```toml dynrt.reference-router-kernel.lookup.jsonpath
+```toml dynrt.jsonpath-reference-provider.lookup   # the provider's OWN tag, same raw code
 key = "$.refs.add"
 ```
 ````
+
+The router passes the **entire raw cell markdown** to the provider's `find(code)`; the provider recognizes its own tag in it.
 
 ````rust
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_reference_router_kernel::application::kernel::parse_lookup;
 
 let parser = ComrakParser::new();
-let code = "```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\nop = \"run\"\n```\n\n```toml dynrt.reference-router-kernel.lookup.jsonpath\nkey = \"$.refs.add\"\n```\n";
+let code = "```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\nop = \"run\"\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n```\n";
 let request = parse_lookup(&parser, code, None).unwrap();
 assert_eq!(request.db_type, "jsonpath");
 assert_eq!(request.op, "run");
-assert_eq!(request.params_format, "toml");
-assert!(request.params_raw.contains("key = \"$.refs.add\""));
+assert_eq!(request.code, code); // the FULL raw markdown is kept for the provider
 
 // no reference_db_type: the kernel's default db fills in (or NoDefaultDb)
-let code_default = "```toml dynrt.reference-router-kernel.lookup\n```\n\n```toml dynrt.reference-router-kernel.lookup.jsonpath\nkey = \"$.refs.add\"\n```\n";
+let code_default = "```toml dynrt.reference-router-kernel.lookup\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n```\n";
 assert!(parse_lookup(&parser, code_default, None).is_err());
 let request = parse_lookup(&parser, code_default, Some("jsonpath")).unwrap();
 assert_eq!(request.db_type, "jsonpath");
@@ -84,7 +83,8 @@ use dyn_rt_jupyter_protocol::domain::{NotebookCodec, msg};
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
 use dyn_rt_md_router_kernel::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
 use dyn_rt_reference_router_kernel::adapters::kernel::{ReferenceRouterProvisioner, register_on};
-use dyn_rt_reference_router_kernel::application::kernel::{JsonPathReferenceIndex, ReferenceRegistry};
+use dyn_rt_jsonpath_reference_provider::JsonPathReferenceIndex;
+use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 use dyn_rt_rust_fn_kernel::adapters::kernel::register_on as register_fn_on;
 use dyn_rt_rust_fn_kernel::application::kernel::FnRegistry;
@@ -141,7 +141,7 @@ let session = client.open_session("demo.ipynb", None).unwrap();
 assert_eq!(session.kernel.name, "dynrt"); // the router
 
 // op = "run": the cell only carries the lookup; the referenced code runs on rust-fn
-let run_code = "```toml dynrt.md-router-kernel.config\nname = \"reference-router\"\n```\n\n```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\nop = \"run\"\n```\n\n```toml dynrt.reference-router-kernel.lookup.jsonpath\nkey = \"$.refs.add\"\n```\n";
+let run_code = "```toml dynrt.md-router-kernel.config\nname = \"reference-router\"\n```\n\n```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\nop = \"run\"\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n```\n";
 let outcome = client.execute(&session.kernel.id, run_code, "code-run", &session.id).unwrap();
 assert_eq!(outcome.reply.envelope.header.msg_type, msg::EXECUTE_REPLY);
 let er = outcome.outputs.iter().find(|m| m.envelope.header.msg_type == "execute_result").unwrap();
@@ -154,7 +154,7 @@ let text = data
 assert_eq!(text, "5"); // add(2, 3) — routed dynrt -> reference-router -> rust-fn
 
 // op = "resolve" (default): the reference itself comes back as execute_result
-let resolve_code = "```toml dynrt.md-router-kernel.config\nname = \"reference-router\"\n```\n\n```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\n```\n\n```toml dynrt.reference-router-kernel.lookup.jsonpath\nkey = \"$.refs.add\"\n```\n";
+let resolve_code = "```toml dynrt.md-router-kernel.config\nname = \"reference-router\"\n```\n\n```toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\n```\n\n```toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n```\n";
 let outcome = client.execute(&session.kernel.id, resolve_code, "code-resolve", &session.id).unwrap();
 let er = outcome.outputs.iter().find(|m| m.envelope.header.msg_type == "execute_result").unwrap();
 let content = er.envelope.content.reflect_as_any().downcast_ref::<EntityMap>().unwrap();
