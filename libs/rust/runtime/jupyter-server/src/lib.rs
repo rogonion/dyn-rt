@@ -1,7 +1,7 @@
 //! dyn-rt jupyter-server module (ADR 0019): the default composed jupyter
 //! server. Clients (VS Code, JupyterLab, our own test clients) only ever speak
 //! the jupyter wire protocol from `dyn-rt-jupyter-protocol`; all dyn-rt
-//! interpretation happens inside kernels — today the `dyn-rt-md-kernel`
+//! interpretation happens inside kernels — today the `dyn-rt-md-router-kernel`
 //! crate, which parses code-cell markdown directives.
 //!
 //! Layers, split by subdomain (`{domain|application|adapters}/server/`):

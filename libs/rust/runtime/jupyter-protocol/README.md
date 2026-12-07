@@ -2,7 +2,7 @@
 
 The Jupyter wire protocol as dyn-rt's runtime substrate (ADR 0018) — blind to
 dyn-rt markdown directives, which are interpreted later by the jupyter-server
-md-kernel over `dyn-rt-comrak-markdown`.
+md-router-kernel over `dyn-rt-comrak-markdown`.
 
 - **Wire types** (`domain`): `Channel` (shell/iopub/stdin/control/heartbeat),
   `Header`, `Envelope` (`header` / `parent_header` / `metadata` / `content` /

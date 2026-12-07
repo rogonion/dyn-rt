@@ -1,6 +1,6 @@
 //! dyn-rt jupyter-protocol module (ADR 0018): the Jupyter wire protocol as the
 //! runtime substrate, blind to dyn-rt markdown directives (those are interpreted
-//! later by the jupyter-server md-kernel over `dyn-rt-comrak-markdown`).
+//! later by the jupyter-server md-router-kernel over `dyn-rt-comrak-markdown`).
 //!
 //! Each layer is split by subdomain — `{domain|application|adapters}/{nbformat|server}`:
 //!

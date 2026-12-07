@@ -56,7 +56,7 @@ verbatim with no metadata-passing issue. The code itself is the metadata.
    `dyn-rt-comrak-markdown` and interprets directives from the AST. This
    replaces the nbformat extension (iceboxed) and, with it, the locator /
    reference / contents-routing 4-step pipeline: those collapse into a
-   md-kernel inside the server. nbformat itself is never modified, so
+   md-router-kernel inside the server. nbformat itself is never modified, so
    vanilla notebooks work unchanged in both directions.
 5. **Layout**: runtime crates (jupyter-protocol, jupyter-server, and later
    the fn / jsonpath kernels) live under `libs/rust/runtime/` so the

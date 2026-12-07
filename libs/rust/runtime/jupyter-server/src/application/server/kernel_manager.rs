@@ -68,7 +68,7 @@ impl DefaultKernelManager {
     /// Dispatches one client message to the kernel: wraps execution requests in
     /// busy/idle status broadcasts, invokes the backend, forwards the reply.
     /// The kernel is taken OUT of the registry while its backend runs, so a
-    /// backend that re-enters the manager (e.g. the md-kernel proxying to
+    /// backend that re-enters the manager (e.g. the md-router-kernel proxying to
     /// another kernel) cannot deadlock on the registry lock.
     pub fn dispatch(
         &self,
@@ -280,7 +280,7 @@ impl DefaultKernelManager {
     }
 
     /// Routes one client message to the kernel of spec `name` (starting it if
-    /// needed) — the server-side half of md-kernel proxying: the downstream
+    /// needed) — the server-side half of md-router-kernel proxying: the downstream
     /// kernel is a normal server kernel, dispatched exactly like a
     /// session-bound one.
     pub fn dispatch_by_name(
