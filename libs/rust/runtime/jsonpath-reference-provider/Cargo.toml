@@ -25,3 +25,4 @@ dyn-rt-reference-router-kernel = { path = "../reference-router-kernel", version 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../../test-support" }
 dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }

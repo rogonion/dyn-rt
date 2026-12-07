@@ -1,14 +1,15 @@
 //! Data-driven suite for src/adapters/jsonpath_provider.rs (ADR 0004/0009):
 //! the JsonPathReferenceIndex as a ReferenceProvider — register/keys, and
-//! `find` over ENTIRE raw cell markdowns (the provider recognizes its own
-//! `dynrt.jsonpath-reference-provider.lookup` tag; the router's snippets are
-//! just other content to it).
+//! `find` over ENTIRE raw cell markdowns from the shared `.ipynb` fixtures in
+//! `libs/testdata/jsonpath-reference-provider/` (the provider recognizes its
+//! own `dynrt.jsonpath-reference-provider.lookup` tag; the router's snippets
+//! are just other content to it).
 
 use dyn_rt_jsonpath_reference_provider::adapters::jsonpath_provider::JsonPathReferenceIndex;
 use dyn_rt_reference_router_kernel::domain::kernel::{Reference, ReferenceProvider};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
-use crate::common::{cell_with_key, sample_index};
+use crate::common::{code_cell_of, sample_index};
 
 struct Case {
     test_title: Option<String>,
@@ -50,7 +51,8 @@ fn provider_cases() {
         case!(
             || {
                 let index = sample_index();
-                match index.find(&cell_with_key("$.refs.add")) {
+                let (_id, code) = code_cell_of("cell-add.ipynb");
+                match index.find(&code) {
                     Ok(Some(reference)) => format!(
                         "{}|{}",
                         reference.kernel.as_deref().unwrap_or("?"),
@@ -66,7 +68,8 @@ fn provider_cases() {
         case!(
             || {
                 let index = sample_index();
-                match index.find(&cell_with_key("$.refs.missing")) {
+                let (_id, code) = code_cell_of("cell-missing.ipynb");
+                match index.find(&code) {
                     Ok(None) => "none".to_string(),
                     Ok(Some(_)) => "unexpected hit".to_string(),
                     Err(err) => format!("err:{err}"),
@@ -78,8 +81,9 @@ fn provider_cases() {
         case!(
             || {
                 let index = sample_index();
+                let (_id, code) = code_cell_of("no-provider-tag.ipynb");
                 index
-                    .find("no provider tag here, just prose\n")
+                    .find(&code)
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -90,9 +94,9 @@ fn provider_cases() {
         case!(
             || {
                 let index = sample_index();
-                let code = "```toml dynrt.jsonpath-reference-provider.lookup\nfoo = 1\n```\n";
+                let (_id, code) = code_cell_of("no-key.ipynb");
                 index
-                    .find(code)
+                    .find(&code)
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -103,9 +107,9 @@ fn provider_cases() {
         case!(
             || {
                 let index = sample_index();
-                let code = "```json dynrt.jsonpath-reference-provider.lookup\n[1, 2]\n```\n";
+                let (_id, code) = code_cell_of("json-array.ipynb");
                 index
-                    .find(code)
+                    .find(&code)
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -116,16 +120,16 @@ fn provider_cases() {
         case!(
             || {
                 let index = sample_index();
-                // url-like info-string tag form + yaml format
-                let code = "```yaml?dynrt=jsonpath-reference-provider.lookup\nkey: \"$.refs.greet\"\n```\n";
-                match index.find(code) {
+                // url-like info-string tag form + yaml format (fixture)
+                let (_id, code) = code_cell_of("yaml-url-like.ipynb");
+                match index.find(&code) {
                     Ok(Some(reference)) => reference.code.unwrap_or_default(),
                     Ok(None) => "none".to_string(),
                     Err(err) => format!("err:{err}"),
                 }
             },
-            "fn_name = \"greet\"",
-            test_title = "url-like tag (```yaml?dynrt=...) and yaml format work too"
+            "fn_name = \"add\"",
+            test_title = "url-like tag (```yaml?dynrt=...) and yaml format work too (fixture)"
         ),
         case!(
             || {

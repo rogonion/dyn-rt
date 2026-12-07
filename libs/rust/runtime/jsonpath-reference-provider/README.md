@@ -40,4 +40,8 @@ registry.register_provider(index.clone()); // db_type "jsonpath"
 
 ## Tests
 
-Data-driven suite in `tests/adapters/` over full raw cell markdowns.
+Data-driven suite in `tests/adapters/`, running `find` over the shared `.ipynb`
+fixtures in `libs/testdata/jsonpath-reference-provider/` (full cells: router
+snippets + the provider's own tag; also url-like/yaml variants). The router's
+own fixtures live in `libs/testdata/reference-router-kernel/` — each crate
+owns its testdata.
