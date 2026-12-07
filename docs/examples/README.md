@@ -19,6 +19,7 @@ area; every snippet shown was executed against the current code.
 | `jupyter-server` (default composed server: ports + in-process adapter)          | [rust/jupyter-server.md](rust/jupyter-server.md)      | — (TS port planned)                                        |
 | `jupyter-client` (general-purpose client over a transport port)                 | [rust/jupyter-client.md](rust/jupyter-client.md)      | — (TS port planned)                                        |
 | `md-router-kernel` (dynrt router kernel: markdown directives -> server kernels) | [rust/md-router-kernel.md](rust/md-router-kernel.md)  | — (TS port planned)                                        |
+| `rust-fn-kernel` (KernelBackend executing registered rust fns)                  | [rust/rust-fn-kernel.md](rust/rust-fn-kernel.md)      | — (TS port planned)                                        |
 | `schema` (validate / convert)                                                   | — (on `main`)                                         | [typescript/schema.md](typescript/schema.md)               |
 | `manipulation` (`DynObject` get/set/delete/forEach)                             | — (on `main`)                                         | [typescript/manipulation.md](typescript/manipulation.md)   |
 | `metadatamodel` (core, address, fieldcolumns, database, iter, filter, …, rows)  | — (on `main`)                                         | [typescript/metadatamodel.md](typescript/metadatamodel.md) |
