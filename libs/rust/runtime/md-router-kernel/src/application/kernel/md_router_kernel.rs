@@ -138,11 +138,26 @@ impl MdRouterKernel {
             })?;
         let exec = parse_execute_request(content)?;
 
-        // loop guard: a message already stamped by an md-router-kernel instance
-        // (possibly another one in a distributed setup) is never proxied again
-        if let Some(by) = request.envelope.metadata.get_str(PROXY_STAMP_KEY) {
+        // loop guard: this instance must not already be in the proxy chain
+        // (allows multi-hop router->router->kernel chains, kills loops,
+        // in-process or distributed)
+        let chain: Vec<String> = request
+            .envelope
+            .metadata
+            .get(PROXY_CHAIN_KEY)
+            .and_then(dyn_rt_reflect::as_sequence)
+            .map(|seq| {
+                seq.reflect_iter()
+                    .filter_map(|item| item.reflect_scalar_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if chain.iter().any(|id| id == &self.instance_id) {
             return Err(ServerError::Kernel {
-                message: MdRouterKernelError::AlreadyProxied { by: by.to_string() }.to_string(),
+                message: MdRouterKernelError::AlreadyProxied {
+                    by: self.instance_id.clone(),
+                }
+                .to_string(),
             });
         }
 

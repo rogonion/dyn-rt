@@ -251,24 +251,44 @@ fn md_router_kernel_cases() {
         ),
         case!(
             || {
-                // a message already stamped by an md-router-kernel instance (e.g.
-                // another instance in a distributed setup) is never proxied again
-                let (mut kernel, _router) = proxy_kernel(None);
+                // loop guard: a message whose proxy chain already contains THIS
+                // instance is refused; a chain with only OTHER router ids routes
+                // fine (multi-hop router->router->kernel chains allowed)
+                let (mut kernel, router) = proxy_kernel(None);
                 let (cell_id, code) = code_cell_of("echo-by-name.ipynb");
                 let mut request = execute_request_flags(&code, &cell_id, false);
                 request.envelope.metadata.insert(
-                    "dynrt.proxied_by",
-                    dyn_rt_reflect::box_reflect("other-instance".to_string()),
+                    "dynrt.proxy_chain",
+                    dyn_rt_reflect::box_reflect(vec![
+                        "some-other-router".to_string(),
+                        kernel.instance_id().to_string(),
+                    ]),
                 );
-                kernel
+                let err = kernel
                     .handle(&request, &ExecutionContext::default())
                     .err()
                     .map(|e| e.to_string())
-                    .unwrap_or_else(|| "no error".to_string())
+                    .unwrap_or_else(|| "no error".to_string());
+                let mut request2 = execute_request_flags(&code, &cell_id, false);
+                request2.envelope.metadata.insert(
+                    "dynrt.proxy_chain",
+                    dyn_rt_reflect::box_reflect(vec!["some-other-router".to_string()]),
+                );
+                let routed_ok = kernel
+                    .handle(&request2, &ExecutionContext::default())
+                    .is_ok();
+                let last = router
+                    .routed
+                    .lock()
+                    .unwrap()
+                    .last()
+                    .map(|r| r.0.clone())
+                    .unwrap_or_default();
+                let err_prefix = err.split("instance ").next().unwrap_or("");
+                format!("{}...|{}|{}", err_prefix, routed_ok, last)
             },
-            "kernel error: message was already proxied by md-router-kernel instance other-instance; refusing to proxy again",
-            test_title =
-                "proxy stamp: an already-stamped message is refused (distributed loop guard)"
+            "kernel error: message was already proxied by md-router-kernel ...|true|echo",
+            test_title = "proxy chain: own instance id in dynrt.proxy_chain refused; other ids route (multi-hop allowed)"
         ),
         case!(
             || {
