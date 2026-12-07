@@ -77,11 +77,3 @@ Works on any reflected type — including structs with
 `Box`/`Option`/`HashMap`/tuple fields; see
 [reflect.md](reflect.md#complex-nested-shapes-smart-pointers-maps-tuples) for a
 full nested-pointer example (`$.Meta['k1'][0][1]`, `$.Maybe.City[0]`, ...).
-
-## Runnable tour
-
-`packages/rust/dyn-rt/examples/modules.rs` exercises every module:
-
-```sh
-cargo run -p dyn-rt --example modules --features metadatamodel
-```

@@ -16,7 +16,7 @@ let mut doc = entity_map! {
 let mut obj = DynObject::new(&mut doc);
 assert_eq!(obj.get("$.ID[*]").unwrap().len(), 2);
 assert_eq!(obj.get("$..City[*]").unwrap().len(), 2);
-// block_on(obj.set("$.ID[0]", &box_reflect(7i64))).unwrap();
+obj.set("$.ID[0]", &box_reflect(7i64)).unwrap(); // sync; no conversion — value applied as-is
 obj.delete("$.ID[1]").unwrap();
 ```
 
