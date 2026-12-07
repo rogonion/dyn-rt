@@ -35,6 +35,16 @@ pub const DIRECTIVE_INFO_PREFIX: &str = "dynrt.";
 /// The url-like in-line marker variant (`toml?dynrt=<key>`).
 pub const DIRECTIVE_INFO_QUERY: &str = "dynrt=";
 
+/// Envelope metadata key the md kernel stamps onto a forwarded message
+/// (`dynrt.proxied_by` = the proxying instance id). Any md-kernel instance
+/// receiving an already-stamped message refuses to proxy again — the loop
+/// guard that also works across distributed/remote md-kernel instances.
+pub const PROXY_STAMP_KEY: &str = "dynrt.proxied_by";
+
+/// Envelope metadata key holding the chain of proxy instance ids that have
+/// already routed the message (`dynrt.proxy_chain`, a string array).
+pub const PROXY_CHAIN_KEY: &str = "dynrt.proxy_chain";
+
 /// One extracted instruction directive, in document order (forwarded raw —
 /// the md kernel never interprets these).
 #[derive(Debug, Clone, PartialEq, Eq)]

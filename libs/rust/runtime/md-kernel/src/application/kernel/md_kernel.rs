@@ -20,7 +20,7 @@ use dyn_rt_jupyter_server::domain::server::{
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
-use crate::domain::kernel::{KernelRequest, KernelRouter};
+use crate::domain::kernel::{KernelRequest, KernelRouter, PROXY_CHAIN_KEY, PROXY_STAMP_KEY};
 use crate::error::MdKernelError;
 
 use super::directives::{extract_cell, kernel_request_of, parse_kernel_config, select_spec};
@@ -34,6 +34,7 @@ pub struct MdKernel {
     parser: ComrakParser,
     router: Arc<dyn KernelRouter>,
     default_kernel: Option<String>,
+    instance_id: String,
     execution_count: i64,
     interrupted: bool,
     shutdowns: Vec<bool>,
@@ -47,10 +48,16 @@ impl MdKernel {
             parser: ComrakParser::new(),
             router,
             default_kernel,
+            instance_id: dyn_rt_jupyter_protocol::application::new_msg_id(),
             execution_count: 0,
             interrupted: false,
             shutdowns: Vec::new(),
         }
+    }
+
+    /// This proxy instance's id (used in the proxy stamp).
+    pub fn instance_id(&self) -> &str {
+        &self.instance_id
     }
 
     /// The current execution count (number of `execute_request`s proxied).
@@ -131,6 +138,14 @@ impl MdKernel {
             })?;
         let exec = parse_execute_request(content)?;
 
+        // loop guard: a message already stamped by an md-kernel instance
+        // (possibly another one in a distributed setup) is never proxied again
+        if let Some(by) = request.envelope.metadata.get_str(PROXY_STAMP_KEY) {
+            return Err(ServerError::Kernel {
+                message: MdKernelError::AlreadyProxied { by: by.to_string() }.to_string(),
+            });
+        }
+
         let cell = extract_cell(&self.parser, &exec.code).map_err(|err| ServerError::Kernel {
             message: err.to_string(),
         })?;
@@ -173,8 +188,30 @@ impl MdKernel {
         self.execution_count += 1;
         self.interrupted = false;
         // pure pass-through: the downstream kernel gets the original message
-        // (full markdown code included) and its reply comes back unchanged
-        let mut reply = self.router.route(&target, request.clone(), ctx)?;
+        // (full markdown code included) STAMPED with this instance's id, and
+        // its reply comes back unchanged
+        let mut forwarded = request.clone();
+        forwarded
+            .envelope
+            .metadata
+            .insert(PROXY_STAMP_KEY, box_reflect(self.instance_id.clone()));
+        let mut chain: Vec<String> = forwarded
+            .envelope
+            .metadata
+            .get(PROXY_CHAIN_KEY)
+            .and_then(dyn_rt_reflect::as_sequence)
+            .map(|seq| {
+                seq.reflect_iter()
+                    .filter_map(|item| item.reflect_scalar_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        chain.push(self.instance_id.clone());
+        forwarded
+            .envelope
+            .metadata
+            .insert(PROXY_CHAIN_KEY, box_reflect(chain));
+        let mut reply = self.router.route(&target, forwarded, ctx)?;
         if exec.silent {
             reply.broadcasts.clear();
         }

@@ -19,6 +19,10 @@ pub enum MdKernelError {
     /// The kernel request names the md-kernel's own spec — routing there
     /// would recurse.
     SelfRoute { name: String },
+    /// The incoming message already carries a proxy stamp — it was routed by
+    /// an md-kernel instance already (possibly another one in a distributed
+    /// setup); proxying again would loop.
+    AlreadyProxied { by: String },
     /// An underlying adapter failed.
     Adapter(Box<dyn std::error::Error>),
 }
@@ -36,6 +40,12 @@ impl fmt::Display for MdKernelError {
             }
             MdKernelError::SelfRoute { name } => {
                 write!(f, "md-kernel cannot route to its own spec: {name}")
+            }
+            MdKernelError::AlreadyProxied { by } => {
+                write!(
+                    f,
+                    "message was already proxied by md-kernel instance {by}; refusing to proxy again"
+                )
             }
             MdKernelError::Adapter(err) => write!(f, "md-kernel adapter failed: {err}"),
         }

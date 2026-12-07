@@ -67,7 +67,8 @@ pub fn code_cell_of(fixture: &str) -> (String, String) {
 #[allow(dead_code)]
 pub struct StubRouter {
     pub specs: Vec<KernelSpec>,
-    pub routed: Mutex<Vec<(String, String)>>,
+    /// Every routed call: `(kernel_name, code, proxy_stamp)`.
+    pub routed: Mutex<Vec<(String, String, Option<String>)>>,
 }
 
 impl StubRouter {
@@ -129,10 +130,15 @@ impl KernelRouter for StubRouter {
             .downcast_ref::<EntityMap>()
             .expect("execute content map");
         let exec = parse_execute_request(content)?;
+        let stamp = message
+            .envelope
+            .metadata
+            .get_str("dynrt.proxied_by")
+            .map(str::to_string);
         self.routed
             .lock()
             .expect("routed lock")
-            .push((kernel_name.to_string(), exec.code));
+            .push((kernel_name.to_string(), exec.code, stamp));
         let stream = Message {
             envelope: reply_envelope(
                 &message.envelope,

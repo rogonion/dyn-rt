@@ -67,7 +67,7 @@ fn summarize(reply: &KernelReply, router: &StubRouter) -> String {
         .lock()
         .expect("routed lock")
         .last()
-        .map(|(name, _)| name.clone())
+        .map(|(name, _, _)| name.clone())
         .unwrap_or_default();
     format!(
         "{}|{}|{}|{}|{}",
@@ -106,14 +106,15 @@ fn md_kernel_cases() {
                 let stream_text = content_str(&reply.broadcasts[0], "text");
                 // the downstream kernel received the ENTIRE fixture code as-is
                 let (_, code) = code_cell_of("echo-by-name.ipynb");
-                let routed_code = router.routed.lock().unwrap().last().unwrap().1.clone();
+                let routed = router.routed.lock().unwrap().last().unwrap().clone();
                 format!(
-                    "{summary}|{}|{}",
+                    "{summary}|{}|{}|{}",
                     stream_text.trim_end(),
-                    routed_code == code
+                    routed.1 == code,
+                    routed.2.is_some()
                 )
             },
-            "shell:execute_reply|ok|1|iopub:stream|echo|proxied to echo|true",
+            "shell:execute_reply|ok|1|iopub:stream|echo|proxied to echo|true|true",
             test_title = "ipynb echo-by-name: first config snippet routes to spec 'echo'; original message forwarded verbatim"
         ),
         case!(
@@ -248,6 +249,39 @@ fn md_kernel_cases() {
             },
             "ok|0|1",
             test_title = "silent=true still routes but suppresses the broadcasts"
+        ),
+        case!(
+            || {
+                // a message already stamped by an md-kernel instance (e.g.
+                // another instance in a distributed setup) is never proxied again
+                let (mut kernel, _router) = proxy_kernel(None);
+                let (cell_id, code) = code_cell_of("echo-by-name.ipynb");
+                let mut request = execute_request_flags(&code, &cell_id, false);
+                request.envelope.metadata.insert(
+                    "dynrt.proxied_by",
+                    dyn_rt_reflect::box_reflect("other-instance".to_string()),
+                );
+                kernel
+                    .handle(&request, &ExecutionContext::default())
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "no error".to_string())
+            },
+            "kernel error: message was already proxied by md-kernel instance other-instance; refusing to proxy again",
+            test_title =
+                "proxy stamp: an already-stamped message is refused (distributed loop guard)"
+        ),
+        case!(
+            || {
+                let (mut kernel, router) = proxy_kernel(None);
+                run_fixture_cell(&mut kernel, "echo-by-name.ipynb", false).unwrap();
+                let routed = router.routed.lock().unwrap().last().unwrap().clone();
+                // the forwarded message carries this instance's stamp
+                format!("{}", routed.2.as_deref() == Some(kernel.instance_id()))
+            },
+            "true",
+            test_title =
+                "proxy stamp: the forwarded message carries dynrt.proxied_by = this instance id"
         ),
         case!(
             || {

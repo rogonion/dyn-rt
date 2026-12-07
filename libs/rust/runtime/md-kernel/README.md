@@ -31,7 +31,7 @@ Consequences:
 
 - Downstream kernels (rust-fn, jsonpath-notebook, …) are ordinary `KernelBackend`s registered in the server's provisioner — the server can bind a session to them **directly** (same port, no md-kernel involved), and proxied ones show up in `/api/kernels`.
 - Per-cell hot switching: each cell's first config snippet may name a different kernel.
-- Recursion guard: a config naming the md kernel's own spec (`dynrt`) is refused.
+- Loop guards: a config naming the md kernel's own spec (`dynrt`) is refused, AND every forwarded message is stamped in the envelope metadata (`dynrt.proxied_by` = proxy instance id, `dynrt.proxy_chain` = chain of proxy ids) — any md-kernel instance that receives an already-stamped message refuses to proxy again, so routing loops cannot form even in a distributed setup with several md-kernel instances.
 - The md kernel never interprets instruction blocks (`rust-fn-kernel.invoke`, …) — the downstream kernel parses the markdown AST itself.
 
 ## Wiring

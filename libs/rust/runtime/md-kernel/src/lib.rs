@@ -28,9 +28,12 @@
 //! jsonpath-notebook, …) are therefore ordinary `KernelBackend`s the server
 //! can also bind to a session directly; the md kernel never interprets the
 //! cell's instruction blocks — the downstream kernel parses the markdown
-//! itself. Routing to the md kernel's own spec (`dynrt`) is refused
-//! (recursion guard). `<!--dynrt-directive-->` HTML comments are optional
-//! annotations.
+//! itself. Two loop guards: routing to the md kernel's own spec (`dynrt`) is
+//! refused, and every forwarded message is STAMPED in the envelope metadata
+//! (`dynrt.proxied_by` = proxy instance id, `dynrt.proxy_chain` = the chain so
+//! far) — any md-kernel instance receiving an already-stamped message refuses
+//! to proxy again, so loops cannot form even across distributed instances.
+//! `<!--dynrt-directive-->` HTML comments are optional annotations.
 //!
 //! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
 //! - `domain/kernel.rs` — the directive model + the `KernelRouter` port.
