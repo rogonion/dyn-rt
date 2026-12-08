@@ -1,15 +1,15 @@
-//! Shared helpers for the dyn-rt-uri-router test suites (ADR 0009): the shared
+//! Shared helpers for the dyn-rt-uri-matcher test suites (ADR 0009): the shared
 //! conformance table loader (ADR 0004 tier 2 — `libs/testdata/` is shared with
 //! the TypeScript port) plus the error-variant name mapper used to compare
 //! against the table's `error` field.
 
 use serde_json::Value;
 
-/// Reads the shared conformance table `libs/testdata/uri-router/patterns.json`.
+/// Reads the shared conformance table `libs/testdata/uri-matcher/patterns.json`.
 pub fn pattern_cases() -> Vec<Value> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../testdata/uri-router/patterns.json"
+        "/../../testdata/uri-matcher/patterns.json"
     );
     let doc: Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("patterns.json")).expect("json");
@@ -19,8 +19,8 @@ pub fn pattern_cases() -> Vec<Value> {
 /// Maps a [`UriPatternError`] to its variant name for table comparison.
 // used by tests/domain.rs only; the application target includes this module too
 #[allow(dead_code)]
-pub fn error_kind(err: &dyn_rt_uri_router::UriPatternError) -> &'static str {
-    use dyn_rt_uri_router::UriPatternError::*;
+pub fn error_kind(err: &dyn_rt_uri_matcher::UriPatternError) -> &'static str {
+    use dyn_rt_uri_matcher::UriPatternError::*;
     match err {
         InvalidScheme { .. } => "InvalidScheme",
         InvalidChunk { .. } => "InvalidChunk",

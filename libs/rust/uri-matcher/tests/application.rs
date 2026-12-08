@@ -1,6 +1,6 @@
 //! Data-driven suite for src/application.rs (ADR 0004/0009): structural
 //! matching. The cases live in the SHARED conformance table
-//! `libs/testdata/uri-router/patterns.json` (pattern + matches + rejects URI
+//! `libs/testdata/uri-matcher/patterns.json` (pattern + matches + rejects URI
 //! strings), so the TypeScript port runs the same table; this suite loads it
 //! and checks `matches` / `matches_str` per case in one loop. Error cases are
 //! covered by tests/domain.rs and skipped here.
@@ -11,7 +11,7 @@ mod common;
 use dyn_rt_test_support::{TestReport, new_test_title};
 use dyn_rt_uri::UriReference;
 use dyn_rt_uri::application::parse;
-use dyn_rt_uri_router::application::{matches, matches_str, parse_pattern};
+use dyn_rt_uri_matcher::application::{matches, matches_str, parse_pattern};
 
 use common::pattern_cases;
 
@@ -26,7 +26,7 @@ fn absolute_uri(input: &str) -> dyn_rt_uri::Uri {
 fn shared_pattern_cases_match() {
     let mut report = TestReport::new(
         "shared_pattern_cases_match",
-        "uri-router application: shared libs/testdata/uri-router/patterns.json — matches/matches_str per case (src/application.rs)",
+        "uri-matcher application: shared libs/testdata/uri-matcher/patterns.json — matches/matches_str per case (src/application.rs)",
     );
     for case in &pattern_cases() {
         let title = case["title"].as_str().expect("title");

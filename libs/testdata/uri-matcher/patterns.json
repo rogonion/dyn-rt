@@ -1,5 +1,5 @@
 {
-  "suite": "dyn-rt-uri-router conformance (shared with the TypeScript port): each case is a URI pattern string plus its canonical re-render, the absolute URIs it must match, the URIs it must reject, or its typed parse error variant. Query/fragment in a pattern match exactly when present and are wildcards when absent.",
+  "suite": "dyn-rt-uri-matcher conformance (shared with the TypeScript port): each case is a URI pattern string plus its canonical re-render, the absolute URIs it must match, the URIs it must reject, or its typed parse error variant. Query/fragment in a pattern match exactly when present and are wildcards when absent.",
   "cases": [
     {
       "title": "literal hierarchical: scheme+authority+path; absent ?/# are wildcards",

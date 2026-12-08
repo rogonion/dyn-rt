@@ -376,7 +376,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-md-router-kernel"
+name = "dyn-rt-md-router-kernel-old"
 version = "2.0.0"
 dependencies = [
  "dyn-rt-comrak-markdown",
@@ -400,7 +400,7 @@ dependencies = [
  "dyn-rt-jupyter-protocol",
  "dyn-rt-jupyter-server",
  "dyn-rt-md-directive-old",
- "dyn-rt-md-router-kernel",
+ "dyn-rt-md-router-kernel-old",
  "dyn-rt-reflect",
  "dyn-rt-rust-fn-kernel",
  "dyn-rt-test-support",
@@ -437,7 +437,7 @@ dependencies = [
  "dyn-rt-jupyter-protocol",
  "dyn-rt-jupyter-server",
  "dyn-rt-md-directive-old",
- "dyn-rt-md-router-kernel",
+ "dyn-rt-md-router-kernel-old",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "serde_json",
@@ -462,12 +462,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-uri-router"
+name = "dyn-rt-uri-matcher"
 version = "2.0.0"
 dependencies = [
  "dyn-rt-test-support",
  "dyn-rt-uri",
- "dyn-rt-uri-router",
+ "dyn-rt-uri-matcher",
  "regex",
  "serde",
  "serde_json",

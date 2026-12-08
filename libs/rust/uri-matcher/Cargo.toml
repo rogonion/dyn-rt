@@ -1,6 +1,6 @@
 [package]
-name = "dyn-rt-uri-router"
-description = "dyn-rt uri-router module: a general-purpose URI PATTERN matching engine (zenoh-style key expressions over RFC 3986 URIs) — patterns like \"mailto:*@gmail.com\", \"dynrt://**\", \"dynrt://h/{config,invoke}\" with * (one chunk / substring), ** (any depth), {a,b} XOR alternation, and exact ?query/#frag when present. Knows nothing about kernels: uri-router-kernel binds it to kernelspec declarations. Depends only on dyn-rt-uri + regex."
+name = "dyn-rt-uri-matcher"
+description = "dyn-rt uri-matcher module: a general-purpose URI PATTERN matching engine (zenoh-style key expressions over RFC 3986 URIs) — patterns like \"mailto:*@gmail.com\", \"dynrt://**\", \"dynrt://h/{config,invoke}\" with * (one chunk / substring), ** (any depth), {a,b} XOR alternation, and exact ?query/#frag when present. Knows nothing about kernels: uri-matcher-kernel binds it to kernelspec declarations. Depends only on dyn-rt-uri + regex."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -21,6 +21,6 @@ serde_json = { version = "1", features = ["preserve_order"], optional = true }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../test-support" }
-dyn-rt-uri-router = { path = ".", features = ["serde-json"] }
+dyn-rt-uri-matcher = { path = ".", features = ["serde-json"] }
 dyn-rt-uri = { path = "../uri", features = ["serde-json"] }
 serde_json = { version = "1", features = ["preserve_order"] }

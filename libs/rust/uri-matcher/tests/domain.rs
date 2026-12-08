@@ -1,6 +1,6 @@
 //! Data-driven suite for src/domain.rs (ADR 0004/0009): pattern grammar
 //! validation and the canonical `to_pattern_string()` re-render. The cases
-//! live in the SHARED conformance table `libs/testdata/uri-router/patterns.json`
+//! live in the SHARED conformance table `libs/testdata/uri-matcher/patterns.json`
 //! (pattern string + canonical render + typed error variant), so the
 //! TypeScript port runs the same table; this suite loads it and checks
 //! parse / error-variant / canonical render / re-parse equality per case.
@@ -9,7 +9,7 @@
 mod common;
 
 use dyn_rt_test_support::{TestReport, new_test_title};
-use dyn_rt_uri_router::application::parse_pattern;
+use dyn_rt_uri_matcher::application::parse_pattern;
 
 use common::{error_kind, pattern_cases};
 
@@ -17,7 +17,7 @@ use common::{error_kind, pattern_cases};
 fn shared_pattern_cases_parse_and_render() {
     let mut report = TestReport::new(
         "shared_pattern_cases_parse_and_render",
-        "uri-router domain: shared libs/testdata/uri-router/patterns.json — parse_pattern / error variant / to_pattern_string / re-parse equality per case (src/domain.rs, src/application.rs::parse_pattern)",
+        "uri-matcher domain: shared libs/testdata/uri-matcher/patterns.json — parse_pattern / error variant / to_pattern_string / re-parse equality per case (src/domain.rs, src/application.rs::parse_pattern)",
     );
     for case in &pattern_cases() {
         let title = case["title"].as_str().expect("title");

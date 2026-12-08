@@ -1,4 +1,4 @@
-//! dyn-rt uri-router module (ADR 0002/0007): a **general-purpose URI pattern
+//! dyn-rt uri-matcher module (ADR 0002/0007): a **general-purpose URI pattern
 //! matching engine** over the RFC 3986 trees of `dyn-rt-uri`. It knows nothing
 //! about kernels, markdown, or dyn-rt directives — it is a pure
 //! pattern-string → tree → match engine, so any module (a kernel router, a

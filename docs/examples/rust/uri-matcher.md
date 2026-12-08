@@ -1,6 +1,6 @@
-# Examples — `uri-router` (Rust)
+# Examples — `uri-matcher` (Rust)
 
-Module crate: `dyn-rt-uri-router` (`libs/rust/uri-router`). A general-purpose
+Module crate: `dyn-rt-uri-matcher` (`libs/rust/uri-matcher`). A general-purpose
 **URI pattern matching engine** over `dyn-rt-uri` trees — zenoh-style key
 expressions over RFC 3986 URIs, extended with `{a,b}` XOR alternation. It is
 deliberately **not kernel-tied**: any module can declare patterns and match
@@ -20,7 +20,7 @@ Every snippet below was executed against the current code.
 ## Parse a pattern and render it back canonically
 
 ```rust
-use dyn_rt_uri_router::application::parse_pattern;
+use dyn_rt_uri_matcher::application::parse_pattern;
 
 let pattern = parse_pattern("dynrt://{md,fn}-kernel/{config, invoke}?op=run").unwrap();
 // whitespace inside {a,b} is normalized in the canonical render
@@ -32,7 +32,7 @@ assert_eq!(pattern.to_pattern_string(), "dynrt://{md,fn}-kernel/{config,invoke}?
 ```rust
 use dyn_rt_uri::application::parse;
 use dyn_rt_uri::domain::UriReference;
-use dyn_rt_uri_router::application::{matches, matches_str, parse_pattern};
+use dyn_rt_uri_matcher::application::{matches, matches_str, parse_pattern};
 
 fn uri(input: &str) -> dyn_rt_uri::Uri {
     match parse(input).unwrap() {
@@ -57,7 +57,7 @@ assert!(!matches_str("dynrt://h/{config,invoke}", &uri("dynrt://h/delete")).unwr
 ```rust
 use dyn_rt_uri::application::parse;
 use dyn_rt_uri::domain::UriReference;
-use dyn_rt_uri_router::application::matches_str;
+use dyn_rt_uri_matcher::application::matches_str;
 
 fn m(pattern: &str, input: &str) -> bool {
     let uri = match parse(input).unwrap() {
@@ -91,8 +91,8 @@ assert!(!m("dynrt://h/c?op=run", "dynrt://h/c"));
 ## Invalid patterns are typed errors
 
 ```rust
-use dyn_rt_uri_router::UriPatternError;
-use dyn_rt_uri_router::application::parse_pattern;
+use dyn_rt_uri_matcher::UriPatternError;
+use dyn_rt_uri_matcher::application::parse_pattern;
 
 assert!(matches!(
     parse_pattern("1bad://x"),
@@ -112,6 +112,6 @@ assert!(matches!(
 
 The full pattern/match matrix (29 cases: literals, wildcards, XOR, opaque
 schemes, exact query/fragment, and every error variant) lives in the shared
-table `libs/testdata/uri-router/patterns.json`, executed by
+table `libs/testdata/uri-matcher/patterns.json`, executed by
 `tests/domain.rs` (parse + canonical render) and `tests/application.rs`
 (matching) — the TypeScript port runs the same table.

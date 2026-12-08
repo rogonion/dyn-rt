@@ -1,4 +1,4 @@
-//! One closed error enum for the uri-router module (ADR 0002).
+//! One closed error enum for the uri-matcher module (ADR 0002).
 
 use std::fmt;
 
@@ -40,7 +40,7 @@ impl fmt::Display for UriPatternError {
             UriPatternError::InvalidQueryOrFragment { value } => {
                 write!(f, "invalid pattern query/fragment: {value:?}")
             }
-            UriPatternError::Adapter(err) => write!(f, "uri-router adapter failed: {err}"),
+            UriPatternError::Adapter(err) => write!(f, "uri-matcher adapter failed: {err}"),
         }
     }
 }
