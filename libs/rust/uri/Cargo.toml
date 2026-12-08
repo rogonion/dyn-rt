@@ -1,0 +1,28 @@
+[package]
+name = "dyn-rt-uri"
+description = "dyn-rt uri module (ADR 0002/0007): a general-purpose RFC 3986 (STD 66) URI parser — parse an absolute URI or relative reference into a tree and render it back canonically (section 5.3 recomposition). 100% ABNF validation: scheme, authority (userinfo / IP-literal incl. IPv6 + RFC 6874 zone + IPvFuture / IPv4 dec-octets / reg-name, port), all path forms, query, fragment, pct-encoded. No external deps beyond regex (allowed in domain by ADR 0002)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[features]
+default = []
+# serde derive on the tree types (ADR 0002 allows serde in domain)
+serde = ["dep:serde"]
+# JSON codec for the tree in src/adapters/serde_json.rs
+serde-json = ["serde", "dep:serde_json"]
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", features = ["preserve_order"], optional = true }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../test-support" }
+# self dev-dep to enable the serde-json feature for the conformance suite (the
+# parsed tree is compared as JSON against libs/testdata/uri/cases.json)
+dyn-rt-uri = { path = ".", features = ["serde-json"] }
+serde_json = { version = "1", features = ["preserve_order"] }

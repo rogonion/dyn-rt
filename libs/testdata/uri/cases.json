@@ -1,0 +1,673 @@
+{
+  "suite": "dyn-rt-uri conformance (shared with the TypeScript port): each case is the URI string source plus its canonical render and parsed tree (JSON), or its typed parse error",
+  "cases": [
+    {
+      "input": "ftp://ftp.is.co.za/rfc/rfc1808.txt",
+      "render": "ftp://ftp.is.co.za/rfc/rfc1808.txt",
+      "tree": {
+        "Absolute": {
+          "scheme": "ftp",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "ftp.is.co.za"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "rfc",
+              "rfc1808.txt"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "http://www.ietf.org/rfc/rfc2396.txt",
+      "render": "http://www.ietf.org/rfc/rfc2396.txt",
+      "tree": {
+        "Absolute": {
+          "scheme": "http",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "www.ietf.org"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "rfc",
+              "rfc2396.txt"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "ldap://[2001:db8::7]/c=GB?objectClass?one",
+      "render": "ldap://[2001:db8::7]/c=GB?objectClass?one",
+      "tree": {
+        "Absolute": {
+          "scheme": "ldap",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "IpLiteral": {
+                "Ipv6": {
+                  "groups": [
+                    8193,
+                    3512,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    7
+                  ],
+                  "zone": null
+                }
+              }
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "c=GB"
+            ]
+          },
+          "query": "objectClass?one",
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "mailto:John.Doe@example.com",
+      "render": "mailto:John.Doe@example.com",
+      "tree": {
+        "Absolute": {
+          "scheme": "mailto",
+          "authority": null,
+          "path": {
+            "Rootless": [
+              "John.Doe@example.com"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "news:comp.infosystems.www.servers.unix",
+      "render": "news:comp.infosystems.www.servers.unix",
+      "tree": {
+        "Absolute": {
+          "scheme": "news",
+          "authority": null,
+          "path": {
+            "Rootless": [
+              "comp.infosystems.www.servers.unix"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "tel:+1-816-555-1212",
+      "render": "tel:+1-816-555-1212",
+      "tree": {
+        "Absolute": {
+          "scheme": "tel",
+          "authority": null,
+          "path": {
+            "Rootless": [
+              "+1-816-555-1212"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "urn:oasis:names:specification:docbook:dtd:xml:4.1.2",
+      "render": "urn:oasis:names:specification:docbook:dtd:xml:4.1.2",
+      "tree": {
+        "Absolute": {
+          "scheme": "urn",
+          "authority": null,
+          "path": {
+            "Rootless": [
+              "oasis:names:specification:docbook:dtd:xml:4.1.2"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "//example.com/path?q#f",
+      "render": "//example.com/path?q#f",
+      "tree": {
+        "Relative": {
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "example.com"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "path"
+            ]
+          },
+          "query": "q",
+          "fragment": "f"
+        }
+      }
+    },
+    {
+      "input": "/abs/path",
+      "render": "/abs/path",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": {
+            "Absolute": [
+              "abs",
+              "path"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "rel/path",
+      "render": "rel/path",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": {
+            "Noscheme": [
+              "rel",
+              "path"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "./g",
+      "render": "./g",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": {
+            "Noscheme": [
+              ".",
+              "g"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "../g",
+      "render": "../g",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": {
+            "Noscheme": [
+              "..",
+              "g"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "?y",
+      "render": "?y",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": "Empty",
+          "query": "y",
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "#f",
+      "render": "#f",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": "Empty",
+          "query": null,
+          "fragment": "f"
+        }
+      }
+    },
+    {
+      "input": "",
+      "render": "",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": "Empty",
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "a/b:c",
+      "render": "a/b:c",
+      "tree": {
+        "Relative": {
+          "authority": null,
+          "path": {
+            "Noscheme": [
+              "a",
+              "b:c"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "g:h",
+      "render": "g:h",
+      "tree": {
+        "Absolute": {
+          "scheme": "g",
+          "authority": null,
+          "path": {
+            "Rootless": [
+              "h"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://md-router-kernel/config?op=run",
+      "render": "dynrt://md-router-kernel/config?op=run",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "md-router-kernel"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "config"
+            ]
+          },
+          "query": "op=run",
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://rust-fn-kernel/invoke/run",
+      "render": "dynrt://rust-fn-kernel/invoke/run",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "rust-fn-kernel"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "invoke",
+              "run"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://jsonpath-reference-provider",
+      "render": "dynrt://jsonpath-reference-provider",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "jsonpath-reference-provider"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": []
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "https://example.com/docs/page?lang=en#section",
+      "render": "https://example.com/docs/page?lang=en#section",
+      "tree": {
+        "Absolute": {
+          "scheme": "https",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "example.com"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "docs",
+              "page"
+            ]
+          },
+          "query": "lang=en",
+          "fragment": "section"
+        }
+      }
+    },
+    {
+      "input": "dynrt://user:pw@host:8080/a",
+      "render": "dynrt://user:pw@host:8080/a",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": "user:pw",
+            "host": {
+              "RegName": "host"
+            },
+            "port": "8080"
+          },
+          "path": {
+            "Abempty": [
+              "a"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://host:/a",
+      "render": "dynrt://host:/a",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "host"
+            },
+            "port": ""
+          },
+          "path": {
+            "Abempty": [
+              "a"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "file:///etc/hosts",
+      "render": "file:///etc/hosts",
+      "tree": {
+        "Absolute": {
+          "scheme": "file",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": ""
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "etc",
+              "hosts"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "http://192.168.0.1:8080/x",
+      "render": "http://192.168.0.1:8080/x",
+      "tree": {
+        "Absolute": {
+          "scheme": "http",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "Ipv4": {
+                "octets": [
+                  192,
+                  168,
+                  0,
+                  1
+                ]
+              }
+            },
+            "port": "8080"
+          },
+          "path": {
+            "Abempty": [
+              "x"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://[fe80::1%25eth0]/x",
+      "render": "dynrt://[fe80::1%25eth0]/x",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "IpLiteral": {
+                "Ipv6": {
+                  "groups": [
+                    65152,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "zone": "eth0"
+                }
+              }
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "x"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://[v1.a:b]/x",
+      "render": "dynrt://[v1.a:b]/x",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "IpLiteral": {
+                "IpvFuture": "v1.a:b"
+              }
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "x"
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "http://256.1.1.1/",
+      "render": "http://256.1.1.1/",
+      "tree": {
+        "Absolute": {
+          "scheme": "http",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "256.1.1.1"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              ""
+            ]
+          },
+          "query": null,
+          "fragment": null
+        }
+      }
+    },
+    {
+      "input": "dynrt://user@md-router-kernel:8080/config?op=run#f",
+      "render": "dynrt://user@md-router-kernel:8080/config?op=run#f",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": "user",
+            "host": {
+              "RegName": "md-router-kernel"
+            },
+            "port": "8080"
+          },
+          "path": {
+            "Abempty": [
+              "config"
+            ]
+          },
+          "query": "op=run",
+          "fragment": "f"
+        }
+      }
+    },
+    {
+      "input": "dynrt://host/a%20b?q=%41#f%2f",
+      "render": "dynrt://host/a%20b?q=%41#f%2f",
+      "tree": {
+        "Absolute": {
+          "scheme": "dynrt",
+          "authority": {
+            "userinfo": null,
+            "host": {
+              "RegName": "host"
+            },
+            "port": null
+          },
+          "path": {
+            "Abempty": [
+              "a%20b"
+            ]
+          },
+          "query": "q=%41",
+          "fragment": "f%2f"
+        }
+      }
+    },
+    {
+      "input": "dynrt://host:8a/x",
+      "error": "invalid port (not *DIGIT): \"8a\""
+    },
+    {
+      "input": "dynrt://host/a%2",
+      "error": "invalid pct-encoded in path: \"a%2\""
+    },
+    {
+      "input": "dynrt://exa mple.com/",
+      "error": "invalid host: \"exa mple.com\""
+    },
+    {
+      "input": "dynrt://[::1/x",
+      "error": "invalid authority: \"[::1\""
+    },
+    {
+      "input": "dynrt://[v1.]/x",
+      "error": "invalid IP-literal: \"v1.\""
+    },
+    {
+      "input": "dynrt://[1:2:3:4:5:6:7:8:9]/x",
+      "error": "invalid IPv6 address: \"1:2:3:4:5:6:7:8:9\""
+    },
+    {
+      "input": "a b://x",
+      "error": "invalid path: \"a b://x\""
+    },
+    {
+      "input": "dynrt://host/?q=a b",
+      "error": "invalid query: \"q=a b\""
+    }
+  ]
+}

@@ -436,6 +436,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-uri"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+ "regex",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "entities"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
