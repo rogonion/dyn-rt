@@ -13,7 +13,7 @@ use dyn_rt_jupyter_client::application::client::JupyterClient;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
-use dyn_rt_md_router_kernel::adapters::kernel::{
+use dyn_rt_md_router_kernel_old::adapters::kernel::{
     MdRouterKernelProvisioner, compose_in_process_server,
 };
 use dyn_rt_reference_router_kernel::adapters::kernel::{

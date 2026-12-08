@@ -8,7 +8,7 @@ use dyn_rt_jupyter_client::application::client::JupyterClient;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner, KernelSpec};
-use dyn_rt_md_router_kernel::adapters::kernel::{
+use dyn_rt_md_router_kernel_old::adapters::kernel::{
     MdRouterKernelProvisioner, compose_in_process_server,
 };
 use dyn_rt_reflect::entity_map;
@@ -228,7 +228,7 @@ fn end_to_end_cases() {
                     info.envelope.header.msg_type
                 )
             },
-            "dyn-rt-md-router-kernel|ok|kernel_info_reply",
+            "dyn-rt-md-router-kernel-old|ok|kernel_info_reply",
             test_title =
                 "kernel_info through the composed server reports the md-router-kernel proxy"
         ),

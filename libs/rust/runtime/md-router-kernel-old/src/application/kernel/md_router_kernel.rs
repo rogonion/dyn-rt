@@ -240,7 +240,7 @@ impl KernelBackend for MdRouterKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
             protocol_version: dyn_rt_jupyter_protocol::domain::PROTOCOL_VERSION.to_string(),
-            implementation: "dyn-rt-md-router-kernel".to_string(),
+            implementation: "dyn-rt-md-router-kernel-old".to_string(),
             language_info: LanguageInfo {
                 name: "markdown".to_string(),
                 version: env!("CARGO_PKG_VERSION").to_string(),

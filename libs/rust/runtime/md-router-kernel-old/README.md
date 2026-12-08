@@ -1,4 +1,4 @@
-# dyn-rt-md-router-kernel
+# dyn-rt-md-router-kernel-old (quarantined predecessor of `dyn-rt-md-uri-router-kernel`)
 
 The dyn-rt **proxy kernel** of the jupyter-server runtime (ADR 0018/0019). The Jupyter protocol passes a kernel only `code` + `cell_id` + flags — never cell metadata — so for dyn-rt **the code string is the metadata carrier**: code cells are markdown, and the first fenced block tagged in its info string is the kernel request. The nbformat (`.ipynb`) is never extended, so any standard jupyter client can drive these notebooks unchanged.
 
@@ -38,7 +38,7 @@ Consequences:
 ## Wiring
 
 ```rust
-use dyn_rt_md_router_kernel::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
+use dyn_rt_md_router_kernel_old::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
 use dyn_rt_jupyter_server::domain::server::KernelSpec;
 
 let provisioner = MdRouterKernelProvisioner::new(); // serves the "dynrt" proxy spec

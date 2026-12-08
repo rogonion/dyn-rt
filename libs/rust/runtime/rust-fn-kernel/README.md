@@ -56,7 +56,7 @@ assert_eq!(value.reflect_as_any().downcast_ref::<i64>(), Some(&42));
 ## Wiring into a composed server
 
 ```rust
-use dyn_rt_md_router_kernel::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
+use dyn_rt_md_router_kernel_old::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
 use dyn_rt_rust_fn_kernel::adapters::kernel::register_on;
 
 let registry = std::sync::Arc::new(dyn_rt_rust_fn_kernel::FnRegistry::new());

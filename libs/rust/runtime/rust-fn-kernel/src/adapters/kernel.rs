@@ -66,7 +66,7 @@ impl KernelProvisioner for RustFnProvisioner {
 /// Registers the `rust-fn` spec (sharing `registry`) on an md-router-kernel
 /// provisioner, so the `dynrt` router kernel can route cells to it.
 pub fn register_on(
-    router_provisioner: &dyn_rt_md_router_kernel::adapters::kernel::MdRouterKernelProvisioner,
+    router_provisioner: &dyn_rt_md_router_kernel_old::adapters::kernel::MdRouterKernelProvisioner,
     registry: Arc<FnRegistry>,
 ) {
     router_provisioner.register_kernel(RustFnProvisioner::spec(), {

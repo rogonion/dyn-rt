@@ -3,7 +3,7 @@
 //! dynrt.md-router-kernel.config snippet of an `.ipynb` fixture cell selects the
 //! target kernelspec (name / tags / capabilities), the original message is
 //! forwarded untouched, and the downstream KernelReply passes straight back.
-//! Fixtures live in `libs/testdata/md-router-kernel/` (ADR 0004 tier 2).
+//! Fixtures live in `libs/testdata/md-router-kernel-old/` (ADR 0004 tier 2).
 
 // StubRouter is not Send/Sync (Reflect values are not Send) — fine for the
 // single-threaded test.
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use dyn_rt_jupyter_protocol::application::kernel_info_request;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
-use dyn_rt_md_router_kernel::application::kernel::MdRouterKernel;
+use dyn_rt_md_router_kernel_old::application::kernel::MdRouterKernel;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
@@ -95,7 +95,7 @@ fn md_router_kernel_cases() {
                     info.protocol_version
                 )
             },
-            "dyn-rt-md-router-kernel|markdown|text/markdown|.md|5.4",
+            "dyn-rt-md-router-kernel-old|markdown|text/markdown|.md|5.4",
             test_title = "info reports the markdown proxy kernel"
         ),
         case!(

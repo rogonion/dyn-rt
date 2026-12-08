@@ -6,10 +6,10 @@
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_jupyter_server::domain::server::KernelSpec;
-use dyn_rt_md_router_kernel::application::kernel::{
+use dyn_rt_md_router_kernel_old::application::kernel::{
     extract_cell, kernel_request_of, parse_kernel_config, select_spec,
 };
-use dyn_rt_md_router_kernel::domain::kernel::DirectiveKernelRequest;
+use dyn_rt_md_router_kernel_old::domain::kernel::DirectiveKernelRequest;
 use dyn_rt_reflect::entity_map;
 use dyn_rt_test_support::{TestReport, new_test_title};
 

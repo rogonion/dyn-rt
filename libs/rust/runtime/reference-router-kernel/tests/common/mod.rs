@@ -17,7 +17,7 @@ use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelReply, KernelSpec,
 };
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_md_router_kernel::domain::kernel::KernelRouter;
+use dyn_rt_md_router_kernel_old::domain::kernel::KernelRouter;
 use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};

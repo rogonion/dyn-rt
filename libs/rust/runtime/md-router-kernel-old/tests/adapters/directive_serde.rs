@@ -13,7 +13,7 @@ use dyn_rt_md_directive_old::adapters::directive_serde::{
 };
 use dyn_rt_md_directive_old::application::DirectiveManager;
 use dyn_rt_md_directive_old::domain::DirectiveKey;
-use dyn_rt_md_router_kernel::domain::kernel::{DirectiveKernelRequest, KERNEL_CONFIG_KEY};
+use dyn_rt_md_router_kernel_old::domain::kernel::{DirectiveKernelRequest, KERNEL_CONFIG_KEY};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::code_cell_of;

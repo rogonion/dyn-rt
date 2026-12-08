@@ -18,8 +18,8 @@ use dyn_rt_jupyter_server::domain::server::{
     ContentsService, KernelBackend, KernelProvisioner, KernelSpec,
 };
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_md_router_kernel::adapters::kernel::{MdRouterKernelProvisioner, ServerKernelRouter};
-use dyn_rt_md_router_kernel::domain::kernel::KernelRouter;
+use dyn_rt_md_router_kernel_old::adapters::kernel::{MdRouterKernelProvisioner, ServerKernelRouter};
+use dyn_rt_md_router_kernel_old::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, entity_map};
 
 use crate::application::kernel::{ReferenceRegistry, ReferenceRouterKernel};

@@ -21,7 +21,7 @@ dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
 dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
 dyn-rt-md-directive-old = { path = "../md-directive-old", version = "2.0.0" }
-dyn-rt-md-router-kernel = { path = "../md-router-kernel", version = "2.0.0" }
+dyn-rt-md-router-kernel-old = { path = "../md-router-kernel-old", version = "2.0.0" }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../../test-support" }

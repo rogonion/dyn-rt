@@ -53,7 +53,7 @@ registry.register_provider(index.clone()); // db_type "jsonpath"
 ## Wiring into a composed server
 
 ```rust
-use dyn_rt_md_router_kernel::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
+use dyn_rt_md_router_kernel_old::adapters::kernel::{MdRouterKernelProvisioner, compose_in_process_server};
 use dyn_rt_reference_router_kernel::adapters::kernel::{ReferenceRouterProvisioner, register_on};
 
 let provisioner = MdRouterKernelProvisioner::new();

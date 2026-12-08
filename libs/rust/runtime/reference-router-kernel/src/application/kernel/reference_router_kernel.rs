@@ -15,7 +15,7 @@ use dyn_rt_jupyter_server::domain::server::{
     ContentsService, ExecutionContext, KernelBackend, KernelInfo, KernelReply, LanguageInfo,
 };
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_md_router_kernel::domain::kernel::KernelRouter;
+use dyn_rt_md_router_kernel_old::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, Reflect, as_sequence, box_reflect, entity_map};
 
 use crate::domain::kernel::{OP_RUN, Reference};

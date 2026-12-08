@@ -1,5 +1,5 @@
 [package]
-name = "dyn-rt-md-router-kernel"
+name = "dyn-rt-md-router-kernel-old"
 description = "dyn-rt md-router-kernel module (ADR 0018/0019): the dyn-rt kernel backend for the jupyter-server — parses code-cell markdown into a directive EntityMap (via dyn-rt-comrak-markdown) and dispatches to registered DirectiveHandlers by the dynrt:kernel directive. rust-fn / jsonpath-notebook plug in as handlers."
 version.workspace = true
 edition.workspace = true

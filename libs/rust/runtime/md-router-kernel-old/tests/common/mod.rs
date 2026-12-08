@@ -11,8 +11,8 @@ use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelInfo, KernelReply, KernelSpec, LanguageInfo,
 };
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_md_router_kernel::application::kernel::extract_cell;
-use dyn_rt_md_router_kernel::domain::kernel::KernelRouter;
+use dyn_rt_md_router_kernel_old::application::kernel::extract_cell;
+use dyn_rt_md_router_kernel_old::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
 /// Reads a shared fixture from `libs/testdata/nbformat/` (ADR 0004 tier 2).
@@ -22,12 +22,12 @@ pub fn testdata(name: &str) -> String {
     std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
 }
 
-/// Reads a shared md-router-kernel fixture from `libs/testdata/md-router-kernel/`
+/// Reads a shared md-router-kernel fixture from `libs/testdata/md-router-kernel-old/`
 /// (ADR 0004 tier 2).
 pub fn md_router_kernel_fixture(name: &str) -> String {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../testdata/md-router-kernel/"
+        "/../../../testdata/md-router-kernel-old/"
     );
     std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
 }
