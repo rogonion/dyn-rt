@@ -12,6 +12,7 @@ members = [
     "libs/rust/reflect-derive",
     "libs/rust/test-support",
     "libs/rust/uri",
+    "libs/rust/uri-router",
     "libs/rust/runtime/*",
 ]
 resolver = "3"

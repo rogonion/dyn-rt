@@ -1,0 +1,204 @@
+{
+  "suite": "dyn-rt-uri-router conformance (shared with the TypeScript port): each case is a URI pattern string plus its canonical re-render, the absolute URIs it must match, the URIs it must reject, or its typed parse error variant. Query/fragment in a pattern match exactly when present and are wildcards when absent.",
+  "cases": [
+    {
+      "title": "literal hierarchical: scheme+authority+path; absent ?/# are wildcards",
+      "pattern": "dynrt://md-uri-router-kernel/config",
+      "canonical": "dynrt://md-uri-router-kernel/config",
+      "matches": [
+        "dynrt://md-uri-router-kernel/config",
+        "dynrt://md-uri-router-kernel/config?op=run",
+        "dynrt://md-uri-router-kernel/config#section"
+      ],
+      "rejects": [
+        "dynrt://md-uri-router-kernel/invoke",
+        "dynrt://other-kernel/config",
+        "https://md-uri-router-kernel/config",
+        "dynrt://md-uri-router-kernel",
+        "mailto:md-uri-router-kernel/config"
+      ]
+    },
+    {
+      "title": "any scheme with hierarchical rest",
+      "pattern": "*://h/c",
+      "canonical": "*://h/c",
+      "matches": ["dynrt://h/c", "https://h/c"],
+      "rejects": ["dynrt://h/d", "mailto:h/c"]
+    },
+    {
+      "title": "any scheme with opaque chunk (star inside opaque)",
+      "pattern": "*:x*y",
+      "canonical": "*:x*y",
+      "matches": ["mailto:xxxy", "tel:x123y"],
+      "rejects": ["mailto:xyz", "dynrt://h/c"]
+    },
+    {
+      "title": "** authority + any depth path",
+      "pattern": "dynrt://**",
+      "canonical": "dynrt://**",
+      "matches": ["dynrt://h", "dynrt://h/a", "dynrt://h/a/b/c"],
+      "rejects": ["https://h", "dynrt:x"]
+    },
+    {
+      "title": "* as a full path segment matches exactly one segment",
+      "pattern": "dynrt://h/*",
+      "canonical": "dynrt://h/*",
+      "matches": ["dynrt://h/config"],
+      "rejects": ["dynrt://h", "dynrt://h/a/b"]
+    },
+    {
+      "title": "** as the path matches zero or more segments",
+      "pattern": "dynrt://h/**",
+      "canonical": "dynrt://h/**",
+      "matches": ["dynrt://h", "dynrt://h/a", "dynrt://h/a/b/c"],
+      "rejects": ["dynrt://g/a"]
+    },
+    {
+      "title": "** prefix: any authority, then a /config leaf",
+      "pattern": "dynrt://**/config",
+      "canonical": "dynrt://**/config",
+      "matches": ["dynrt://h/config", "dynrt://h/a/b/config"],
+      "rejects": ["dynrt://config", "dynrt://h/invoke"]
+    },
+    {
+      "title": "{a,b} XOR alternation in a segment",
+      "pattern": "dynrt://h/{config,invoke}",
+      "canonical": "dynrt://h/{config,invoke}",
+      "matches": ["dynrt://h/config", "dynrt://h/invoke"],
+      "rejects": ["dynrt://h/delete", "dynrt://h/config/x"]
+    },
+    {
+      "title": "XOR alternation normalizes whitespace after the comma",
+      "pattern": "dynrt://h/{config, invoke}",
+      "canonical": "dynrt://h/{config,invoke}",
+      "matches": ["dynrt://h/config", "dynrt://h/invoke"],
+      "rejects": ["dynrt://h/delete"]
+    },
+    {
+      "title": "* inside a segment chunk is a substring wildcard",
+      "pattern": "dynrt://h/conf*",
+      "canonical": "dynrt://h/conf*",
+      "matches": ["dynrt://h/config", "dynrt://h/conf"],
+      "rejects": ["dynrt://h/other"]
+    },
+    {
+      "title": "* inside the authority chunk",
+      "pattern": "dynrt://*-kernel/config",
+      "canonical": "dynrt://*-kernel/config",
+      "matches": ["dynrt://md-kernel/config", "dynrt://rust-fn-kernel/config"],
+      "rejects": ["dynrt://kernel/config", "dynrt://md-kernel/invoke"]
+    },
+    {
+      "title": "{a,b} XOR inside the authority chunk",
+      "pattern": "dynrt://{md,fn}-kernel/config",
+      "canonical": "dynrt://{md,fn}-kernel/config",
+      "matches": ["dynrt://md-kernel/config", "dynrt://fn-kernel/config"],
+      "rejects": ["dynrt://web-kernel/config"]
+    },
+    {
+      "title": "userinfo wildcard: *@host requires an @",
+      "pattern": "dynrt://*@example.com/p",
+      "canonical": "dynrt://*@example.com/p",
+      "matches": ["dynrt://alice@example.com/p", "dynrt://a:b@example.com/p"],
+      "rejects": ["dynrt://example.com/p", "dynrt://alice@other.com/p"]
+    },
+    {
+      "title": "port literal in the authority pattern",
+      "pattern": "dynrt://h:8888/c",
+      "canonical": "dynrt://h:8888/c",
+      "matches": ["dynrt://h:8888/c"],
+      "rejects": ["dynrt://h/c", "dynrt://h:9999/c"]
+    },
+    {
+      "title": "?query in the pattern matches exactly when present",
+      "pattern": "dynrt://h/c?op=run",
+      "canonical": "dynrt://h/c?op=run",
+      "matches": ["dynrt://h/c?op=run", "dynrt://h/c?op=run#frag"],
+      "rejects": ["dynrt://h/c", "dynrt://h/c?op=stop", "dynrt://h/c?op=run&x=1"]
+    },
+    {
+      "title": "#fragment in the pattern matches exactly when present",
+      "pattern": "dynrt://h/c#sec",
+      "canonical": "dynrt://h/c#sec",
+      "matches": ["dynrt://h/c#sec", "dynrt://h/c?op=run#sec"],
+      "rejects": ["dynrt://h/c", "dynrt://h/c#other"]
+    },
+    {
+      "title": "query and fragment together",
+      "pattern": "dynrt://h/c?op=run#s",
+      "canonical": "dynrt://h/c?op=run#s",
+      "matches": ["dynrt://h/c?op=run#s"],
+      "rejects": ["dynrt://h/c?op=run", "dynrt://h/c#s"]
+    },
+    {
+      "title": "** mid-path matches zero or more middle segments",
+      "pattern": "dynrt://h/**/c",
+      "canonical": "dynrt://h/**/c",
+      "matches": ["dynrt://h/c", "dynrt://h/a/c", "dynrt://h/a/b/c"],
+      "rejects": ["dynrt://h/a/d", "dynrt://h/a"]
+    },
+    {
+      "title": "one-segment wildcard between literal segments",
+      "pattern": "dynrt://h/a/*/c",
+      "canonical": "dynrt://h/a/*/c",
+      "matches": ["dynrt://h/a/b/c"],
+      "rejects": ["dynrt://h/a/c", "dynrt://h/a/b/d", "dynrt://h/a/b/x/c"]
+    },
+    {
+      "title": "mailto opaque: *@gmail.com",
+      "pattern": "mailto:*@gmail.com",
+      "canonical": "mailto:*@gmail.com",
+      "matches": ["mailto:alice@gmail.com", "mailto:a.b+c@gmail.com"],
+      "rejects": ["mailto:alice@yahoo.com", "mailto:gmail.com"]
+    },
+    {
+      "title": "opaque * crosses / inside the opaque part",
+      "pattern": "urn:example:*",
+      "canonical": "urn:example:*",
+      "matches": ["urn:example:a/b/c", "urn:example:x"],
+      "rejects": ["urn:other:x"]
+    },
+    {
+      "title": "empty rest matches only the bare scheme with empty path",
+      "pattern": "dynrt:",
+      "canonical": "dynrt:",
+      "matches": ["dynrt:"],
+      "rejects": ["dynrt://h", "dynrt:x"]
+    },
+    {
+      "title": "error: scheme starting with a digit",
+      "pattern": "1bad://x",
+      "error": "InvalidScheme"
+    },
+    {
+      "title": "error: no scheme at all",
+      "pattern": "//h/c",
+      "error": "InvalidScheme"
+    },
+    {
+      "title": "error: ** embedded inside a segment",
+      "pattern": "dynrt://h/a**b",
+      "error": "InvalidSegment"
+    },
+    {
+      "title": "error: empty {} alternation",
+      "pattern": "dynrt://h/{}",
+      "error": "InvalidChunk"
+    },
+    {
+      "title": "error: * inside an alternation",
+      "pattern": "dynrt://h/{a,b*}",
+      "error": "InvalidChunk"
+    },
+    {
+      "title": "error: invalid pct-encoded in a segment literal",
+      "pattern": "dynrt://h/%zz",
+      "error": "InvalidChunk"
+    },
+    {
+      "title": "error: space in the pattern query",
+      "pattern": "dynrt://h/c?q=a b",
+      "error": "InvalidQueryOrFragment"
+    }
+  ]
+}
