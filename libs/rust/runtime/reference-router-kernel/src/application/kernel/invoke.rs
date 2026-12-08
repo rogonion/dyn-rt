@@ -6,7 +6,7 @@
 //! parses provider-level content).
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
-use dyn_rt_md_directives::application::with_parsed_directives;
+use dyn_rt_md_directive_old::application::with_parsed_directives;
 use dyn_rt_reflect::{Reflect, as_map, box_reflect};
 
 use crate::domain::kernel::{LOOKUP_KEY, LookupSpec, OP_RESOLVE, OP_RUN};

@@ -7,11 +7,11 @@
 //! The typed shape here is a LOCAL test double: each kernel defines its own
 //! directive shape; md-directives only provides the machinery.
 
-use dyn_rt_md_directives::adapters::directive_serde::{
+use dyn_rt_md_directive_old::adapters::directive_serde::{
     DirectiveCell, DirectiveExt, extract_first, fence_of, fence_url_of, from_payload, to_payload,
 };
-use dyn_rt_md_directives::application::DirectiveManager;
-use dyn_rt_md_directives::domain::DirectiveKey;
+use dyn_rt_md_directive_old::application::DirectiveManager;
+use dyn_rt_md_directive_old::domain::DirectiveKey;
 use dyn_rt_test_support::{TestReport, new_test_title};
 use serde::{Deserialize, Serialize};
 
@@ -57,7 +57,7 @@ fn payload_roundtrip_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || {
-                let d = dyn_rt_md_directives::domain::Directive::from_typed(
+                let d = dyn_rt_md_directive_old::domain::Directive::from_typed(
                     key("demo.cfg"),
                     "toml",
                     &sample(),
@@ -72,7 +72,7 @@ fn payload_roundtrip_cases() {
         #[cfg(feature = "json")]
         case!(
             || {
-                let d = dyn_rt_md_directives::domain::Directive::from_typed(
+                let d = dyn_rt_md_directive_old::domain::Directive::from_typed(
                     key("demo.cfg"),
                     "json",
                     &sample(),
@@ -87,7 +87,7 @@ fn payload_roundtrip_cases() {
         #[cfg(feature = "yaml")]
         case!(
             || {
-                let d = dyn_rt_md_directives::domain::Directive::from_typed(
+                let d = dyn_rt_md_directive_old::domain::Directive::from_typed(
                     key("demo.cfg"),
                     "yaml",
                     &sample(),
@@ -164,7 +164,7 @@ fn fence_cases() {
         ),
         case!(
             || {
-                let d = dyn_rt_md_directives::domain::Directive::from_typed(
+                let d = dyn_rt_md_directive_old::domain::Directive::from_typed(
                     key("a.b?op=run"),
                     "toml",
                     &sample(),

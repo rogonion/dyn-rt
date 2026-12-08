@@ -1,7 +1,7 @@
 //! md router kernel domain, kernel subdomain (ADR 0018): the md router kernel's own
 //! directive shapes and the [`KernelRouter`] port. The GENERIC directive machinery
 //! (tag grammar, extraction, `DirectiveManager`, serde adapter) lives in
-//! `dyn-rt-md-directives`; this crate only adds its own kernel-config key and
+//! `dyn-rt-md-directive-old`; this crate only adds its own kernel-config key and
 //! request shape. The md router kernel is a PURE PROXY: a code cell is markdown,
 //! and the first fenced block tagged in its info string
 //! ```` ```toml dynrt.md-router-kernel.config ```` (or url-like ```` ```toml?dynrt=md-router-kernel.config ````)
@@ -16,7 +16,7 @@
 use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelReply, KernelSpec};
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_md_directives::domain::Directive;
+use dyn_rt_md_directive_old::domain::Directive;
 
 /// The directive key (domain) of the kernel-configuration fenced block,
 /// e.g. ```` ```toml dynrt.md-router-kernel.config ````. Only the FIRST such snippet
@@ -62,7 +62,7 @@ pub struct DirectiveKernelRequest {
 /// Everything the md router kernel extracts from one code cell: the kernel request
 /// (from the first `dynrt.md-router-kernel.config` snippet) plus the instruction
 /// directives (passed through, not interpreted). The directives themselves are the
-/// generic [`dyn_rt_md_directives::domain::Directive`] type.
+/// generic [`dyn_rt_md_directive_old::domain::Directive`] type.
 #[derive(Debug, Default, Clone)]
 pub struct CellDirectives {
     /// The kernel request, if the cell declares one.

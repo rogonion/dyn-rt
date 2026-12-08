@@ -22,7 +22,7 @@ value = "ada"
 
 - The info string tags a fence: ` ```toml dynrt.<key> ` (space form) or url-like ` ```toml?dynrt=<key> `. First token = format (`toml` primary; `json`/`yaml` secondary via crate features), literal = payload. Plain fences are ordinary code. `<!--dynrt-directive-->` comments are optional annotations. The key is URI-like: dots = domain, `/` = path, `?` = query (`dynrt.md-router-kernel.config?op=run`).
 - **Only the first `dynrt.md-router-kernel.config` snippet is processed** (first-come-first-serve; later same-tag blocks ignored). It is a **superset of the kernelspec shape**: `name`, `display_name`, `language`, plus `tags` / `capabilities` / `metadata`.
-- The config directive's data shape is [`DirectiveKernelRequest`](src/domain/kernel.rs) (serde `Serialize`/`Deserialize`). The **generic directive machinery** — tag grammar, extraction into a stateful `DirectiveManager` (iterator + structured queries), and the serde adapter that constructs/(de)serializes directive payloads (`fence_of` / `fence_url_of` render an instance as a tagged fence, `DirectiveExt::cast::<T>()` / `Directive::from_typed` convert payload <-> typed shape, `DirectiveCell` composes a whole cell) — lives in **`dyn-rt-md-directives`** (`dyn_rt_md_directives::adapters::directive_serde`; format crates imported only there, ADR 0002/0003). Each kernel's own directive shape gets its own def type — this is md-router-kernel's, not a shared utility.
+- The config directive's data shape is [`DirectiveKernelRequest`](src/domain/kernel.rs) (serde `Serialize`/`Deserialize`). The **generic directive machinery** — tag grammar, extraction into a stateful `DirectiveManager` (iterator + structured queries), and the serde adapter that constructs/(de)serializes directive payloads (`fence_of` / `fence_url_of` render an instance as a tagged fence, `DirectiveExt::cast::<T>()` / `Directive::from_typed` convert payload <-> typed shape, `DirectiveCell` composes a whole cell) — lives in **`dyn-rt-md-directive-old`** (`dyn_rt_md_directive_old::adapters::directive_serde`; format crates imported only there, ADR 0002/0003). Each kernel's own directive shape gets its own def type — this is md-router-kernel's, not a shared utility.
 
 ## Proxying (the whole point)
 
@@ -51,6 +51,6 @@ Then any `dyn-rt-jupyter-client` (or a real jupyter client over a wire adapter) 
 
 ## Layers
 
-- `src/domain/kernel.rs` — the kernel-config key, the `DirectiveKernelRequest` data shape, and the `KernelRouter` port. (The generic directive model — `Directive`/`DirectiveKey`/`DirectiveQuery` — is `dyn-rt-md-directives`' `domain`.)
-- `src/application/kernel/` — folding extracted directives into `CellDirectives` (via `dyn-rt-md-directives`' comrak extraction) + `MdRouterKernel` proxy; config parsing via `dyn-rt-reflect`'s deser helpers (features `toml`/`yaml`/`json`).
+- `src/domain/kernel.rs` — the kernel-config key, the `DirectiveKernelRequest` data shape, and the `KernelRouter` port. (The generic directive model — `Directive`/`DirectiveKey`/`DirectiveQuery` — is `dyn-rt-md-directive-old`' `domain`.)
+- `src/application/kernel/` — folding extracted directives into `CellDirectives` (via `dyn-rt-md-directive-old`' comrak extraction) + `MdRouterKernel` proxy; config parsing via `dyn-rt-reflect`'s deser helpers (features `toml`/`yaml`/`json`).
 - `src/adapters/kernel.rs` — `ServerKernelRouter`, `MdRouterKernelProvisioner`, `compose_in_process_server`.

@@ -3,8 +3,8 @@
 //! code-block type token, URI-like domain/path/query key) and extraction of
 //! directives from code-cell markdown.
 
-use dyn_rt_md_directives::application::extract_directives;
-use dyn_rt_md_directives::domain::{Directive, parse_code_info};
+use dyn_rt_md_directive_old::application::extract_directives;
+use dyn_rt_md_directive_old::domain::{Directive, parse_code_info};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {

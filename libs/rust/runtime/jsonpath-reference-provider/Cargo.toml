@@ -18,7 +18,7 @@ json = ["dyn-rt-reflect/serde-json"]
 [dependencies]
 dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
 dyn-rt-jsonpath = { path = "../../jsonpath", version = "2.0.0" }
-dyn-rt-md-directives = { path = "../md-directives", version = "2.0.0" }
+dyn-rt-md-directive-old = { path = "../md-directive-old", version = "2.0.0" }
 dyn-rt-reference-router-kernel = { path = "../reference-router-kernel", version = "2.0.0" }
 
 [dev-dependencies]

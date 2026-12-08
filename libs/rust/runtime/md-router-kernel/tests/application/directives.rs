@@ -1,8 +1,8 @@
 //! Data-driven suite for src/application/kernel/directives.rs (ADR 0004/0009):
-//! folding md-directives' extracted directives into the md router kernel's
+//! folding md-directive-old' extracted directives into the md router kernel's
 //! CellDirectives (first dynrt.md-router-kernel.config snippet = kernel request),
 //! plus kernel config parsing and kernelspec selection. The generic tag-grammar
-//! and manager suites live in dyn-rt-md-directives' own tests.
+//! and manager suites live in dyn-rt-md-directive-old' own tests.
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_jupyter_server::domain::server::KernelSpec;

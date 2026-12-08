@@ -301,7 +301,7 @@ version = "2.0.0"
 dependencies = [
  "dyn-rt-jsonpath",
  "dyn-rt-jupyter-protocol",
- "dyn-rt-md-directives",
+ "dyn-rt-md-directive-old",
  "dyn-rt-reference-router-kernel",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
@@ -347,7 +347,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-md-directives"
+name = "dyn-rt-md-directive"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "toml",
+]
+
+[[package]]
+name = "dyn-rt-md-directive-old"
 version = "2.0.0"
 dependencies = [
  "dyn-rt-comrak-markdown",
@@ -368,7 +383,7 @@ dependencies = [
  "dyn-rt-jupyter-client",
  "dyn-rt-jupyter-protocol",
  "dyn-rt-jupyter-server",
- "dyn-rt-md-directives",
+ "dyn-rt-md-directive-old",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "serde",
@@ -384,7 +399,7 @@ dependencies = [
  "dyn-rt-jupyter-client",
  "dyn-rt-jupyter-protocol",
  "dyn-rt-jupyter-server",
- "dyn-rt-md-directives",
+ "dyn-rt-md-directive-old",
  "dyn-rt-md-router-kernel",
  "dyn-rt-reflect",
  "dyn-rt-rust-fn-kernel",
@@ -421,7 +436,7 @@ dependencies = [
  "dyn-rt-jupyter-client",
  "dyn-rt-jupyter-protocol",
  "dyn-rt-jupyter-server",
- "dyn-rt-md-directives",
+ "dyn-rt-md-directive-old",
  "dyn-rt-md-router-kernel",
  "dyn-rt-reflect",
  "dyn-rt-test-support",

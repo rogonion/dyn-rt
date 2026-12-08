@@ -1,12 +1,12 @@
-//! Shared helpers for the md-directives test suites (ADR 0009): fixture
-//! loaders reading `libs/testdata/md-directives/`.
+//! Shared helpers for the md-directive test suites (ADR 0009): fixture loaders
+//! reading `libs/testdata/md-directive/`.
 
-/// Reads a shared md-directives fixture from `libs/testdata/md-directives/`
-/// (ADR 0004 tier 2).
+/// Reads a shared md-directive fixture from `libs/testdata/md-directive/`
+/// (ADR 0004 tier 2, shared with the TypeScript port).
 pub fn fixture(name: &str) -> String {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../testdata/md-directives/"
+        "/../../../testdata/md-directive/"
     );
     std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
 }
@@ -41,4 +41,14 @@ pub fn code_cell_of(fixture_name: &str) -> (String, String) {
         return (id, source);
     }
     panic!("fixture {fixture_name} has no code cell");
+}
+
+/// Renders a directive as `format|uri|body?` for assertions.
+pub fn render_directive(d: &dyn_rt_md_directive::domain::Directive) -> String {
+    format!(
+        "{}|{}|{}",
+        d.format,
+        d.uri.to_uri_string(),
+        d.body.as_deref().unwrap_or("<none>").replace('\n', "\\n")
+    )
 }

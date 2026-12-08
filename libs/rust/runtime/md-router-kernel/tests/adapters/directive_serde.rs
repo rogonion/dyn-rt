@@ -1,18 +1,18 @@
 //! Data-driven suite for the DirectiveKernelRequest data shape's (de)serialization
-//! through the GENERIC directive machinery of dyn-rt-md-directives
-//! (`dyn_rt_md_directives::adapters::directive_serde`): constructing the def and
+//! through the GENERIC directive machinery of dyn-rt-md-directive-old
+//! (`dyn_rt_md_directive_old::adapters::directive_serde`): constructing the def and
 //! serializing to/from directive markdown (toml primary, json/yaml via features,
 //! both tag forms), plus round-trips over the shared .ipynb fixtures. The
 //! md-router-kernel crate itself owns only the DirectiveKernelRequest shape and
 //! the KERNEL_CONFIG_KEY.
 
 #[cfg(feature = "json")]
-use dyn_rt_md_directives::adapters::directive_serde::from_payload;
-use dyn_rt_md_directives::adapters::directive_serde::{
+use dyn_rt_md_directive_old::adapters::directive_serde::from_payload;
+use dyn_rt_md_directive_old::adapters::directive_serde::{
     DirectiveExt, extract_first, fence_of, fence_url_of, to_payload,
 };
-use dyn_rt_md_directives::application::DirectiveManager;
-use dyn_rt_md_directives::domain::DirectiveKey;
+use dyn_rt_md_directive_old::application::DirectiveManager;
+use dyn_rt_md_directive_old::domain::DirectiveKey;
 use dyn_rt_md_router_kernel::domain::kernel::{DirectiveKernelRequest, KERNEL_CONFIG_KEY};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -49,10 +49,10 @@ fn config_key() -> DirectiveKey {
 }
 
 /// Parses cell markdown and extracts the first KERNEL_CONFIG_KEY directive cast
-/// to DirectiveKernelRequest (the from_cell equivalent via md-directives).
+/// to DirectiveKernelRequest (the from_cell equivalent via md-directive-old).
 fn from_cell(
     code: &str,
-) -> Result<Option<DirectiveKernelRequest>, dyn_rt_md_directives::MdDirectivesError> {
+) -> Result<Option<DirectiveKernelRequest>, dyn_rt_md_directive_old::MdDirectivesError> {
     let manager = DirectiveManager::from_code(code)?;
     extract_first(&manager, KERNEL_CONFIG_KEY)
 }
@@ -199,7 +199,7 @@ fn directive_serde_cases() {
     ));
     let mut report = TestReport::new(
         "directive_serde_cases",
-        "md-router-kernel DirectiveKernelRequest <-> directive markdown via dyn-rt-md-directives' adapters::directive_serde (shape: src/domain/kernel.rs)",
+        "md-router-kernel DirectiveKernelRequest <-> directive markdown via dyn-rt-md-directive-old' adapters::directive_serde (shape: src/domain/kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

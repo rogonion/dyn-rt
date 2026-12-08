@@ -1,4 +1,4 @@
-# dyn-rt-md-directives
+# dyn-rt-md-directive-old (quarantined predecessor of `dyn-rt-md-directive`)
 
 The generic **dyn-rt markdown-directive machinery** (ADR 0018/0019), shared by the runtime kernels (md-router-kernel, rust-fn-kernel, reference-router-kernel, …). The Jupyter protocol passes a kernel only `code` + `cell_id` + flags — never cell metadata — so for dyn-rt **the code string is the metadata carrier**: code cells are markdown, and a fenced block whose info string carries a URI-like tag is a _directive_. The nbformat (`.ipynb`) is never extended, so any standard jupyter client can drive these notebooks unchanged.
 

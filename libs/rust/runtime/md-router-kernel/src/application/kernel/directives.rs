@@ -1,6 +1,6 @@
 //! Cell-directive extraction for the md router kernel (ADR 0018): the generic
 //! machinery (tag grammar, comrak `PostProcessor` extraction, `DirectiveManager`)
-//! lives in `dyn-rt-md-directives`; here we only fold the extracted directives
+//! lives in `dyn-rt-md-directive-old`; here we only fold the extracted directives
 //! into md-router-kernel's own [`CellDirectives`]: the FIRST
 //! `dynrt.md-router-kernel.config` snippet becomes the kernel request
 //! (first-come-first-serve; later same-tag snippets are ignored), everything
@@ -21,27 +21,31 @@ pub fn extract_cell(
     parser: &dyn MarkdownParser,
     code: &str,
 ) -> Result<CellDirectives, MdRouterKernelError> {
-    dyn_rt_md_directives::application::with_parsed_directives(parser, code, |_root, directives| {
-        let mut cell = CellDirectives::default();
-        for directive in directives {
-            if directive.key.domain == KERNEL_CONFIG_KEY {
-                // first-come-first-serve: only the FIRST kernel-config snippet is
-                // processed; later ones with the same tag are ignored
-                if cell.kernel_request.is_none() {
-                    cell.kernel_request = Some(DirectiveKernelRequest {
-                        name: None,
-                        tags: Vec::new(),
-                        capabilities: Vec::new(),
-                        format: directive.format.clone(),
-                        raw: directive.value.clone(),
-                    });
+    dyn_rt_md_directive_old::application::with_parsed_directives(
+        parser,
+        code,
+        |_root, directives| {
+            let mut cell = CellDirectives::default();
+            for directive in directives {
+                if directive.key.domain == KERNEL_CONFIG_KEY {
+                    // first-come-first-serve: only the FIRST kernel-config snippet is
+                    // processed; later ones with the same tag are ignored
+                    if cell.kernel_request.is_none() {
+                        cell.kernel_request = Some(DirectiveKernelRequest {
+                            name: None,
+                            tags: Vec::new(),
+                            capabilities: Vec::new(),
+                            format: directive.format.clone(),
+                            raw: directive.value.clone(),
+                        });
+                    }
+                    continue;
                 }
-                continue;
+                cell.instructions.push(directive.clone());
             }
-            cell.instructions.push(directive.clone());
-        }
-        cell
-    })
+            cell
+        },
+    )
     .map_err(MdRouterKernelError::from)
 }
 

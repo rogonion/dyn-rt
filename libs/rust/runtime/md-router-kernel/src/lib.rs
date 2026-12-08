@@ -36,13 +36,13 @@
 //! `<!--dynrt-directive-->` HTML comments are optional annotations.
 //!
 //! The generic directive machinery (tag grammar, comrak extraction into a
-//! `DirectiveManager`, serde payload adapter) lives in `dyn-rt-md-directives`;
+//! `DirectiveManager`, serde payload adapter) lives in `dyn-rt-md-directive-old`;
 //! this crate adds only its own kernel-config key/request shape on top.
 //!
 //! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
 //! - `domain/kernel.rs` — the `KERNEL_CONFIG_KEY`, the `DirectiveKernelRequest`
 //!   data shape, and the `KernelRouter` port.
-//! - `application/kernel/` — folding `dyn-rt-md-directives`' extracted directives
+//! - `application/kernel/` — folding `dyn-rt-md-directive-old`' extracted directives
 //!   into `CellDirectives` and the `MdRouterKernel` `KernelBackend` proxy
 //!   implementation.
 //! - `adapters/kernel.rs` — `ServerKernelRouter`, `MdRouterKernelProvisioner`, and

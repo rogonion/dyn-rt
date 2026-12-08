@@ -1,6 +1,6 @@
 [package]
-name = "dyn-rt-md-directives"
-description = "dyn-rt md-directives module (ADR 0018/0019): the generic dyn-rt markdown-directive machinery — fenced code blocks tagged in their info string with URI-like dynrt.<domain>[/path][?query] keys, extraction into a stateful DirectiveManager (iterator + structured queries), and serde (de)serialization of directive payloads into typed shapes. Knows nothing about any specific kernel's directive."
+name = "dyn-rt-md-directive"
+description = "dyn-rt md-directive module (ADR 0018/0019, rewritten): the generic markdown-directive machinery. A directive is a fenced code block whose info string is `<format> <absolute-URI>` (spaced) or `<format>?<absolute-URI>` (url-like) — the URI (parsed by dyn-rt-uri, RFC 3986) is the request line, the format token is the body's content type (required), the literal is the optional body (None = pure-URI directive). Extraction into an Iterator-first Directives collection (lazy DirectiveIter + DirectiveQuery), and serde (de)serialization of bodies into typed shapes. Scheme-agnostic: no dynrt declarations of its own."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,15 +9,16 @@ homepage.workspace = true
 readme = "README.md"
 
 [features]
-# payload formats (serde crates, used ONLY in src/adapters/directive_serde.rs; the
-# reflect deser helpers back as_reflect()). toml primary; not locked to toml/json/yaml
-# — the info-string format token is free-form.
+# body payload formats (serde crates, imported ONLY in src/adapters/directive_serde.rs;
+# they also back body_reflect() via reflect's deser helpers). toml primary; the
+# format token itself is free-form, not locked to toml/json/yaml.
 default = ["toml"]
 toml = ["dep:toml", "dyn-rt-reflect/serde-toml"]
 yaml = ["dep:serde_yaml", "dyn-rt-reflect/serde-yaml"]
 json = ["dep:serde_json", "dyn-rt-reflect/serde-json"]
 
 [dependencies]
+dyn-rt-uri = { path = "../../uri", version = "2.0.0" }
 dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
 dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
 serde = { version = "1", features = ["derive"] }

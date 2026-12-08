@@ -3,8 +3,8 @@
 //! structured queries (domain, domain prefix, path, query params, format) and
 //! the Iterator HOFs (filter/map/reduce/find/count/first/next).
 
-use dyn_rt_md_directives::application::{DirectiveManager, extract_directives};
-use dyn_rt_md_directives::domain::{Directive, DirectiveQuery};
+use dyn_rt_md_directive_old::application::{DirectiveManager, extract_directives};
+use dyn_rt_md_directive_old::domain::{Directive, DirectiveQuery};
 use dyn_rt_reflect::{as_map, box_reflect};
 use dyn_rt_test_support::{TestReport, new_test_title};
 

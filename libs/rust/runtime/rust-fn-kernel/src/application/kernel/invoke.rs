@@ -5,8 +5,8 @@
 //! the snippet, `type = "invocation"` calls another registered fn (nested
 //! `arguments`) for the native value.
 
-use dyn_rt_md_directives::application::with_parsed_directives;
-use dyn_rt_md_directives::domain::Directive;
+use dyn_rt_md_directive_old::application::with_parsed_directives;
+use dyn_rt_md_directive_old::domain::Directive;
 use dyn_rt_reflect::{EntityMap, Reflect, as_map, as_sequence, box_reflect};
 
 use crate::domain::kernel::{ARG_TYPE_INVOCATION, ARG_TYPE_VALUE, INVOKE_KEY, InvokeSpec};

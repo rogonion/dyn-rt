@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use dyn_rt_jsonpath::{
     JsonPathRegistry, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, parse_path,
 };
-use dyn_rt_md_directives::application::extract_directives;
+use dyn_rt_md_directive_old::application::extract_directives;
 use dyn_rt_reference_router_kernel::domain::kernel::{Reference, ReferenceProvider};
 use dyn_rt_reference_router_kernel::error::ReferenceRouterError;
 use dyn_rt_reflect::{Reflect, as_map, box_reflect};

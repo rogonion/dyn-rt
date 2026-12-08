@@ -77,10 +77,10 @@ impl From<dyn_rt_comrak_markdown::MarkdownError> for MdRouterKernelError {
     }
 }
 
-impl From<dyn_rt_md_directives::MdDirectivesError> for MdRouterKernelError {
-    fn from(err: dyn_rt_md_directives::MdDirectivesError) -> Self {
+impl From<dyn_rt_md_directive_old::MdDirectivesError> for MdRouterKernelError {
+    fn from(err: dyn_rt_md_directive_old::MdDirectivesError) -> Self {
         match err {
-            dyn_rt_md_directives::MdDirectivesError::Markdown { message } => {
+            dyn_rt_md_directive_old::MdDirectivesError::Markdown { message } => {
                 MdRouterKernelError::Markdown { message }
             }
             other => MdRouterKernelError::Directive {

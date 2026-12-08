@@ -1,4 +1,4 @@
-# Examples — `md-directives` (Rust)
+# Examples — `md-directive-old` (Rust, QUARANTINED predecessor)
 
 Module crate: `dyn-rt-md-directives` (`libs/rust/runtime/md-directives`). The
 **generic dyn-rt markdown-directive machinery** (ADR 0018/0019): code cells are
