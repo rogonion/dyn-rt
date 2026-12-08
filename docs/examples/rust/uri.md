@@ -78,6 +78,40 @@ assert!(parse("dynrt://[1:2:3:4:5:6:7:8:9]/x").is_err()); // too many IPv6 group
 assert!(parse("dynrt://[v1.]/x").is_err());           // malformed IPvFuture
 ```
 
+## Construct a URI with the validating builder
+
+```rust
+use dyn_rt_uri::application::parse;
+use dyn_rt_uri::domain::{Uri, UriReference};
+
+// setters validate with the grammar; build() composes; render->parse round-trips
+let uri = Uri::builder()
+    .scheme("dynrt")
+    .authority_host("md-router-kernel")
+    .path_segments(&["config"])
+    .query_param("op", "run")
+    .build()
+    .unwrap();
+assert_eq!(uri.to_uri_string(), "dynrt://md-router-kernel/config?op=run");
+
+// query values are pct-encoded where the charset disallows the char
+let uri = Uri::builder()
+    .scheme("dynrt")
+    .authority_host("h")
+    .query_param("q", "a b&c=d")
+    .build()
+    .unwrap();
+assert_eq!(uri.to_uri_string(), "dynrt://h?q=a%20b%26c%3Dd");
+
+// invalid parts are typed errors, never a panic
+assert!(Uri::builder().scheme("1bad").build().is_err());
+assert!(Uri::builder().authority_host("h").build().is_err()); // no scheme
+
+// the built tree reparses to itself
+let UriReference::Absolute(again) = parse(&uri.to_uri_string()).unwrap() else { panic!() };
+assert_eq!(again, uri);
+```
+
 ## Query pairs and percent-decoding
 
 ```rust

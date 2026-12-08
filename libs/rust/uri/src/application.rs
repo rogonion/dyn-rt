@@ -108,10 +108,12 @@ fn parse_relative_part(rest: &str) -> Result<(Option<Authority>, Path), UriError
     }
 }
 
-/// path-abempty after an authority: starts with '/' or is empty; segments are *pchar.
+/// path-abempty after an authority: starts with '/' or is empty; segments are
+/// *pchar. An empty path normalizes to `Path::Empty` (renders the same, keeps
+/// build/parse trees equal).
 fn parse_path_abempty(path_str: &str) -> Result<Path, UriError> {
     if path_str.is_empty() {
-        return Ok(Path::Abempty(Vec::new()));
+        return Ok(Path::Empty);
     }
     // path_str starts with '/': split gives a leading "" which is not a segment
     let raw = split_path_segments(path_str);

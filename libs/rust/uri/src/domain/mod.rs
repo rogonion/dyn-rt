@@ -16,20 +16,23 @@
 //! RelativeRef / UriReference).
 
 pub mod authority;
+pub mod builder;
 pub mod grammar;
 pub mod ip;
 pub mod path;
 pub mod reference;
 
 pub use authority::*;
+pub use builder::*;
 pub use ip::*;
 pub use path::*;
 pub use reference::*;
 
 pub use grammar::{
-    has_only_valid_pct, is_valid_hextet, is_valid_ipv_future, is_valid_ipv4, is_valid_port,
-    is_valid_query_or_fragment, is_valid_reg_name, is_valid_scheme, is_valid_segment,
-    is_valid_segment_nz_nc, is_valid_userinfo, is_valid_zone_id, scheme_prefix_len,
+    has_only_valid_pct, is_valid_fragment_value, is_valid_hextet, is_valid_ipv_future,
+    is_valid_ipv4, is_valid_port, is_valid_query_key, is_valid_query_or_fragment,
+    is_valid_reg_name, is_valid_scheme, is_valid_segment, is_valid_segment_nz_nc,
+    is_valid_userinfo, is_valid_zone_id, scheme_prefix_len,
 };
 
 pub(crate) use grammar::{

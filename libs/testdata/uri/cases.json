@@ -374,9 +374,7 @@
             },
             "port": null
           },
-          "path": {
-            "Abempty": []
-          },
+          "path": "Empty",
           "query": null,
           "fragment": null
         }

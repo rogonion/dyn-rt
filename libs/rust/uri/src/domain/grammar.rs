@@ -73,6 +73,11 @@ static RE_QUERY_OR_FRAGMENT_VALID: LazyLock<Regex> = LazyLock::new(|| {
         .expect("query/fragment regex")
 });
 
+/// A query-pair key (builder): 1*( unreserved / sub-delims / pct-encoded ).
+static RE_QUERY_KEY_VALID: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})+$").expect("query key regex")
+});
+
 /// A single pct-encoded triple: "%" HEXDIG HEXDIG.
 static RE_PCT_ENCODED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"%[0-9A-Fa-f]{2}").expect("pct-encoded regex"));
@@ -177,6 +182,16 @@ pub fn is_valid_segment_nz_nc(value: &str) -> bool {
 /// query / fragment = *( pchar / "/" / "?" ).
 pub fn is_valid_query_or_fragment(value: &str) -> bool {
     RE_QUERY_OR_FRAGMENT_VALID.is_match(value)
+}
+
+/// A query-pair key (builder): 1*( unreserved / sub-delims / pct-encoded ).
+pub fn is_valid_query_key(value: &str) -> bool {
+    RE_QUERY_KEY_VALID.is_match(value)
+}
+
+/// A fragment value: same charset as query (pchar / "/" / "?").
+pub fn is_valid_fragment_value(value: &str) -> bool {
+    is_valid_query_or_fragment(value)
 }
 
 /// Whether every "%" in `value` starts a valid pct-encoded triple "%" HEXDIG HEXDIG.

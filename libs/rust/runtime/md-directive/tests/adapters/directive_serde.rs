@@ -13,8 +13,7 @@ use dyn_rt_md_directive::adapters::directive_serde::{
 };
 use dyn_rt_md_directive::application::Directives;
 use dyn_rt_test_support::{TestReport, new_test_title};
-use dyn_rt_uri::application::parse as parse_uri;
-use dyn_rt_uri::domain::{Uri, UriReference};
+use dyn_rt_uri::domain::Uri;
 use serde::{Deserialize, Serialize};
 
 use crate::common::code_cell_of;
@@ -37,11 +36,14 @@ fn sample() -> TestDef {
     }
 }
 
-fn uri(raw: &str) -> Uri {
-    match parse_uri(raw).expect("valid uri") {
-        UriReference::Absolute(u) => u,
-        _ => panic!("absolute expected"),
-    }
+/// Builds a directive URI via the validating dyn-rt-uri builder.
+fn uri(scheme: &str, host: &str, path: &[&str]) -> Uri {
+    Uri::builder()
+        .scheme(scheme)
+        .authority_host(host)
+        .path_segments(path)
+        .build()
+        .expect("valid build")
 }
 
 struct Case {
@@ -66,7 +68,7 @@ fn payload_roundtrip_cases() {
         case!(
             || {
                 let d = dyn_rt_md_directive::domain::Directive::from_typed(
-                    uri("dynrt://demo/config"),
+                    uri("dynrt", "demo", &["config"]),
                     "toml",
                     &sample(),
                 )
@@ -88,8 +90,10 @@ fn payload_roundtrip_cases() {
         ),
         case!(
             || {
-                let d =
-                    dyn_rt_md_directive::domain::Directive::pure(uri("dynrt://demo/ping"), "text");
+                let d = dyn_rt_md_directive::domain::Directive::pure(
+                    uri("dynrt", "demo", &["ping"]),
+                    "text",
+                );
                 d.cast::<TestDef>()
                     .err()
                     .map(|e| e.to_string())
@@ -118,7 +122,7 @@ fn payload_roundtrip_cases() {
         case!(
             || {
                 let d = dyn_rt_md_directive::domain::Directive::from_typed(
-                    uri("dynrt://demo/config"),
+                    uri("dynrt", "demo", &["config"]),
                     "json",
                     &sample(),
                 )
@@ -133,7 +137,7 @@ fn payload_roundtrip_cases() {
         case!(
             || {
                 let d = dyn_rt_md_directive::domain::Directive::from_typed(
-                    uri("dynrt://demo/config"),
+                    uri("dynrt", "demo", &["config"]),
                     "yaml",
                     &sample(),
                 )
@@ -163,12 +167,12 @@ fn payload_roundtrip_cases() {
 fn fence_and_cell_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || fence_of(&uri("dynrt://demo/config"), &sample(), "toml").expect("fence_of"),
+            || fence_of(&uri("dynrt", "demo", &["config"]), &sample(), "toml").expect("fence_of"),
             "```toml dynrt://demo/config\nname = \"echo\"\ntags = [\"demo\", \"local\"]\nretries = 3\n```\n",
             test_title = "fence_of renders the spaced form ```toml dynrt://…"
         ),
         case!(
-            || fence_url_of(&uri("dynrt://demo/invoke/run"), &sample(), "toml")
+            || fence_url_of(&uri("dynrt", "demo", &["invoke", "run"]), &sample(), "toml")
                 .expect("fence_url_of"),
             "```toml?dynrt://demo/invoke/run\nname = \"echo\"\ntags = [\"demo\", \"local\"]\nretries = 3\n```\n",
             test_title = "fence_url_of renders the url-like form ```toml?dynrt://…"
@@ -177,14 +181,25 @@ fn fence_and_cell_cases() {
             || {
                 // DirectiveCell round-trip: bodied + pure-URI directives in one cell
                 let cell = DirectiveCell::new()
-                    .add(uri("dynrt://md-router-kernel/config"), "toml", &sample())
+                    .add(
+                        uri("dynrt", "md-router-kernel", &["config"]),
+                        "toml",
+                        &sample(),
+                    )
                     .expect("add")
                     .add_raw(
-                        uri("dynrt://rust-fn-kernel/invoke"),
+                        uri("dynrt", "rust-fn-kernel", &["invoke"]),
                         "toml",
                         "fn_name = \"compute\"\n",
                     )
-                    .add_pure(uri("mailto:ada@example.com"), "text");
+                    .add_pure(
+                        Uri::builder()
+                            .scheme("mailto")
+                            .path_segments(&["ada@example.com"])
+                            .build()
+                            .unwrap(),
+                        "text",
+                    );
                 let markdown = cell.to_markdown();
                 let set = Directives::from_code(&markdown).expect("parse");
                 let cfg: TestDef = set

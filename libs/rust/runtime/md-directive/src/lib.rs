@@ -26,6 +26,9 @@ pub mod application;
 pub mod domain;
 pub mod error;
 
+// re-exported so consumers construct directive URIs (Uri::builder()) from one place
+pub use dyn_rt_uri;
+
 pub use application::*;
 pub use domain::*;
 pub use error::MdDirectiveError;

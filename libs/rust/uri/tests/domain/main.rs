@@ -6,6 +6,7 @@
 mod common;
 
 mod authority;
+mod builder;
 mod grammar;
 mod ip;
 mod path;

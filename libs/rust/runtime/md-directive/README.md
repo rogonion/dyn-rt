@@ -39,7 +39,9 @@ the format token; request body ↔ the fenced literal.
   `from_payload`, `fence_of` / `fence_url_of`, `extract_first`, and the
   `DirectiveCell` builder (`add` / `add_raw` / `add_pure` / `to_markdown`).
   Each consumer defines its OWN directive shape; this crate only provides the
-  machinery.
+  machinery. Directive URIs are constructed with `dyn_rt_uri::Uri::builder()`
+  (re-exported as `dyn_rt_md_directive::dyn_rt_uri`), not by hand-assembling
+  the tree.
 
 ## Example
 

@@ -26,6 +26,10 @@ ordered sequence (ADR 0005).
   - `path.rs` — `Path` (Abempty / Absolute / Rootless / Noscheme / Empty).
   - `reference.rs` — `UriReference` (`Absolute(Uri)` / `Relative(RelativeRef)`)
     and the `to_uri_string()` renderers (section 5.3 recomposition).
+  - `builder.rs` — `Uri::builder()`: the validating construction side (each
+    setter validates with the grammar validators; `build()` composes a tree
+    whose render->parse round-trips; query values are pct-encoded where the
+    charset disallows the char).
 - `src/application.rs` — the use cases: `parse(&str) -> Result<UriReference, UriError>`,
   `render(&UriReference) -> String`, `percent_decode` / `percent_decode_str`,
   `query_pairs(&Uri)`.
