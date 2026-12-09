@@ -1,12 +1,24 @@
 # dyn-rt-reflect-derive
 
 Proc-macro derives for `dyn-rt-reflect` (re-exported at the reflect crate
-root): `#[derive(Reflect)]`, `#[derive(ReflectStruct)]`, `#[derive(ReflectEnum)]`
-with the `#[reflect(...)]` attribute family. Use cases: make any user struct
-or enum participate in the runtime-reflection tree (kind routing, dynamic
-clone/downcast, field/variant access, stable-string signatures) without
-hand-writing the impls. Built on the de-facto proc-macro stack
-(syn/quote/proc-macro2, sanctioned by ADR 0005).
+root), built on the de-facto proc-macro stack (syn/quote/proc-macro2,
+sanctioned by ADR 0005).
+
+Features:
+
+- `#[derive(Reflect)]` — the base root-trait impl
+- `#[derive(ReflectStruct)]` — struct shapes: field metadata, name/index
+  lookup, iteration, stable string
+- `#[derive(ReflectEnum)]` — enum shapes: variant table, active-variant
+  payload access
+- the `#[reflect(...)]` attribute family: `new`, `name = "…"`, `crate = "…"`,
+  field-level `rename = "…"` / `skip`
+
+Use cases:
+
+- make any user struct or enum participate in the runtime-reflection tree
+  (kind routing, dynamic clone/downcast, field/variant access, stable-string
+  signatures) without hand-writing the impls
 
 This README is the crate's self-contained documentation: one `##` section per
 `src/` file (path in the heading), one `###` per public macro/attribute with
