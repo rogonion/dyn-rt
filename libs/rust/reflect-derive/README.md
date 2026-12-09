@@ -20,11 +20,6 @@ Use cases:
   (kind routing, dynamic clone/downcast, field/variant access, stable-string
   signatures) without hand-writing the impls
 
-This README is the crate's self-contained documentation: one `##` section per
-`src/` file (path in the heading), one `###` per public macro/attribute with
-usage and executed examples. Every snippet below was executed against the
-current code.
-
 ## Contents
 
 - [`src/lib.rs`](#srclibrs) — the three derive macros
