@@ -65,8 +65,8 @@ headed by its `src/` file path (mirroring the tree, the same way `tests/`
 mirrors `src/`), a short description of what the file offers, and an executed
 example snippet where the file has behavior worth showing.
 
-(The older `docs/examples/` docs are being retired module by module as their
-READMEs take over; the folder is deleted once the sweep completes.)
+(The older `docs/examples/` docs are retired — the folder is deleted and every
+module's README is its self-contained doc, per ADR 0020.)
 
 Quick taste — TypeScript:
 
