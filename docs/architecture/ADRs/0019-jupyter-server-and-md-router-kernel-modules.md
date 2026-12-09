@@ -2,7 +2,13 @@
 
 ## Status
 
-Accepted (being implemented in `libs/rust/runtime/`, branch `jupyter-server`).
+Superseded by ADR 0021 (directive syntax: URI-tagged code fences) and ADR 0022
+(kernel chain: `md-uri-router-kernel` as middleware proxy, middleware vs
+endpoint classification). The dot-tag / HTML-comment `md-router-kernel`
+described here was rewritten from scratch as `md-uri-router-kernel`
+(`libs/rust/runtime/md-uri-router-kernel/`); the old crate was removed.
+Item 1 (`jupyter-server`) and item 3 (data-driven in-process flow tests) remain
+accepted as written.
 
 ## Context
 

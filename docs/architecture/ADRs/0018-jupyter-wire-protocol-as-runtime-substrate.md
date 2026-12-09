@@ -3,6 +3,8 @@
 ## Status
 
 Accepted (being implemented in `libs/rust/runtime/`, Rust 2.x line, branch `jupyter-server`).
+The "md-router-kernel" named in decision 4 is now `md-uri-router-kernel` — see
+ADR 0021 (directive syntax) and ADR 0022 (kernel chain) for the current shape.
 
 ## Context
 
