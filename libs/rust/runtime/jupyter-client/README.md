@@ -1,42 +1,319 @@
 # dyn-rt-jupyter-client
 
-The general-purpose client face of the jupyter protocol (ADR 0019). A vanilla
-client (VS Code, JupyterLab) and our own `JupyterClient` speak the same wire
-protocol from `dyn-rt-jupyter-protocol`; the client crate adds the high-level
-workflow on top.
+The general-purpose client face of the jupyter protocol (ADR 0019): a
+high-level `JupyterClient` offering session / contents / kernel calls plus
+`execute` over a channel. All wire messages are built from
+`dyn-rt-jupyter-protocol`; all server access sits behind the `ClientTransport`
+port — the in-process adapter drives `dyn-rt-jupyter-server` directly today, a
+wire (WS/REST/ZMQ) adapter implements the same port later.
 
-- **Port** (`domain/client/ports.rs`): `ClientTransport` — sessions, contents,
-  kernels (the REST-ish surface) plus `connect`/`send`/`dispatch`/
-  `dispatch_pending` (the channel surface).
-- **Client** (`application/client/client.rs`): `JupyterClient<T: ClientTransport>`
-  with `open_session`, `get_contents`/`save_contents`, `kernel_specs`,
-  `kernel_info`, `execute(code, cell_id)` → `ExecuteOutcome { reply, outputs }`,
-  `interrupt`, `shutdown`, `close_session`. All messages are built by
-  jupyter-protocol's `execute_request`/`kernel_info_request` builders.
-- **Adapters** (`adapters/client/inprocess.rs`): `InProcessTransport` drives a
-  `dyn-rt-jupyter-server` `InProcessServer` directly; a wire (WS/REST/ZMQ)
-  adapter implements the same port later.
+Features:
 
-## Layout (ADR 0007/0009)
+- one **transport port** (`ClientTransport`) mirroring the whole server surface: sessions, contents, kernelspecs/kernels, and the channel ops (`connect` / `send` / `dispatch` / `dispatch_pending`)
+- the high-level **`JupyterClient<T: ClientTransport>`**: `open_session`, `get_contents` / `save_contents`, `kernel_specs`, `list_kernels`, `kernel_info`, and `execute(code) -> ExecuteOutcome { reply, outputs }`
+- **`InProcessTransport`** adapter over `dyn-rt-jupyter-server`'s `InProcessServer`
+- one closed `ClientError` enum (`#[non_exhaustive]`)
 
+Use cases:
+
+- driving a dyn-rt notebook end-to-end from a program or test: save a `.ipynb`, open a session, execute cells, read the iopub outputs
+- the client half of every md-uri-router-kernel / rust-fn-kernel scenario (cells are markdown carrying URI-tagged directives)
+- the same call pattern a real JupyterLab/VS Code client uses — only the transport differs
+
+## Contents
+
+- **domain**
+  - [`src/domain/client/ports.rs`](#srcdomainclientportsrs) — the `ClientTransport` port
+- **adapters**
+  - [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs) — `InProcessTransport`
+- **application**
+  - [`src/application/client/mod.rs`](#srcapplicationclientmodrs) — `JupyterClient` + `ExecuteOutcome`
+- [`src/error.rs`](#srcerrorrs) — `ClientError` (variant brief + example)
+
+## `src/domain/client/ports.rs`
+
+The transport seam: how the client reaches a jupyter server.
+
+### `ClientTransport` (port)
+
+- represents: the server access a client talks to — REST-ish operations (sessions, contents, kernels) plus the channel connection for wire messages
+- sessions: `create_session`, `get_session`, `list_sessions`, `update_session`, `delete_session`
+- contents: `get_contents`, `save_contents`, `create_untitled`, `rename_contents`, `delete_contents`, `create_checkpoint`
+- kernels: `list_kernel_specs`, `start_kernel`, `list_kernels`, `interrupt_kernel`, `shutdown_kernel`
+- channels: `connect -> KernelChannelBus`, `send` (into the kernel inbox), `dispatch` (one message, returns the shell reply), `dispatch_pending` (drain the inbox, last reply)
+
+#### example(s)
+
+```rust
+use dyn_rt_jupyter_client::domain::client::ClientTransport;
+use dyn_rt_jupyter_client::error::ClientError;
+use dyn_rt_jupyter_server::domain::server::SessionModel;
+
+// any transport can be driven generically through the port
+#[allow(dead_code)] // illustrative: wire it to a concrete transport in real code
+fn session_paths<T: ClientTransport>(t: &T) -> Result<Vec<String>, ClientError> {
+    Ok(t
+        .list_sessions()?
+        .iter()
+        .map(|s: &SessionModel| s.path.clone())
+        .collect())
+}
 ```
-src/domain/client/ports.rs        ClientTransport port
-src/application/client/client.rs  JupyterClient + ExecuteOutcome
-src/adapters/client/inprocess.rs  InProcessTransport
-src/error.rs                      ClientError (#[non_exhaustive])
-tests/                            mirrors src/ per layer
+
+## `src/adapters/client/inprocess.rs`
+
+The in-process client transport: drives a `dyn-rt-jupyter-server`
+`InProcessServer` directly. Every port method is a thin forward to the
+server's contents / session / kernel managers.
+
+### `InProcessTransport`
+
+- represents: a `ClientTransport` over an owned `InProcessServer`
+- methods: `new(server)`, `server() -> &InProcessServer`, plus the full `ClientTransport` impl
+
+#### example(s)
+
+```rust
+use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::domain::client::ClientTransport;
+use dyn_rt_jupyter_protocol::domain::{Message, PROTOCOL_VERSION};
+use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::domain::server::{
+    ExecutionContext, KernelBackend, KernelInfo, KernelManager, KernelProvisioner, KernelReply,
+    KernelSpec, LanguageInfo,
+};
+use dyn_rt_jupyter_server::ServerError;
+use dyn_rt_reflect::EntityMap;
+
+struct NullKernel;
+impl KernelBackend for NullKernel {
+    fn info(&self) -> KernelInfo {
+        KernelInfo {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            implementation: "null".to_string(),
+            language_info: LanguageInfo {
+                name: "markdown".to_string(),
+                version: "1".to_string(),
+                mimetype: "text/markdown".to_string(),
+                file_extension: ".md".to_string(),
+            },
+            banner: "null".to_string(),
+        }
+    }
+    fn handle(&mut self, _r: &Message, _c: &ExecutionContext) -> Result<KernelReply, ServerError> {
+        Ok(KernelReply::default())
+    }
+    fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
+    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
+}
+
+struct NullProvisioner;
+impl KernelProvisioner for NullProvisioner {
+    fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        Ok(vec![KernelSpec {
+            name: "dynrt".to_string(),
+            display_name: "dyn-rt".to_string(),
+            language: "markdown".to_string(),
+            metadata: EntityMap::new(),
+        }])
+    }
+    fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
+        if name == "dynrt" {
+            Ok(Box::new(NullKernel))
+        } else {
+            Err(ServerError::UnknownKernel { name: name.to_string() })
+        }
+    }
+}
+
+let server = InProcessServer::new(Box::new(NullProvisioner));
+let t = InProcessTransport::new(server);
+
+// contents through the port
+let untitled = t.create_untitled("", Some("ipynb"), Some("notebook")).unwrap();
+assert_eq!(untitled.path, "untitled.ipynb");
+assert!(t.get_contents("untitled.ipynb", true).is_ok());
+t.delete_contents("untitled.ipynb").unwrap();
+assert!(t.get_contents("untitled.ipynb", true).is_err());
+
+// kernels through the port, and the server is reachable for direct access
+assert_eq!(t.list_kernel_specs().unwrap()[0].name, "dynrt");
+let kernel = t.start_kernel("dynrt").unwrap();
+assert_eq!(t.list_kernels().unwrap().len(), 1);
+assert_eq!(t.server().kernels.list_kernels().unwrap().len(), 1);
+t.shutdown_kernel(&kernel.id).unwrap();
+assert!(t.list_kernels().unwrap().is_empty());
 ```
 
-## Example (tested in tests/application/client.rs)
+## `src/application/client/mod.rs`
+
+The high-level client. All protocol messages are built here; all transport is
+behind the port.
+
+### `JupyterClient<T: ClientTransport>`
+
+- represents: a general-purpose jupyter client bound to a client session id + username (stamped into every wire message header)
+- methods: `new(transport, session, username)`; sessions (`open_session`, `get_session`, `update_session`, `list_sessions`, `close_session`); contents (`get_contents`, `save_contents`, `create_untitled`, `checkpoint`); kernels (`kernel_specs`, `list_kernels`, `interrupt`, `shutdown`, `kernel_info`); and `execute(kernel_id, code, cell_id, session_id) -> ExecuteOutcome`
+
+### `ExecuteOutcome`
+
+- represents: the result of one `execute_request` — `reply: Message` (the shell `execute_reply`) plus `outputs: Vec<Message>` (the iopub broadcasts — `status:busy`, kernel outputs, `status:idle` — in order)
+
+#### usage
+
+`execute` connects a fresh channel, sends the `execute_request` into the
+kernel inbox, dispatches pending inbox messages, and drains the channel's
+broadcasts. The code string is the only cell content that crosses the wire —
+for dyn-rt that code is markdown carrying URI-tagged directives.
+
+#### example(s)
 
 ```rust
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
 use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_protocol::application::reply_envelope;
+use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
+use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::domain::server::{
+    Content, ContentModel, ExecutionContext, KernelBackend, KernelInfo, KernelProvisioner,
+    KernelReply, KernelSpec, LanguageInfo,
+};
+use dyn_rt_jupyter_server::{ServerError, empty_notebook, shell_reply};
+use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 
-let client = JupyterClient::new(InProcessTransport::new(server), "sess", "user");
-let session = client.open_session("demo.ipynb", None)?;      // kernelspec -> kernel
-let info = client.kernel_info(&session.kernel.id)?;           // kernel_info_request/reply
-let outcome = client.execute(&session.kernel.id, "# run\n", "cell-1", &session.id)?;
-// outcome.outputs = [iopub status:busy, ...outputs..., iopub status:idle]
-// outcome.reply   = shell execute_reply (parent_header = the request)
+struct EchoKernel;
+impl KernelBackend for EchoKernel {
+    fn info(&self) -> KernelInfo {
+        KernelInfo {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            implementation: "echo".to_string(),
+            language_info: LanguageInfo {
+                name: "markdown".to_string(),
+                version: "1".to_string(),
+                mimetype: "text/markdown".to_string(),
+                file_extension: ".md".to_string(),
+            },
+            banner: "echo".to_string(),
+        }
+    }
+    fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
+        let stream = Message {
+            envelope: reply_envelope(
+                &request.envelope,
+                msg::STREAM,
+                box_reflect(entity_map! {
+                    "name" => "stdout".to_string(),
+                    "text" => "echo!\n".to_string(),
+                }),
+            ),
+            channel: Channel::Iopub,
+        };
+        Ok(KernelReply {
+            reply: Some(shell_reply(
+                request,
+                msg::EXECUTE_REPLY,
+                entity_map! { "status" => "ok".to_string() },
+            )),
+            broadcasts: vec![stream],
+        })
+    }
+    fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
+    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
+}
+
+struct EchoProvisioner;
+impl KernelProvisioner for EchoProvisioner {
+    fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        Ok(vec![KernelSpec {
+            name: "dynrt".to_string(),
+            display_name: "dyn-rt".to_string(),
+            language: "markdown".to_string(),
+            metadata: EntityMap::new(),
+        }])
+    }
+    fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
+        if name == "dynrt" {
+            Ok(Box::new(EchoKernel))
+        } else {
+            Err(ServerError::UnknownKernel { name: name.to_string() })
+        }
+    }
+}
+
+let server = InProcessServer::new(Box::new(EchoProvisioner));
+let client = JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+
+// contents
+let saved = client
+    .save_contents(
+        "demo.ipynb",
+        ContentModel {
+            path: String::new(),
+            content: Content::Notebook(empty_notebook()),
+            created: String::new(),
+            last_modified: String::new(),
+        },
+    )
+    .unwrap();
+assert_eq!(saved.path, "demo.ipynb");
+assert!(matches!(
+    client.get_contents("demo.ipynb", true).unwrap().content,
+    Content::Notebook(_)
+));
+
+// kernelspecs + session (kernel name comes from the notebook or the default)
+assert_eq!(client.kernel_specs().unwrap()[0].name, "dynrt");
+let session = client.open_session("demo.ipynb", None).unwrap();
+assert_eq!(session.kernel.name, "dynrt");
+assert_eq!(client.list_kernels().unwrap().len(), 1);
+
+// kernel_info via direct dispatch (no channel)
+let info = client.kernel_info(&session.kernel.id).unwrap();
+assert_eq!(info.envelope.header.msg_type, msg::KERNEL_INFO_REPLY);
+
+// execute one cell: execute_reply + iopub outputs (busy, stream, idle)
+let outcome = client
+    .execute(&session.kernel.id, "hello", "cell-1", &session.id)
+    .unwrap();
+assert_eq!(outcome.reply.envelope.header.msg_type, msg::EXECUTE_REPLY);
+let types: Vec<&str> = outcome
+    .outputs
+    .iter()
+    .map(|m| m.envelope.header.msg_type.as_str())
+    .collect();
+assert_eq!(types, vec![msg::STATUS, msg::STREAM, msg::STATUS]);
+
+client.close_session(&session.id).unwrap();
+assert!(client.list_sessions().unwrap().is_empty());
+assert!(client.list_kernels().unwrap().is_empty());
+```
+
+## `src/error.rs`
+
+One closed error enum for the module (ADR 0002).
+
+### `ClientError`
+
+- `Server(String)` — the server side rejected the call; converted `From<ServerError>` (e.g. unknown kernel, missing session)
+- `Protocol(String)` — building or reading a protocol message failed; converted `From<JupyterProtocolError>`
+- `NoReply { msg_type }` — no reply arrived on the channel for the expected message type (e.g. `execute` when the kernel produced no shell reply)
+- `Adapter(Box<dyn std::error::Error>)` — an underlying adapter failed; chained via `Error::source()`
+
+#### example(s)
+
+```rust
+use dyn_rt_jupyter_client::ClientError;
+use dyn_rt_jupyter_server::ServerError;
+
+// server errors surface as ClientError::Server
+let err = ClientError::from(ServerError::UnknownKernel {
+    name: "nope".to_string(),
+});
+assert!(matches!(err, ClientError::Server(_)));
+assert_eq!(err.to_string(), "server error: unknown kernel: nope");
+
+let err = ClientError::NoReply {
+    msg_type: "execute_reply".to_string(),
+};
+assert_eq!(err.to_string(), "no reply for execute_reply");
 ```
