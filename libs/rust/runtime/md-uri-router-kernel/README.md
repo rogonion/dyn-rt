@@ -27,6 +27,7 @@ Use cases:
 ## Contents
 
 - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
+- [Routing syntax added to the markdown: the stamp](#routing-syntax-added-to-the-markdown-the-stamp)
 - **domain**
   - [`src/domain/kernel.rs`](#srcdomainkernelrs) — stamp consts + `UriKernelRegistry` / `KernelRouter` ports
 - **adapters**
@@ -100,6 +101,113 @@ assert_eq!(
 assert_eq!(unstamped(&set).count(), 2);
 assert_eq!(stamp_directives(&set).len(), 0); // nothing stamped yet
 ```
+
+## Routing syntax added to the markdown: the stamp
+
+The router adds exactly ONE thing to a routed cell: a **stamp** placed in-band
+right next to the directive it routed. Given a cell whose first un-stamped
+directive is routed, the stamped cell looks like this (shown as written):
+
+`````markdown
+<!--dynrt-stamp-start-->
+
+```toml dynrt://echo/run?op=run
+x = 1
+```
+
+```text dynrt://md-uri-router-kernel/proxied-by?chain=router-1&target=dynrt://echo/run?op%3Drun
+
+```
+
+<!--dynrt-stamp-end-->
+
+````
+
+Anatomy, in full:
+
+- `<!--dynrt-stamp-start-->` / `<!--dynrt-stamp-end-->` — html comment boundary
+  (`STAMP_START_COMMENT` / `STAMP_END_COMMENT`) wrapping the stamped section:
+  the routed directive's fence (unchanged) plus the stamp fence.
+- The stamp fence is a **pure-URI directive** (empty body) at address
+  `dynrt://md-uri-router-kernel/proxied-by` (`STAMP_URI`): its path is the
+  identity, its query is data — `chain` = comma-separated proxy instance ids
+  in hop order (each router instance appends its own `instance_id`), `target` =
+  the stamped directive's full URI string (query included; pct-encoded by the
+  `Uri` builder where the query charset requires it, e.g. `&`/`=` inside a
+  value).
+- The stamp is built by `stamp_directive(chain, target)` and inserted by
+  `insert_stamp(arena, root, target_directive, stamp)`; `render_cell` re-renders
+  the whole cell to markdown.
+
+Processing expectations (what the router does with a cell it receives):
+
+1. Extract all directives. The routing cursor is `first_unstamped` — stamp
+   directives themselves never count, and any directive whose full URI equals a
+   stamp's `target` counts as stamped (note: duplicates with the SAME uri are
+   all considered stamped; `StampedDirective.index` — the vec position — is the
+   occurrence identity when querying).
+2. The first un-stamped directive's URI + format token are matched against the
+   `UriKernelRegistry` (XOR within a dimension, AND across; first match wins).
+   - no directive at all, or all stamped → `NoMatchingKernel` error ("nothing
+     left to route" is also the loop guard: every hop stamps one more directive,
+     so a cycle terminates in an error instead of looping);
+   - resolved kernel == `dynrt` (its own spec) → `SelfRoute` error;
+   - no registry entry matches → `NoMatchingKernel` error.
+3. The matched directive is stamped (chain = latest chain + this instance),
+   the cell re-rendered, and the ORIGINAL message forwarded with the stamped
+   code to the target kernel through the `KernelRouter` port — downstream
+   kernels are ordinary server kernels and cannot tell they were proxied.
+4. The forwarded cell's directives are cached in the envelope metadata under
+   `dynrt.directives` (`DIRECTIVES_CACHE_KEY`, JSON) via
+   `adapters::envelope_cache::cache_directives`, so downstream kernels can read
+   `cached_directives(&msg.envelope.metadata)` instead of re-parsing the markdown.
+5. When a cell comes BACK to a router (multi-hop), step 1 routes the NEXT
+   un-stamped directive. `silent` requests clear the broadcasts of the reply.
+
+```rust
+use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
+use dyn_rt_comrak_markdown::application::parse;
+use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
+use dyn_rt_md_uri_router_kernel::application::kernel::{
+    all_stamped, extract_cell, first_unstamped, insert_stamp, render_cell, stamp_directive,
+    stamped_directives,
+};
+
+const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
+let cell = format!(
+    "{F}toml dynrt://echo/run?op=run\nx = 1\n{F}\n\n{F}toml dynrt://fn/invoke\nfn_name = \"add\"\n{F}\n"
+);
+
+let parser = ComrakParser::new();
+let set = extract_cell(&parser, &cell).unwrap();
+let first = first_unstamped(&set).unwrap().clone();
+assert_eq!(first.uri.to_uri_string(), "dynrt://echo/run?op=run");
+
+// stamp the first directive in-band and re-render
+let arena: Arena<AstNode> = Arena::new();
+let root = parse(&parser, &arena, &cell).unwrap();
+let stamp = stamp_directive(&["router-1".to_string()], &first.uri);
+insert_stamp(&arena, root, &first, &stamp).unwrap();
+let stamped = render_cell(&parser, &arena, root).unwrap();
+
+// the stamp is visible in the markdown: boundary comments + pure-URI stamp fence
+assert!(stamped.contains("<!--dynrt-stamp-start-->"));
+assert!(stamped.contains("<!--dynrt-stamp-end-->"));
+assert!(stamped.contains("dynrt://md-uri-router-kernel/proxied-by?chain=router-1"));
+assert!(stamped.contains("target=dynrt://echo/run?op%3Drun")); // "=" in the value is pct-encoded
+
+// re-extract: the stamp pairs with its target; the second directive is next
+let set2 = extract_cell(&parser, &stamped).unwrap();
+let sd = stamped_directives(&set2).next().unwrap();
+assert_eq!(sd.chain, vec!["router-1".to_string()]);
+assert_eq!(sd.directive.uri.to_uri_string(), "dynrt://echo/run?op=run");
+assert_eq!(sd.index, 0);
+assert_eq!(
+    first_unstamped(&set2).unwrap().uri.to_uri_string(),
+    "dynrt://fn/invoke"
+);
+assert!(!all_stamped(&set2));
+````
 
 ## `src/domain/kernel.rs`
 
@@ -571,3 +679,4 @@ let err = MdUriRouterKernelError::InvalidRegistration {
 };
 assert!(err.to_string().contains("invalid registry registration"));
 ```
+`````

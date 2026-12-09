@@ -28,6 +28,7 @@ Use cases:
 ## Contents
 
 - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
+- [All directives this kernel understands (full reference)](#all-directives-this-kernel-understands-full-reference)
 - **domain**
   - [`src/domain/kernel.rs`](#srcdomainkernelrs) — op URI consts, arg-type consts, `InvokeSpec`
 - **adapters**
@@ -89,6 +90,169 @@ for d in set.as_slice() {
 }
 assert_eq!(find_our_directive(&set).unwrap().uri.to_uri_string(), "dynrt://rust-fn-kernel/ctx/set");
 ```
+
+## All directives this kernel understands (full reference)
+
+Every directive addressed to the authority `rust-fn-kernel` is processed, in
+document order, within one execution (multiple directives per cell are fine).
+The op is the URI **path**; the query/fragment are ignored. Payloads are tables
+in the fence's format token — toml primary, json/yaml behind the `json`/`yaml`
+features. Results come back as one `execute_result` iopub broadcast per op
+(`data.text/plain` = the value's stable string), or an in-band `error` broadcast
+on failure; the `execute_reply` carries `status` ok/error + `execution_count`.
+`silent = true` suppresses the broadcasts but still executes.
+
+### `/invoke` — call a registered fn
+
+Body (required): a table with `fn_name` (string, required) and an optional
+`arguments` table. Each argument is a table with a `type`:
+
+- `type = "value"` + `value = …` — a literal from the snippet, normalized to a
+  native reflect value (`to_native`: i64/f64/bool/String/seq/map).
+- `type = "invocation"` + `fn_name = "…"` + optional nested `arguments` — the
+  native value is produced by recursively resolving and calling that fn.
+
+````markdown
+```toml dynrt://rust-fn-kernel/invoke
+fn_name = "add"
+
+[arguments.a]
+type = "invocation"
+fn_name = "double"
+
+[arguments.a.arguments.x]
+type = "value"
+value = 1
+
+[arguments.b]
+type = "value"
+value = 2
+```
+````
+
+### `/ctx/set` — write the shared session context
+
+Body: `key` (string, required) + `value` (required, any payload value). Returns
+the stored value.
+
+````markdown
+```toml dynrt://rust-fn-kernel/ctx/set
+key = "answer"
+value = 42
+```
+````
+
+### `/ctx/get` — read the context
+
+Body: `key` (required). Errors (`CtxError`) when the key is absent. Returns the
+value.
+
+````markdown
+```toml dynrt://rust-fn-kernel/ctx/get
+key = "answer"
+```
+````
+
+### `/ctx/delete` — remove a key
+
+Body: `key` (required). Returns `true`/`false` (whether an entry existed).
+
+### `/ctx/keys` — list keys
+
+No body needed. Returns the sorted key array.
+
+````markdown
+```toml dynrt://rust-fn-kernel/ctx/keys
+
+```
+````
+
+### `/ctx/reset` — clear the whole context
+
+No body needed. Returns `"reset"`.
+
+### Combining ops in one cell, and error expectations
+
+````markdown
+```toml dynrt://rust-fn-kernel/ctx/set
+key = "answer"
+value = 40
+```
+
+```toml dynrt://rust-fn-kernel/invoke
+fn_name = "add"
+
+[arguments.a]
+type = "invocation"
+fn_name = "double"
+
+[arguments.a.arguments.x]
+type = "value"
+value = 1
+
+[arguments.b]
+type = "value"
+value = 2
+```
+
+```toml dynrt://rust-fn-kernel/ctx/keys
+
+```
+````
+
+- ops run in document order: the cell above broadcasts `40`, then `4`
+  (add(double(1)=2, 2)), then `["answer"]`; one `execute_reply` (status ok,
+  execution_count 1).
+- the FIRST error stops the cell (stop_on_error semantics): `error` broadcast
+  - `status: "error"` reply.
+- an unknown path under the authority (e.g. `dynrt://rust-fn-kernel/bogus`) →
+  `InvokeParse` ("unknown op path"); a cell with NO `rust-fn-kernel` directive →
+  `InvokeParse` ("no dynrt://rust-fn-kernel/* directive in cell"); unknown fn
+  name → `UnknownFn` (unwrapped — resolution failed before any fn ran); a fn
+  returning an error → wrapped in `FnFailed`; missing `fn_name`/`key`/`value` →
+  `InvokeParse`/`CtxError`.
+- registered fns receive the same ctx read-write: `Fn(&EntityMap args, &FnContext ctx)`.
+
+```rust
+use std::sync::Arc;
+
+use dyn_rt_jupyter_protocol::application::execute_request;
+use dyn_rt_jupyter_protocol::domain::msg;
+use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend};
+use dyn_rt_reflect::{EntityMap, box_reflect};
+use dyn_rt_rust_fn_kernel::application::kernel::{FnContext, FnRegistry, RustFnKernel};
+
+let registry = Arc::new(FnRegistry::new());
+registry.register("add", |args: &EntityMap, _ctx: &FnContext| {
+    let a = args.get("a").and_then(|v| v.reflect_scalar_i64()).unwrap_or(0);
+    let b = args.get("b").and_then(|v| v.reflect_scalar_i64()).unwrap_or(0);
+    Ok(box_reflect(a + b))
+});
+registry.register("double", |args: &EntityMap, _ctx: &FnContext| {
+    let x = args.get("x").and_then(|v| v.reflect_scalar_i64()).unwrap_or(0);
+    Ok(box_reflect(x * 2))
+});
+let mut kernel = RustFnKernel::new(Some(registry), None);
+
+const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
+// one cell: ctx/set, then invoke (invocation + value args), then ctx/keys
+let code = format!(
+    "{F}toml dynrt://rust-fn-kernel/ctx/set\nkey = \"answer\"\nvalue = 40\n{F}\n\n{F}toml dynrt://rust-fn-kernel/invoke\nfn_name = \"add\"\n\n[arguments.a]\ntype = \"invocation\"\nfn_name = \"double\"\n\n[arguments.a.arguments.x]\ntype = \"value\"\nvalue = 1\n\n[arguments.b]\ntype = \"value\"\nvalue = 2\n{F}\n\n{F}toml dynrt://rust-fn-kernel/ctx/keys\n{F}\n"
+);
+let req = execute_request(&code, "cell-1", "s1", "tester");
+let reply = kernel.handle(&req, &ExecutionContext::default()).unwrap();
+assert_eq!(reply.reply.as_ref().unwrap().envelope.header.msg_type, msg::EXECUTE_REPLY);
+// three ops -> three execute_result broadcasts, in order
+let results = reply
+    .broadcasts
+    .iter()
+    .filter(|m| m.envelope.header.msg_type == msg::EXECUTE_RESULT)
+    .count();
+assert_eq!(results, 3);
+assert_eq!(kernel.execution_count(), 1);
+```
+
+'''
 
 ## `src/domain/kernel.rs`
 
