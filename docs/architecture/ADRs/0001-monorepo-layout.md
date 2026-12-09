@@ -25,12 +25,14 @@ One repo, dual toolchains, four top-level code directories:
 
 Root tooling: cargo workspace (`apps/rust/*`, `libs/rust/*`, `packages/rust/*`)
 
-- pnpm workspace (`libs/typescript/*`, `packages/typescript/*`), orchestrated
-  by uv + poe (`poe_tasks.toml`, dev dependency group in `pyproject.toml`).
-  Python is the task runner only. `docs/architecture/` holds ADRs.
+- pnpm workspace (`libs/typescript/*`, `packages/typescript/*`). No task
+  runner ships in the repo (the former uv + poe setup was removed; a
+  nushell-based task setup is planned later) — run cargo / pnpm directly.
+  `docs/architecture/` holds ADRs.
 
 ## Consequences
 
-- One `Cargo.lock` / one `pnpm-lock.yaml` / one `uv.lock` at the root.
+- One `Cargo.lock` / one `pnpm-lock.yaml` at the root.
 - Cross-language behavior drift is caught by shared fixtures, not by review.
-- poe tasks are the single entry point (`uv run poe test|lint|fmt|build`).
+- cargo / pnpm commands are the single entry point (e.g. `cargo test
+--workspace`, `pnpm -r test`).

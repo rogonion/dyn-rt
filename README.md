@@ -104,16 +104,16 @@ query conditions.
 
 ## Commands
 
-Run everything from the repo root via uv + poe:
+Run everything from the repo root directly (no task runner; a nushell-based
+task setup is planned later):
 
 ```sh
-uv run poe fmt     # cargo fmt
-uv run poe lint    # cargo clippy + pnpm lint
-uv run poe test    # cargo test --workspace + pnpm -r test
-uv run poe build   # cargo build --workspace + pnpm -r build
+cargo fmt --all                                   # fmt
+cargo clippy --workspace --all-targets            # lint (Rust)
+pnpm -r lint && pnpm exec prettier --check .      # lint (TS + markdown)
+cargo test --workspace && pnpm -r test            # test
+cargo build --workspace && pnpm -r build          # build
 ```
-
-Or directly: `cargo test --workspace` for Rust, `pnpm -r test` for TypeScript.
 
 ## Third-party licenses
 

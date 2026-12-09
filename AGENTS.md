@@ -47,12 +47,10 @@ misc/                     scratch notes, drawio MCP notes
 - Rust: cargo workspace at the repo root. `cargo test --workspace`,
   `cargo clippy --workspace --all-targets`, `cargo fmt --all`.
 - TypeScript: pnpm workspace. `pnpm -r test`, `pnpm -r build`.
-- Root orchestration is uv + poe (Python is the task runner only; no Python
-  ships in this repo): `uv run poe test` / `lint` / `fmt` / `build`
-  (see `poe_tasks.toml`). Python is uv's job: `uv run`, `uv add`, `uv lock`;
-  commit `uv.lock`, `.python-version`, `Cargo.lock`, `pnpm-lock.yaml`.
-  Never system Python or pip.
-- Host needs only: cargo, node + pnpm, uv.
+- No task runner ships in this repo (the former uv + poe setup was removed;
+  a nushell-based task setup is planned later): run cargo / pnpm commands
+  directly. Commit `Cargo.lock` and `pnpm-lock.yaml`.
+- Host needs only: cargo, node + pnpm.
 
 ## Testing (ADR 0004)
 

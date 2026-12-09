@@ -1,5 +1,5 @@
 # Clippy configuration for the dyn-rt workspace. Lints are enforced with
-# `cargo clippy --workspace --all-targets -- -D warnings` (poe rs-clippy).
+# `cargo clippy --workspace --all-targets -- -D warnings`.
 
 # Edition 2024 (workspace Cargo.toml) requires Rust 1.85+.
 msrv = "1.85"
