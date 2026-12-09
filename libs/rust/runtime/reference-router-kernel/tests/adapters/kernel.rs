@@ -21,7 +21,7 @@ use dyn_rt_reference_router_kernel::adapters::kernel::{
 };
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
-use dyn_rt_rust_fn_kernel::adapters::kernel::register_on as register_fn_on;
+use dyn_rt_rust_fn_kernel_old::adapters::kernel::register_on as register_fn_on;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{

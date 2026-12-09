@@ -12,7 +12,7 @@ use dyn_rt_md_router_kernel_old::adapters::kernel::{
     MdRouterKernelProvisioner, compose_in_process_server,
 };
 use dyn_rt_reflect::EntityMap;
-use dyn_rt_rust_fn_kernel::adapters::kernel::{RustFnProvisioner, register_on};
+use dyn_rt_rust_fn_kernel_old::adapters::kernel::{RustFnProvisioner, register_on};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{code_cell_of, content_str, fixture, kind_of, sample_registry};

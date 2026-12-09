@@ -31,6 +31,6 @@ dyn-rt-test-support = { path = "../../test-support" }
 dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
 dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }
-dyn-rt-rust-fn-kernel = { path = "../rust-fn-kernel", version = "2.0.0" }
+dyn-rt-rust-fn-kernel-old = { path = "../rust-fn-kernel-old", version = "2.0.0" }
 dyn-rt-jsonpath-reference-provider = { path = "../jsonpath-reference-provider", version = "2.0.0" }
 serde_json = { version = "1", features = ["preserve_order"] }

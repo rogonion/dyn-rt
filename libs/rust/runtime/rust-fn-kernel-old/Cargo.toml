@@ -1,0 +1,31 @@
+[package]
+name = "dyn-rt-rust-fn-kernel-old"
+description = "QUARANTINED predecessor of dyn-rt-rust-fn-kernel (dot-tag dynrt.rust-fn-kernel.invoke generation, built on md-directive-old/md-router-kernel-old). Kept only so reference-router-kernel tests compile; the fresh rust-fn-kernel crate is rewritten from scratch on the URI-directive model. Original: dyn-rt rust-fn-kernel module (ADR 0018/0019): a jupyter-server KernelBackend (kernelspec 'rust-fn') executing registered rust functions named by dynrt.rust-fn-kernel.invoke snippets in routed code cells. Holds an Arc-shared FnRegistry (register/remove/merge); args are native reflect values (value literals or invocation of other registered fns)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[features]
+# invoke-snippet formats (via reflect's deser helpers). toml is primary.
+default = ["toml"]
+toml = ["dyn-rt-reflect/serde-toml"]
+yaml = ["dyn-rt-reflect/serde-yaml"]
+json = ["dyn-rt-reflect/serde-json"]
+
+[dependencies]
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
+dyn-rt-md-directive-old = { path = "../md-directive-old", version = "2.0.0" }
+dyn-rt-md-router-kernel-old = { path = "../md-router-kernel-old", version = "2.0.0" }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
+dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }
+serde_json = { version = "1", features = ["preserve_order"] }

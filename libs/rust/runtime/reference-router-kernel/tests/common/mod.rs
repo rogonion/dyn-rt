@@ -21,8 +21,8 @@ use dyn_rt_md_router_kernel_old::domain::kernel::KernelRouter;
 use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
 use dyn_rt_reference_router_kernel::domain::kernel::Reference;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
-use dyn_rt_rust_fn_kernel::application::kernel::{FnRegistry, RustFnKernel};
-use dyn_rt_rust_fn_kernel::error::RustFnError;
+use dyn_rt_rust_fn_kernel_old::application::kernel::{FnRegistry, RustFnKernel};
+use dyn_rt_rust_fn_kernel_old::error::RustFnError;
 
 /// A rust-fn invoke snippet stored as the inline `code` of the `$.refs.add`
 /// reference.

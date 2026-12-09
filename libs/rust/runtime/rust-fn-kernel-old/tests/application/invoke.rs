@@ -5,7 +5,7 @@
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_md_directive_old::application::with_parsed_directives;
 use dyn_rt_reflect::{Reflect, entity_map};
-use dyn_rt_rust_fn_kernel::application::kernel::{
+use dyn_rt_rust_fn_kernel_old::application::kernel::{
     find_invoke, parse_invoke, parse_invoke_code, resolve_arguments, resolve_invoke,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};

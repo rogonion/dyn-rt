@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
-use dyn_rt_rust_fn_kernel::application::kernel::{FnRegistry, RustFnKernel};
+use dyn_rt_rust_fn_kernel_old::application::kernel::{FnRegistry, RustFnKernel};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
