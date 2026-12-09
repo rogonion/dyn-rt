@@ -129,19 +129,19 @@ The router adds exactly ONE thing to a routed cell: a **stamp** placed in-band
 right next to the directive it routed. Given a cell whose first un-stamped
 directive is routed, the stamped cell looks like this (shown as written):
 
-```markdown
-    <!--dynrt-stamp-start-->
+~~~markdown
+<!--dynrt-stamp-start-->
 
-    ```toml dynrt://echo/run?op=run
-    x = 1
-    ```
-
-    ```text dynrt://md-uri-router-kernel/proxied-by?chain=router-1&target=dynrt://echo/run?op%3Drun
-
-    ```
-
-    <!--dynrt-stamp-end-->
+```toml dynrt://echo/run?op=run
+x = 1
 ```
+
+```text dynrt://md-uri-router-kernel/proxied-by?chain=router-1&target=dynrt://echo/run?op%3Drun
+
+```
+
+<!--dynrt-stamp-end-->
+~~~
 
 Anatomy, in full:
 
