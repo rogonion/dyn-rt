@@ -391,6 +391,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-md-uri-router-kernel"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-md-directive",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+ "dyn-rt-uri-matcher",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-reference-router-kernel"
 version = "2.0.0"
 dependencies = [

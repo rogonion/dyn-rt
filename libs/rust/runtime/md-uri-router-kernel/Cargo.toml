@@ -1,0 +1,36 @@
+[package]
+name = "dyn-rt-md-uri-router-kernel"
+description = "dyn-rt md-uri-router-kernel module (ADR 0018/0019): the dyn-rt URI router kernel for the jupyter-server — a markdown kernel that routes each code cell to an ordinary server kernel by matching the FIRST UN-STAMPED directive's absolute URI + format token against a UriKernelRegistry (patterns via dyn-rt-uri-matcher). It stamps the routed directive in-band (html-comment boundary + pure-URI stamp directive), re-renders the cell, and forwards the whole message downstream. No kernel-config directive: the uri + code format ARE the kernel config."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[features]
+# envelope metadata cache of the parsed directives (JSON string under
+# dynrt.directives) so downstream kernels need not re-parse the markdown;
+# serde_json is imported ONLY in src/adapters (ADR 0002/0003)
+default = ["serde-json"]
+serde-json = ["dep:serde", "dep:serde_json", "dyn-rt-uri/serde-json"]
+
+[dependencies]
+dyn-rt-uri = { path = "../../uri", version = "2.0.0" }
+dyn-rt-uri-matcher = { path = "../../uri-matcher", version = "2.0.0" }
+dyn-rt-md-directive = { path = "../md-directive", version = "2.0.0" }
+dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", features = ["preserve_order"], optional = true }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-md-directive = { path = "../md-directive", features = ["toml", "yaml", "json"] }
+dyn-rt-uri = { path = "../../uri", features = ["serde-json"] }
+dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
+dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }
+serde_json = { version = "1", features = ["preserve_order"] }

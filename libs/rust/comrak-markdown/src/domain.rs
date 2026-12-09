@@ -8,7 +8,7 @@
 //! The module is a GENERAL-PURPOSE markdown utility: it knows nothing about
 //! dyn-rt directives or notebooks — post-processors interpret the tree.
 
-pub use comrak::nodes::{Ast, AstNode, NodeValue};
+pub use comrak::nodes::{Ast, AstNode, NodeCodeBlock, NodeHtmlBlock, NodeValue};
 pub use comrak::{Arena, ExtensionOptions as ComrakExtensionOptions, Options as ComrakOptions};
 
 use super::error::MarkdownError;
