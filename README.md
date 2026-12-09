@@ -58,12 +58,15 @@ live in consuming projects.
 
 ## Examples
 
-Comprehensive, runnable per-module examples for both ecosystems live in
-[**docs/examples/**](docs/examples/README.md) — one doc per module per
-language (`docs/examples/rust/<module>.md`,
-`docs/examples/typescript/<module>.md`), with sub-sections per feature area
-and complex scenarios (nested pointer/class shapes, mixed single/array
-cardinality in the metadatamodel).
+Runnable per-module examples live in **each module crate's own `README.md`**
+(e.g. [`libs/rust/reflect/README.md`](libs/rust/reflect/README.md)) —
+organized by layer **domain → adapters → application**, with each section
+headed by its `src/` file path (mirroring the tree, the same way `tests/`
+mirrors `src/`), a short description of what the file offers, and an executed
+example snippet where the file has behavior worth showing.
+
+(The older `docs/examples/` docs are being retired module by module as their
+READMEs take over; the folder is deleted once the sweep completes.)
 
 Quick taste — TypeScript:
 
