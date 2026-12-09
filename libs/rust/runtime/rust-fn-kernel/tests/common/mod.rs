@@ -1,0 +1,119 @@
+#![allow(dead_code)] // shared helpers: not every suite uses every helper
+//! Shared helpers for the rust-fn-kernel test suites (ADR 0009).
+
+use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
+
+use dyn_rt_rust_fn_kernel::application::kernel::{FnContext, FnRegistry};
+use dyn_rt_rust_fn_kernel::error::RustFnError;
+
+/// A registry with `add` (a+b) and `double` (2*x) registered.
+pub fn registry_with_basics() -> FnRegistry {
+    let registry = FnRegistry::new();
+    registry.register("add", |args: &EntityMap, _ctx: &FnContext| {
+        let a = args
+            .get("a")
+            .and_then(|v| v.reflect_scalar_i64())
+            .unwrap_or(0);
+        let b = args
+            .get("b")
+            .and_then(|v| v.reflect_scalar_i64())
+            .unwrap_or(0);
+        Ok(box_reflect(a + b))
+    });
+    registry.register("double", |args: &EntityMap, _ctx: &FnContext| {
+        let x = args
+            .get("x")
+            .and_then(|v| v.reflect_scalar_i64())
+            .unwrap_or(0);
+        Ok(box_reflect(x * 2))
+    });
+    registry
+}
+
+/// A registry whose `read_ctx` returns the ctx value under "answer" (or -1).
+pub fn registry_with_ctx_reader() -> FnRegistry {
+    let registry = registry_with_basics();
+    registry.register("read_ctx", |_args: &EntityMap, ctx: &FnContext| {
+        let v = ctx
+            .get("answer")
+            .and_then(|v| v.reflect_scalar_i64())
+            .unwrap_or(-1);
+        Ok(box_reflect(v))
+    });
+    registry
+}
+
+/// Builds a code cell with one toml directive tagged `uri` and `body`.
+pub fn cell(uri: &str, body: &str) -> String {
+    format!("```toml {uri}\n{body}\n```\n")
+}
+
+/// Builds a code cell with two toml directives.
+#[allow(dead_code)]
+pub fn cell2(uri1: &str, body1: &str, uri2: &str, body2: &str) -> String {
+    format!("```toml {uri1}\n{body1}\n```\n\n```toml {uri2}\n{body2}\n```\n")
+}
+
+/// invoke cell for fn `name` with two value args a=20, b=22.
+pub fn invoke_cell_add() -> String {
+    cell(
+        "dynrt://rust-fn-kernel/invoke",
+        "fn_name = \"add\"\n\n[arguments.a]\ntype = \"value\"\nvalue = 20\n\n[arguments.b]\ntype = \"value\"\nvalue = 22\n",
+    )
+}
+
+/// invoke cell with an invocation arg: b = double(x=21).
+pub fn invoke_cell_nested() -> String {
+    cell(
+        "dynrt://rust-fn-kernel/invoke",
+        "fn_name = \"add\"\n\n[arguments.a]\ntype = \"value\"\nvalue = 2\n\n[arguments.b]\ntype = \"invocation\"\nfn_name = \"double\"\n\n[arguments.b.arguments.x]\ntype = \"value\"\nvalue = 21\n",
+    )
+}
+
+/// Reads the `text/plain` data of an execute_result broadcast, if present.
+pub fn result_text(msg: &dyn_rt_jupyter_protocol::domain::Message) -> Option<String> {
+    use dyn_rt_reflect::as_map;
+    let content = msg
+        .envelope
+        .content
+        .reflect_as_any()
+        .downcast_ref::<EntityMap>()?;
+    let data = content.get("data")?;
+    let data = as_map(data)?;
+    let text = data.reflect_get(&box_reflect("text/plain".to_string()))?;
+    text.reflect_scalar_string()
+}
+
+/// Reads the `evalue` of an error broadcast, if present.
+pub fn error_text(msg: &dyn_rt_jupyter_protocol::domain::Message) -> Option<String> {
+    let content = msg
+        .envelope
+        .content
+        .reflect_as_any()
+        .downcast_ref::<EntityMap>()?;
+    content.get_str("evalue").map(str::to_string)
+}
+
+/// Reads the `status` of an execute_reply.
+pub fn reply_status(msg: &dyn_rt_jupyter_protocol::domain::Message) -> Option<String> {
+    let content = msg
+        .envelope
+        .content
+        .reflect_as_any()
+        .downcast_ref::<EntityMap>()?;
+    content.get_str("status").map(str::to_string)
+}
+
+/// Convenience: a RustFnError string for matches.
+pub fn err_kind(err: &RustFnError) -> &'static str {
+    match err {
+        RustFnError::Markdown { .. } => "Markdown",
+        RustFnError::InvokeParse { .. } => "InvokeParse",
+        RustFnError::UnknownFn { .. } => "UnknownFn",
+        RustFnError::ArgError { .. } => "ArgError",
+        RustFnError::CtxError { .. } => "CtxError",
+        RustFnError::FnFailed { .. } => "FnFailed",
+        RustFnError::Adapter(_) => "Adapter",
+        _ => "other",
+    }
+}

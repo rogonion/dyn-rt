@@ -449,8 +449,14 @@ dependencies = [
 name = "dyn-rt-rust-fn-kernel"
 version = "2.0.0"
 dependencies = [
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-md-directive",
+ "dyn-rt-md-uri-router-kernel",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
+ "dyn-rt-uri",
 ]
 
 [[package]]
