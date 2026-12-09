@@ -26,18 +26,39 @@ Use cases:
 
 ## Contents
 
-- [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
-- [Routing syntax added to the markdown: the stamp](#routing-syntax-added-to-the-markdown-the-stamp)
-- **domain**
-  - [`src/domain/kernel.rs`](#srcdomainkernelrs) — stamp consts + `UriKernelRegistry` / `KernelRouter` ports
-- **adapters**
-  - [`src/adapters/kernel.rs`](#srcadapterskernelrs) — `ServerKernelRouter`, `MdUriRouterKernelProvisioner`, `compose_in_process_server`
-  - [`src/adapters/envelope_cache.rs`](#srcadaptersenvelope_cachers) — `cache_directives` / `cached_directives` (feature `serde-json`)
-- **application**
-  - [`src/application/kernel/directives.rs`](#srcapplicationkerneldirectivesrs) — cell extraction + stamp helpers
-  - [`src/application/kernel/pattern_uri_kernel_registry.rs`](#srcapplicationkernelpattern_uri_kernel_registryrs) — `PatternUriKernelRegistry`
-  - [`src/application/kernel/md_uri_router_kernel.rs`](#srcapplicationkernelmd_uri_router_kernelrs) — `MdUriRouterKernel` + `KERNEL_SPEC_NAME`
-- [`src/error.rs`](#srcerrorrs) — `MdUriRouterKernelError` (variant brief + example)
+- [dyn-rt-md-uri-router-kernel](#dyn-rt-md-uri-router-kernel)
+  - [Contents](#contents)
+  - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
+  - [Routing syntax added to the markdown: the stamp](#routing-syntax-added-to-the-markdown-the-stamp)
+  - [`src/domain/kernel.rs`](#srcdomainkernelrs)
+    - [`STAMP_URI`, `stamp_uri`, `STAMP_START_COMMENT`, `STAMP_END_COMMENT`, `DIRECTIVES_CACHE_KEY`](#stamp_uri-stamp_uri-stamp_start_comment-stamp_end_comment-directives_cache_key)
+    - [`UriKernelRegistry` (port)](#urikernelregistry-port)
+    - [`KernelRouter` (port)](#kernelrouter-port)
+      - [example(s)](#examples)
+  - [`src/adapters/kernel.rs`](#srcadapterskernelrs)
+    - [`ServerKernelRouter`](#serverkernelrouter)
+    - [`MdUriRouterKernelProvisioner`](#mdurirouterkernelprovisioner)
+    - [`compose_in_process_server`](#compose_in_process_server)
+      - [example(s)](#examples-1)
+  - [`src/adapters/envelope_cache.rs`](#srcadaptersenvelope_cachers)
+    - [`cache_directives` / `cached_directives`](#cache_directives--cached_directives)
+      - [example(s)](#examples-2)
+  - [`src/application/kernel/directives.rs`](#srcapplicationkerneldirectivesrs)
+    - [`extract_cell`](#extract_cell)
+    - [`stamp_directive`](#stamp_directive)
+    - [stamp queries](#stamp-queries)
+    - [AST surgery](#ast-surgery)
+      - [example(s)](#examples-3)
+  - [`src/application/kernel/pattern_uri_kernel_registry.rs`](#srcapplicationkernelpattern_uri_kernel_registryrs)
+    - [`PatternUriKernelRegistry`](#patternurikernelregistry)
+      - [example(s)](#examples-4)
+  - [`src/application/kernel/md_uri_router_kernel.rs`](#srcapplicationkernelmd_uri_router_kernelrs)
+    - [`KERNEL_SPEC_NAME`](#kernel_spec_name)
+    - [`MdUriRouterKernel`](#mdurirouterkernel)
+      - [example(s)](#examples-5)
+  - [`src/error.rs`](#srcerrorrs)
+    - [`MdUriRouterKernelError`](#mdurirouterkernelerror)
+      - [example(s)](#examples-6)
 
 ## Directives in code cells (`dyn-rt-md-directive`)
 
@@ -55,19 +76,19 @@ is forwarded downstream.
 The same cell as markdown, as it would be written in a notebook code cell:
 
 ````markdown
-# demo cell
+    # demo cell
 
-```toml dynrt://rust-fn-kernel/invoke
-fn_name = "add"
+    ```toml dynrt://rust-fn-kernel/invoke
+    fn_name = "add"
 
-[arguments.a]
-type = "value"
-value = 20
-```
+    [arguments.a]
+    type = "value"
+    value = 20
+    ```
 
-```text mailto:team@example.com
+    ```text mailto:team@example.com
 
-```
+    ```
 ````
 
 ```rust
@@ -108,20 +129,19 @@ The router adds exactly ONE thing to a routed cell: a **stamp** placed in-band
 right next to the directive it routed. Given a cell whose first un-stamped
 directive is routed, the stamped cell looks like this (shown as written):
 
-`````markdown
-<!--dynrt-stamp-start-->
+```markdown
+    <!--dynrt-stamp-start-->
 
-```toml dynrt://echo/run?op=run
-x = 1
+    ```toml dynrt://echo/run?op=run
+    x = 1
+    ```
+
+    ```text dynrt://md-uri-router-kernel/proxied-by?chain=router-1&target=dynrt://echo/run?op%3Drun
+
+    ```
+
+    <!--dynrt-stamp-end-->
 ```
-
-```text dynrt://md-uri-router-kernel/proxied-by?chain=router-1&target=dynrt://echo/run?op%3Drun
-
-```
-
-<!--dynrt-stamp-end-->
-
-````
 
 Anatomy, in full:
 
