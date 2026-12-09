@@ -12,7 +12,7 @@ adapters → application**; `tests/` mirrors the same tree.
 - **domain**
   - [`src/domain.rs`](#srcdomainrs)
     - [`Reflect`](#reflect-root-trait) · [`ReflectScalar`](#reflectscalar) · [`ReflectSequence`](#reflectsequence) · [`ReflectMap`](#reflectmap) · [`ReflectStruct`](#reflectstruct) · [`ReflectEnum`](#reflectenum) · [`ReflectTuple`](#reflecttuple) · [`ReflectIndirection`](#reflectindirection) · [`ReflectKind` / `ReflectRef` / `TypeInfo`](#reflectkind-reflectrefreflectrefmut-typeinfofieldinfovariantinfo)
-  - [`src/error.rs`](#srcerrorrs) — `ReflectError`
+  - [`src/error.rs`](#srcerrorrs) — `ReflectError` (variant brief + example)
 - **adapters**
   - [`src/adapters/built_in/scalar/`](#srcadaptersbuilt_inscalar-primitivesrs-unitrs) — primitives, `String`, `()`
   - [`src/adapters/built_in/sequence/`](#srcadaptersbuilt_insequence-vecrs-arrayrs) — `Vec<T>`, `[T; N]`
@@ -315,8 +315,35 @@ fn entity_map_str() -> dyn_rt_reflect::EntityMap {
 
 ## `src/error.rs`
 
-`ReflectError` — the module's closed `#[non_exhaustive]` error enum.
-Declaration only — no example.
+`ReflectError` — the module's closed `#[non_exhaustive]` error enum (manual
+`Display`/`Error` + `source`; no thiserror). Every fallible operation in the
+module returns it. Variants, with when each occurs:
+
+- `UnsupportedOperation { operation, type_name }` — the operation does not exist for this type/shape (e.g. `reflect_with_inner` on a non-indirection)
+- `KeyNotFound { key, type_name }` — the key/field name does not exist in the keyed value
+- `IndexOutOfBounds { index, length, type_name }` — sequence index beyond bounds
+- `ShapeMismatch { operation, target, source }` — `reflect_apply` between values of different concrete types
+- `InnerBorrowFailed { type_name }` — an indirection's inner value could not be borrowed (poisoned `Mutex`, conflicting `RefCell` borrow)
+- `InnerNotProvided { type_name }` — an indirection impl did not fire its read callback (implementation bug)
+- `UnknownVariant { variant, type_name }` — the enum has no variant with this name
+- `DeserializationFailed { message }` — the `adapters::extensions::deser` helpers could not parse the text
+
+#### example(s)
+
+```rust
+use dyn_rt_reflect::ReflectError;
+use dyn_rt_reflect::{Reflect, as_sequence, box_reflect};
+
+let v = box_reflect(vec![1i64]);
+let seq = as_sequence(v.as_ref()).unwrap();
+// indexed read past the end is fine (Option), but mutation reports the typed error
+let mut v = box_reflect(vec![1i64]);
+let err = dyn_rt_reflect::as_sequence_mut(&mut v)
+    .unwrap()
+    .reflect_delete_index(5)
+    .unwrap_err();
+assert!(matches!(err, ReflectError::IndexOutOfBounds { index: 5, length: 1, .. }));
+```
 
 ## `src/adapters/built_in/scalar/` (`primitives.rs`, `unit.rs`)
 
