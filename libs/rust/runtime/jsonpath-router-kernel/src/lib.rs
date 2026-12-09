@@ -14,9 +14,8 @@
 //! - `adapters/kernel.rs` — `JsonPathRouterProvisioner` (kernelspec
 //!   `jsonpath-router`) + `register_on` + `wire_router`.
 //!
-//! Supersedes the old-generation `dyn-rt-jsonpath-reference-provider` /
-//! `dyn-rt-reference-router-kernel` pair (no ReferenceProvider port, no db_type
-//! dispatch — the jsonpath IS the address).
+//! Replaces the old-generation reference-router design: no ReferenceProvider
+//! port, no db_type dispatch — the jsonpath IS the address.
 
 // Reflect values are not Send/Sync, so the shared registry Arc is not either —
 // fine for the single-threaded in-process server (same as jupyter-server).

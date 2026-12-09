@@ -12,8 +12,6 @@
 //! - `adapters/kernel.rs` — `RustFnProvisioner` (kernelspec `rust-fn`) +
 //!   `register_on` to plug the spec into a `dyn-rt-md-uri-router-kernel`
 //!   provisioner (its `uri_patterns` metadata seeds the router registry).
-//!
-//! The quarantined dot-tag predecessor lives in `dyn-rt-rust-fn-kernel-old`.
 
 // Reflect values are not Send/Sync, so the shared registry/ctx Arcs are not either —
 // fine for the single-threaded in-process server (same as jupyter-server).

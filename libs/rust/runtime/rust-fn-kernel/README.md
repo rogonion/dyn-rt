@@ -6,10 +6,6 @@ shared read-write session context manipulated via `dynrt://rust-fn-kernel/ctx/*`
 directives. Routed by `dyn-rt-md-uri-router-kernel` (or session-bound directly
 under the `rust-fn` kernelspec); never routes itself.
 
-> The quarantined dot-tag predecessor (`dynrt.rust-fn-kernel.invoke`, built on
-> `dyn-rt-md-directive-old` / `dyn-rt-md-router-kernel-old`) lives in
-> [`../rust-fn-kernel-old`](../rust-fn-kernel-old).
-
 Features:
 
 - op-by-path directives under one authority: `dynrt://rust-fn-kernel/invoke` (fn call) and `dynrt://rust-fn-kernel/ctx/{get,set,delete,keys,reset}` (session context CRUD + reset)

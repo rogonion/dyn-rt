@@ -18,7 +18,7 @@ Features:
 
 Use cases:
 
-- the shared vocabulary for every kernel's directives: md-uri-router-kernel's proxy stamps, rust-fn-kernel's `invoke` payloads, reference-router-kernel lookups
+- the shared vocabulary for every kernel's directives: md-uri-router-kernel's proxy stamps, rust-fn-kernel's `invoke` payloads, jsonpath-router-kernel's `lookup` payloads
 - any markdown code cell that carries URI-addressed instructions alongside ordinary markdown
 - constructing code cells programmatically (`DirectiveCell`) and reading them back (`extract`)
 

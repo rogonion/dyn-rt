@@ -296,18 +296,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-jsonpath-reference-provider"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-jsonpath",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-md-directive-old",
- "dyn-rt-reference-router-kernel",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
-]
-
-[[package]]
 name = "dyn-rt-jsonpath-router-kernel"
 version = "2.0.0"
 dependencies = [
@@ -379,35 +367,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-md-directive-old"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "serde",
- "serde_json",
- "serde_yaml",
- "toml",
-]
-
-[[package]]
-name = "dyn-rt-md-router-kernel-old"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive-old",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "dyn-rt-md-uri-router-kernel"
 version = "2.0.0"
 dependencies = [
@@ -421,23 +380,6 @@ dependencies = [
  "dyn-rt-uri",
  "dyn-rt-uri-matcher",
  "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dyn-rt-reference-router-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jsonpath-reference-provider",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive-old",
- "dyn-rt-md-router-kernel-old",
- "dyn-rt-reflect",
- "dyn-rt-rust-fn-kernel-old",
- "dyn-rt-test-support",
  "serde_json",
 ]
 
@@ -474,21 +416,6 @@ dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "dyn-rt-uri",
-]
-
-[[package]]
-name = "dyn-rt-rust-fn-kernel-old"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive-old",
- "dyn-rt-md-router-kernel-old",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "serde_json",
 ]
 
 [[package]]

@@ -7,9 +7,8 @@ resolved directive into the cell as a new un-stamped fence, and sends the
 whole cell back to the `dynrt` router for the next hop. It never executes
 cells itself — the stamp chain is the loop guard.
 
-> Supersedes the old-generation `dyn-rt-jsonpath-reference-provider` /
-> `dyn-rt-reference-router-kernel` pair (no ReferenceProvider port, no
-> `reference_db_type` dispatch — the jsonpath IS the address).
+> Replaces the old-generation reference-router design: no ReferenceProvider
+> port, no `reference_db_type` dispatch — the jsonpath IS the address.
 
 Features:
 
