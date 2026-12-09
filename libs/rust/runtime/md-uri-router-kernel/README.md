@@ -24,8 +24,33 @@ Use cases:
 - hot-switching kernels per execution inside a single markdown code cell
 - any URI-addressed routing over markdown code cells; downstream kernels speak the same `KernelBackend` port whether session-bound or proxied
 
+## Kernel classification: middleware vs endpoint
+
+This crate is a **middleware kernel**. dyn-rt's kernel classification grammar
+has exactly two classes (a behavioral distinction, not a different port — both
+implement the server's `KernelBackend`):
+
+- **middleware kernels** never execute a cell. They transform the request —
+  stamp / inject / rewrite the code cell, update envelope metadata — and pass
+  it on, typically back to the `dynrt` router for the next hop. The stamp chain
+  (`?chain=…`) is their loop guard and record of the middleware path.
+  `dyn-rt-md-uri-router-kernel` is the canonical middleware (routing by URI
+  pattern); `jsonpath-router-kernel` (planned) is another (reference
+  resolution).
+- **endpoint (leaf) kernels** execute the cell and produce the outputs:
+  `execute_result` / `error` iopub broadcasts + the `execute_reply`. They never
+  route. `dyn-rt-rust-fn-kernel` is one.
+
+Why the distinction matters: a middleware's contract is "return the same or an
+updated message onward" (it may also short-circuit with a reply), while an
+endpoint's contract is "produce execution outputs". Both are ordinary server
+kernels — session-bound or proxied identically — so the router treats them
+uniformly; only their behavior differs. This crate: pure middleware, it only
+stamps and forwards.
+
 ## Contents
 
+- [Kernel classification: middleware vs endpoint](#kernel-classification-middleware-vs-endpoint)
 - [dyn-rt-md-uri-router-kernel](#dyn-rt-md-uri-router-kernel)
   - [Contents](#contents)
   - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
@@ -75,7 +100,7 @@ is forwarded downstream.
 
 The same cell as markdown, as it would be written in a notebook code cell:
 
-~~~markdown
+````markdown
 # demo cell
 
 ```toml dynrt://rust-fn-kernel/invoke
@@ -89,7 +114,7 @@ value = 20
 ```text mailto:team@example.com
 
 ```
-~~~
+````
 
 ```rust
 use dyn_rt_md_directive::application::extract;
@@ -129,7 +154,7 @@ The router adds exactly ONE thing to a routed cell: a **stamp** placed in-band
 right next to the directive it routed. Given a cell whose first un-stamped
 directive is routed, the stamped cell looks like this (shown as written):
 
-~~~markdown
+````markdown
 <!--dynrt-stamp-start-->
 
 ```toml dynrt://echo/run?op=run
@@ -141,7 +166,7 @@ x = 1
 ```
 
 <!--dynrt-stamp-end-->
-~~~
+````
 
 Anatomy, in full:
 
@@ -227,7 +252,7 @@ assert_eq!(
     "dynrt://fn/invoke"
 );
 assert!(!all_stamped(&set2));
-````
+```
 
 ## `src/domain/kernel.rs`
 
@@ -699,4 +724,7 @@ let err = MdUriRouterKernelError::InvalidRegistration {
 };
 assert!(err.to_string().contains("invalid registry registration"));
 ```
-`````
+
+```
+
+```

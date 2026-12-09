@@ -25,8 +25,33 @@ Use cases:
 - converters/validators: a converter fn stashes native values in ctx keyed by path, validator fns read them — the schema layer composes invoke/ctx directives through the router
 - in-process execution where the caller wants the real native result, not a string
 
+## Kernel classification: middleware vs endpoint
+
+This crate is an **endpoint (leaf) kernel**. dyn-rt's kernel classification
+grammar has exactly two classes (a behavioral distinction, not a different
+port — both implement the server's `KernelBackend`):
+
+- **middleware kernels** never execute a cell. They transform the request —
+  stamp / inject / rewrite the code cell, update envelope metadata — and pass
+  it on, typically back to the `dynrt` router for the next hop. The stamp chain
+  (`?chain=…`) is their loop guard and record of the middleware path.
+  `dyn-rt-md-uri-router-kernel` is the canonical middleware (routing by URI
+  pattern); `jsonpath-router-kernel` (planned) is another (reference
+  resolution).
+- **endpoint (leaf) kernels** execute the cell and produce the outputs:
+  `execute_result` / `error` iopub broadcasts + the `execute_reply`. They never
+  route. This crate is one: it runs registered fns / ctx ops and emits the
+  results; it never forwards the cell.
+
+Why the distinction matters: a middleware's contract is "return the same or an
+updated message onward" (it may also short-circuit with a reply), while an
+endpoint's contract is "produce execution outputs". Both are ordinary server
+kernels — session-bound or proxied identically — so the router treats them
+uniformly; only their behavior differs.
+
 ## Contents
 
+- [Kernel classification: middleware vs endpoint](#kernel-classification-middleware-vs-endpoint)
 - [dyn-rt-rust-fn-kernel](#dyn-rt-rust-fn-kernel)
   - [Contents](#contents)
   - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
@@ -80,7 +105,7 @@ md-uri-router-kernel routes them here by matching `dynrt://rust-fn-kernel/**`.
 
 The same cell as markdown, as it would be written in a notebook code cell:
 
-~~~markdown
+````markdown
 ```toml dynrt://rust-fn-kernel/ctx/set
 key = "answer"
 value = 42
@@ -89,7 +114,7 @@ value = 42
 ```toml dynrt://rust-fn-kernel/invoke
 fn_name = "read_ctx"
 ```
-~~~
+````
 
 ```rust
 use dyn_rt_md_directive::application::extract;
@@ -139,7 +164,7 @@ Body (required): a table with `fn_name` (string, required) and an optional
 - `type = "invocation"` + `fn_name = "…"` + optional nested `arguments` — the
   native value is produced by recursively resolving and calling that fn.
 
-~~~markdown
+````markdown
 ```toml dynrt://rust-fn-kernel/invoke
 fn_name = "add"
 
@@ -155,30 +180,30 @@ value = 1
 type = "value"
 value = 2
 ```
-~~~
+````
 
 ### `/ctx/set` — write the shared session context
 
 Body: `key` (string, required) + `value` (required, any payload value). Returns
 the stored value.
 
-~~~markdown
+````markdown
 ```toml dynrt://rust-fn-kernel/ctx/set
 key = "answer"
 value = 42
 ```
-~~~
+````
 
 ### `/ctx/get` — read the context
 
 Body: `key` (required). Errors (`CtxError`) when the key is absent. Returns the
 value.
 
-~~~markdown
+````markdown
 ```toml dynrt://rust-fn-kernel/ctx/get
 key = "answer"
 ```
-~~~
+````
 
 ### `/ctx/delete` — remove a key
 
@@ -188,11 +213,11 @@ Body: `key` (required). Returns `true`/`false` (whether an entry existed).
 
 No body needed. Returns the sorted key array.
 
-~~~markdown
+````markdown
 ```toml dynrt://rust-fn-kernel/ctx/keys
 
 ```
-~~~
+````
 
 ### `/ctx/reset` — clear the whole context
 
@@ -200,7 +225,7 @@ No body needed. Returns `"reset"`.
 
 ### Combining ops in one cell, and error expectations
 
-~~~markdown
+````markdown
 ```toml dynrt://rust-fn-kernel/ctx/set
 key = "answer"
 value = 40
@@ -225,7 +250,7 @@ value = 2
 ```toml dynrt://rust-fn-kernel/ctx/keys
 
 ```
-~~~
+````
 
 - ops run in document order: the cell above broadcasts `40`, then `4`
   (add(double(1)=2, 2)), then `["answer"]`; one `execute_reply` (status ok,
