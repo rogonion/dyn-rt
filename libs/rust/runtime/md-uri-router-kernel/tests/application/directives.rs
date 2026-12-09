@@ -3,7 +3,6 @@
 //! insertion + re-render, and strip_stamped. Fixtures live in
 //! `libs/testdata/md-uri-router-kernel/` (ADR 0004 tier 2).
 
-
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
 use dyn_rt_md_directive::application::extract;
 use dyn_rt_md_directive::domain::same_target;
@@ -233,6 +232,68 @@ fn stamp_cases() {
             },
             "no_stamp_markers=true echo_fence_gone=true ast_fence_kept=true prose_kept=true",
             test_title = "strip_stamped removes the stamped section (boundary + fences) and re-renders the rest"
+        ),
+        case!(
+            || {
+                let (_id, code) = code_cell_of("stamped-echo.ipynb");
+                let set = extract_cell(&parser(), &code).unwrap();
+                let first = first_unstamped(&set).map(|d| d.uri.to_uri_string());
+                let stamped: Vec<String> = stamped_directives(&set)
+                    .map(|s| format!("{}<-{}", s.directive.uri.to_uri_string(), s.chain.join("+")))
+                    .collect();
+                format!(
+                    "first={:?} stamped={:?} all_stamped={}",
+                    first,
+                    stamped,
+                    all_stamped(&set)
+                )
+            },
+            "first=Some(\"dynrt://ast/inspect\") stamped=[\"dynrt://echo/run<-inst-fixture-1\"] all_stamped=false",
+            test_title = "fixture stamped-echo.ipynb: pre-stamped echo directive skipped, first un-stamped is ast"
+        ),
+        case!(
+            || {
+                let (_id, code) = code_cell_of("all-stamped.ipynb");
+                let set = extract_cell(&parser(), &code).unwrap();
+                format!(
+                    "all_stamped={} unstamped={} first={:?} chains={:?}",
+                    all_stamped(&set),
+                    unstamped(&set).count(),
+                    first_unstamped(&set).map(|d| d.uri.to_uri_string()),
+                    stamp_chains(&set)
+                )
+            },
+            "all_stamped=true unstamped=0 first=None chains=[[\"inst-fixture-1\"], [\"inst-fixture-1\", \"inst-fixture-2\"]]",
+            test_title =
+                "fixture all-stamped.ipynb: every directive stamped, multi-id chain read back"
+        ),
+        case!(
+            || {
+                let (_id, code) = code_cell_of("all-stamped.ipynb");
+                let stripped = strip_stamped(&parser(), &code).unwrap();
+                format!(
+                    "markers_left={} echo_left={} ast_left={}",
+                    stripped.contains("dynrt-stamp"),
+                    stripped.contains("dynrt://echo/run"),
+                    stripped.contains("dynrt://ast/inspect")
+                )
+            },
+            "markers_left=false echo_left=false ast_left=false",
+            test_title =
+                "fixture all-stamped.ipynb: strip_stamped removes both stamped sections entirely"
+        ),
+        case!(
+            || {
+                let (_id, code) = code_cell_of("stamp-chain.ipynb");
+                let set = extract_cell(&parser(), &code).unwrap();
+                format!(
+                    "first={:?} chains={:?}",
+                    first_unstamped(&set).map(|d| d.uri.to_uri_string()),
+                    stamp_chains(&set)
+                )
+            },
+            "first=Some(\"dynrt://echo/run\") chains=[[\"inst-a\", \"inst-b\", \"inst-c\"]]",
+            test_title = "fixture stamp-chain.ipynb: comma-separated chain parsed in hop order"
         ),
     ];
     let mut report = TestReport::new(

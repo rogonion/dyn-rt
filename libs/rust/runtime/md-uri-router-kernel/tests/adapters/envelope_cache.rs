@@ -2,7 +2,6 @@
 //! `dynrt.directives` envelope-metadata cache round-trip (write -> read), and
 //! absent/malformed behavior.
 
-
 use dyn_rt_md_directive::application::extract;
 use dyn_rt_md_uri_router_kernel::adapters::envelope_cache::{cache_directives, cached_directives};
 use dyn_rt_md_uri_router_kernel::domain::kernel::DIRECTIVES_CACHE_KEY;

@@ -9,7 +9,6 @@
 // single-threaded test.
 #![allow(clippy::arc_with_non_send_sync)]
 
-
 use std::sync::Arc;
 
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
@@ -267,6 +266,42 @@ fn proxy_cases() {
             },
             "kernel error: no kernel matches the cell: all directives are already stamped; nothing left to route",
             test_title = "loop guard: a fully-stamped cell errors instead of re-routing"
+        ),
+        case!(
+            || {
+                let (mut kernel, router, _registry) = proxy_kernel();
+                let reply = run_fixture_cell(&mut kernel, "stamped-echo.ipynb", false).unwrap();
+                let routed = router.routed.lock().unwrap().last().unwrap().0.clone();
+                format!(
+                    "{}|{}",
+                    routed,
+                    content_str(reply.reply.as_ref().unwrap(), "status")
+                )
+            },
+            "ast|ok",
+            test_title = "fixture stamped-echo.ipynb: pre-stamped directive skipped, cell hops to the ast directive"
+        ),
+        case!(
+            || {
+                let (mut kernel, _router, _registry) = proxy_kernel();
+                run_fixture_cell(&mut kernel, "all-stamped.ipynb", false)
+                    .err()
+                    .unwrap_or_else(|| "no error".to_string())
+            },
+            "kernel error: no kernel matches the cell: all directives are already stamped; nothing left to route",
+            test_title = "fixture all-stamped.ipynb: fully stamped cell errors (loop guard)"
+        ),
+        case!(
+            || {
+                let (mut kernel, router, _registry) = proxy_kernel();
+                let _ = run_fixture_cell(&mut kernel, "stamp-chain.ipynb", false).unwrap();
+                let routed = router.routed.lock().unwrap();
+                let (name, code, _cache) = routed.last().unwrap();
+                let chain_extended = code.contains("chain=inst-a,inst-b,inst-c,");
+                format!("{}|chain_extended={}", name, chain_extended)
+            },
+            "echo|chain_extended=true",
+            test_title = "fixture stamp-chain.ipynb: routed to echo, new stamp extends the existing chain with this instance id"
         ),
         case!(
             || {

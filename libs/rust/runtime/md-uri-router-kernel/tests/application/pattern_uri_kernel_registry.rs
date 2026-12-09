@@ -3,7 +3,6 @@
 //! formats, both), XOR within a dimension, AND across dimensions, first-match
 //! wins, and the typed errors for invalid patterns / empty registrations.
 
-
 use std::sync::Arc;
 
 use dyn_rt_md_uri_router_kernel::application::kernel::PatternUriKernelRegistry;
