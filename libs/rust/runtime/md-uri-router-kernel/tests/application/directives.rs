@@ -8,7 +8,8 @@ use dyn_rt_md_directive::application::extract;
 use dyn_rt_md_directive::domain::same_target;
 use dyn_rt_md_uri_router_kernel::application::kernel::{
     all_stamped, extract_cell, first_unstamped, insert_stamp, render_cell, stamp_chains,
-    stamp_directive, stamp_targets, stamped_directives, strip_stamped, unstamped,
+    stamp_directive, stamp_targets, stamped_directives, stamped_matching, strip_stamped, unstamped,
+    unstamped_matching,
 };
 use dyn_rt_md_uri_router_kernel::domain::kernel::{
     STAMP_END_COMMENT, STAMP_START_COMMENT, stamp_uri,
@@ -239,7 +240,14 @@ fn stamp_cases() {
                 let set = extract_cell(&parser(), &code).unwrap();
                 let first = first_unstamped(&set).map(|d| d.uri.to_uri_string());
                 let stamped: Vec<String> = stamped_directives(&set)
-                    .map(|s| format!("{}<-{}", s.directive.uri.to_uri_string(), s.chain.join("+")))
+                    .map(|s| {
+                        format!(
+                            "{}@#{}<-{}",
+                            s.directive.uri.to_uri_string(),
+                            s.index,
+                            s.chain.join("+")
+                        )
+                    })
                     .collect();
                 format!(
                     "first={:?} stamped={:?} all_stamped={}",
@@ -248,7 +256,7 @@ fn stamp_cases() {
                     all_stamped(&set)
                 )
             },
-            "first=Some(\"dynrt://ast/inspect\") stamped=[\"dynrt://echo/run<-inst-fixture-1\"] all_stamped=false",
+            "first=Some(\"dynrt://ast/inspect\") stamped=[\"dynrt://echo/run@#0<-inst-fixture-1\"] all_stamped=false",
             test_title = "fixture stamped-echo.ipynb: pre-stamped echo directive skipped, first un-stamped is ast"
         ),
         case!(
@@ -294,6 +302,68 @@ fn stamp_cases() {
             },
             "first=Some(\"dynrt://echo/run\") chains=[[\"inst-a\", \"inst-b\", \"inst-c\"]]",
             test_title = "fixture stamp-chain.ipynb: comma-separated chain parsed in hop order"
+        ),
+        case!(
+            || {
+                // duplicate tags: same uri+format twice (different bodies), once with another format
+                let code = "```toml dynrt://echo/run\none\n```\n\n```toml dynrt://echo/run\ntwo\n```\n\n```json dynrt://echo/run\n{}\n```\n";
+                let set = extract_cell(&parser(), code).unwrap();
+                let bodies: Vec<String> = unstamped_matching(&set, "dynrt://echo/run", "toml")
+                    .filter_map(|d| d.body.clone())
+                    .collect();
+                let json_count = unstamped_matching(&set, "dynrt://echo/run", "json").count();
+                let other = unstamped_matching(&set, "dynrt://ast/inspect", "toml").count();
+                let with_query =
+                    unstamped_matching(&set, "dynrt://echo/run?op=run#f", "toml").count();
+                format!(
+                    "bodies={:?} json={} other={} query_wildcard={}",
+                    bodies, json_count, other, with_query
+                )
+            },
+            "bodies=[\"one\", \"two\"] json=1 other=0 query_wildcard=2",
+            test_title = "unstamped_matching by uri+format: duplicates both found, query/fragment in the search uri are wildcards"
+        ),
+        case!(
+            || {
+                // stamp the first echo directive, then search stamped side by uri+format
+                let code =
+                    "```toml dynrt://echo/run\none\n```\n\n```json dynrt://echo/run\n{}\n```\n";
+                let rendered = {
+                    let p = parser();
+                    let arena: Arena<AstNode> = Arena::new();
+                    let mut collector =
+                        dyn_rt_md_directive::application::DirectiveCollector::default();
+                    let root = dyn_rt_comrak_markdown::application::parse_with(
+                        &p,
+                        &arena,
+                        code,
+                        &mut [&mut collector],
+                    )
+                    .unwrap();
+                    let set = dyn_rt_md_directive::application::Directives::from_directives(
+                        collector.directives,
+                    );
+                    let first = first_unstamped(&set).unwrap().clone();
+                    let target = first.uri.clone();
+                    let stamp = stamp_directive(&["inst-1".to_string()], &target);
+                    insert_stamp(&arena, root, &first, &stamp).unwrap();
+                    render_cell(&p, &arena, root).unwrap()
+                };
+                let set2 = extract_cell(&parser(), &rendered).unwrap();
+                let stamped_toml: Vec<String> = stamped_matching(&set2, "dynrt://echo/run", "toml")
+                    .map(|s| {
+                        s.directive.body.clone().unwrap_or_default() + "|" + &s.chain.join("+")
+                    })
+                    .collect();
+                let stamped_json = stamped_matching(&set2, "dynrt://echo/run", "json").count();
+                let unstamped_toml = unstamped_matching(&set2, "dynrt://echo/run", "toml").count();
+                format!(
+                    "stamped_toml={:?} stamped_json={} unstamped_toml={}",
+                    stamped_toml, stamped_json, unstamped_toml
+                )
+            },
+            "stamped_toml=[\"one|inst-1\"] stamped_json=0 unstamped_toml=0",
+            test_title = "stamped_matching by uri+format: only the stamped occurrence's format matches; same uri+format duplicates share the stamp"
         ),
     ];
     let mut report = TestReport::new(

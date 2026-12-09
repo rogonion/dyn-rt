@@ -112,7 +112,9 @@ pub fn all_stamped(set: &Directives) -> bool {
 }
 
 /// One stamped directive paired with its stamp: the routed directive, the
-/// stamp directive, and the stamp's chain (proxy instance ids, hop order).
+/// stamp directive, the stamp's chain (proxy instance ids, hop order), and the
+/// directive's `index` — its position in the cell's extracted directive vec
+/// (the vec index IS the occurrence identity for duplicate uri+format tags).
 #[derive(Debug, Clone)]
 pub struct StampedDirective<'a> {
     /// The routed (now stamped) directive.
@@ -121,17 +123,52 @@ pub struct StampedDirective<'a> {
     pub stamp: &'a Directive,
     /// The stamp's chain.
     pub chain: Vec<String>,
+    /// Position of `directive` in the cell's directive vec.
+    pub index: usize,
+}
+
+/// Whether `directive`'s target equals the absolute `uri` string
+/// (scheme+authority+path; query/fragment are data, not identity).
+fn uri_matches(directive: &Directive, uri: &str) -> bool {
+    match dyn_rt_uri::application::parse(uri) {
+        Ok(UriReference::Absolute(target)) => same_target(&directive.uri, &target),
+        _ => false,
+    }
+}
+
+/// Un-stamped directives matching `uri` (scheme+authority+path) AND `format`
+/// — lazy iterator, HOFs (`filter`/`map`/`find`/`count`/…) apply; pair with
+/// `.enumerate()` when the position in the cell's directive vec matters.
+pub fn unstamped_matching<'a>(
+    set: &'a Directives,
+    uri: &'a str,
+    format: &'a str,
+) -> impl Iterator<Item = &'a Directive> + 'a {
+    unstamped(set).filter(move |d| d.format == format && uri_matches(d, uri))
+}
+
+/// Stamped directive blocks whose target `uri` and the stamped directive's
+/// `format` both match — lazy iterator over [`StampedDirective`].
+pub fn stamped_matching<'a>(
+    set: &'a Directives,
+    uri: &'a str,
+    format: &'a str,
+) -> impl Iterator<Item = StampedDirective<'a>> + 'a {
+    stamped_directives(set)
+        .filter(move |s| s.directive.format == format && uri_matches(s.directive, uri))
 }
 
 /// Iterator over the stamped directive blocks of a cell: each stamp directive
-/// paired with the directive its `target` param points at.
+/// paired with the directive its `target` param points at (first occurrence of
+/// that uri; the returned `index` disambiguates duplicates).
 pub fn stamped_directives(set: &Directives) -> impl Iterator<Item = StampedDirective<'_>> {
     stamp_directives(set).into_iter().filter_map(|stamp| {
         let target = query_param(&stamp.uri, "target")?;
-        let directive = set
+        let (index, directive) = set
             .as_slice()
             .iter()
-            .find(|d| d.uri.to_uri_string() == target)?;
+            .enumerate()
+            .find(|(_, d)| d.uri.to_uri_string() == target)?;
         let chain = query_param(&stamp.uri, "chain")
             .map(|c| {
                 c.split(',')
@@ -144,6 +181,7 @@ pub fn stamped_directives(set: &Directives) -> impl Iterator<Item = StampedDirec
             directive,
             stamp,
             chain,
+            index,
         })
     })
 }

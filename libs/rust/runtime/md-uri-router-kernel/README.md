@@ -40,8 +40,11 @@ cycle terminates in an error).
   the kernel exposes `registry()` / `set_registry()`) and `KernelRouter`.
 - `src/application/kernel/` — `PatternUriKernelRegistry` (default registry,
   uri-matcher backed), `directives.rs` (extract, stamp build/read, `unstamped`
-  / `first_unstamped` / `stamped_directives` iterators, `insert_stamp`,
-  `render_cell`, `strip_stamped`), and `MdUriRouterKernel` (the proxy).
+  / `first_unstamped` / `stamped_directives` iterators plus the uri+format
+  query HOFs `unstamped_matching` / `stamped_matching`, `insert_stamp`,
+  `render_cell`, `strip_stamped`; `StampedDirective` carries the directive's
+  vec `index` — the occurrence identity for duplicate uri+format tags), and
+  `MdUriRouterKernel` (the proxy).
 - `src/adapters/kernel.rs` — `ServerKernelRouter`, `MdUriRouterKernelProvisioner`
   (seeds the shared registry from each spec's `uri_patterns`/`formats`
   metadata), `compose_in_process_server`.
