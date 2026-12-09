@@ -75,21 +75,21 @@ is forwarded downstream.
 
 The same cell as markdown, as it would be written in a notebook code cell:
 
-````markdown
-    # demo cell
+~~~markdown
+# demo cell
 
-    ```toml dynrt://rust-fn-kernel/invoke
-    fn_name = "add"
+```toml dynrt://rust-fn-kernel/invoke
+fn_name = "add"
 
-    [arguments.a]
-    type = "value"
-    value = 20
-    ```
+[arguments.a]
+type = "value"
+value = 20
+```
 
-    ```text mailto:team@example.com
+```text mailto:team@example.com
 
-    ```
-````
+```
+~~~
 
 ```rust
 use dyn_rt_md_directive::application::extract;

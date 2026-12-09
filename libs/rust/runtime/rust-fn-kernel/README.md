@@ -27,17 +27,44 @@ Use cases:
 
 ## Contents
 
-- [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
-- [All directives this kernel understands (full reference)](#all-directives-this-kernel-understands-full-reference)
-- **domain**
-  - [`src/domain/kernel.rs`](#srcdomainkernelrs) — op URI consts, arg-type consts, `InvokeSpec`
-- **adapters**
-  - [`src/adapters/kernel.rs`](#srcadapterskernelrs) — `RustFnProvisioner`, `RUST_FN_SPEC_NAME`, `RUST_FN_URI_PATTERN`, `register_on`
-- **application**
-  - [`src/application/kernel/registry.rs`](#srcapplicationkernelregistryrs) — `FnRegistry`, `FnContext`, `RegisteredFn`
-  - [`src/application/kernel/invoke.rs`](#srcapplicationkernelinvokeurs) — directive discovery, `parse_invoke`, `resolve_arguments` / `resolve_invoke`, `to_native`, `parse_snippet`
-  - [`src/application/kernel/rust_fn_kernel.rs`](#srcapplicationkernelrust_fn_kernelrs) — `RustFnKernel`
-- [`src/error.rs`](#srcerrorrs) — `RustFnError` (variant brief + example)
+- [dyn-rt-rust-fn-kernel](#dyn-rt-rust-fn-kernel)
+  - [Contents](#contents)
+  - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
+  - [All directives this kernel understands (full reference)](#all-directives-this-kernel-understands-full-reference)
+    - [`/invoke` — call a registered fn](#invoke--call-a-registered-fn)
+    - [`/ctx/set` — write the shared session context](#ctxset--write-the-shared-session-context)
+    - [`/ctx/get` — read the context](#ctxget--read-the-context)
+    - [`/ctx/delete` — remove a key](#ctxdelete--remove-a-key)
+    - [`/ctx/keys` — list keys](#ctxkeys--list-keys)
+    - [`/ctx/reset` — clear the whole context](#ctxreset--clear-the-whole-context)
+    - [Combining ops in one cell, and error expectations](#combining-ops-in-one-cell-and-error-expectations)
+  - [`src/domain/kernel.rs`](#srcdomainkernelrs)
+    - [`KERNEL_AUTHORITY`, `INVOKE_URI`, `CTX_URI_PREFIX`, `CTX_OPS`](#kernel_authority-invoke_uri-ctx_uri_prefix-ctx_ops)
+    - [`ARG_TYPE_VALUE`, `ARG_TYPE_INVOCATION`](#arg_type_value-arg_type_invocation)
+    - [`InvokeSpec`](#invokespec)
+      - [example(s)](#examples)
+  - [`src/adapters/kernel.rs`](#srcadapterskernelrs)
+    - [`RUST_FN_SPEC_NAME`, `RUST_FN_URI_PATTERN`](#rust_fn_spec_name-rust_fn_uri_pattern)
+    - [`RustFnProvisioner`](#rustfnprovisioner)
+    - [`register_on`](#register_on)
+      - [example(s)](#examples-1)
+  - [`src/application/kernel/registry.rs`](#srcapplicationkernelregistryrs)
+    - [`RegisteredFn`](#registeredfn)
+    - [`FnRegistry`](#fnregistry)
+    - [`FnContext`](#fncontext)
+      - [example(s)](#examples-2)
+  - [`src/application/kernel/invoke.rs`](#srcapplicationkernelinvokers)
+    - [`find_our_directive`, `op_path`, `is_invoke_path`, `ctx_op`](#find_our_directive-op_path-is_invoke_path-ctx_op)
+    - [`parse_invoke`, `parse_snippet`](#parse_invoke-parse_snippet)
+    - [`resolve_arguments`, `resolve_invoke`](#resolve_arguments-resolve_invoke)
+    - [`to_native`](#to_native)
+      - [example(s)](#examples-3)
+  - [`src/application/kernel/rust_fn_kernel.rs`](#srcapplicationkernelrust_fn_kernelrs)
+    - [`RustFnKernel`](#rustfnkernel)
+      - [example(s)](#examples-4)
+  - [`src/error.rs`](#srcerrorrs)
+    - [`RustFnError`](#rustfnerror)
+      - [example(s)](#examples-5)
 
 ## Directives in code cells (`dyn-rt-md-directive`)
 
@@ -53,7 +80,7 @@ md-uri-router-kernel routes them here by matching `dynrt://rust-fn-kernel/**`.
 
 The same cell as markdown, as it would be written in a notebook code cell:
 
-````markdown
+~~~markdown
 ```toml dynrt://rust-fn-kernel/ctx/set
 key = "answer"
 value = 42
@@ -62,7 +89,7 @@ value = 42
 ```toml dynrt://rust-fn-kernel/invoke
 fn_name = "read_ctx"
 ```
-````
+~~~
 
 ```rust
 use dyn_rt_md_directive::application::extract;
@@ -112,7 +139,7 @@ Body (required): a table with `fn_name` (string, required) and an optional
 - `type = "invocation"` + `fn_name = "…"` + optional nested `arguments` — the
   native value is produced by recursively resolving and calling that fn.
 
-````markdown
+~~~markdown
 ```toml dynrt://rust-fn-kernel/invoke
 fn_name = "add"
 
@@ -128,30 +155,30 @@ value = 1
 type = "value"
 value = 2
 ```
-````
+~~~
 
 ### `/ctx/set` — write the shared session context
 
 Body: `key` (string, required) + `value` (required, any payload value). Returns
 the stored value.
 
-````markdown
+~~~markdown
 ```toml dynrt://rust-fn-kernel/ctx/set
 key = "answer"
 value = 42
 ```
-````
+~~~
 
 ### `/ctx/get` — read the context
 
 Body: `key` (required). Errors (`CtxError`) when the key is absent. Returns the
 value.
 
-````markdown
+~~~markdown
 ```toml dynrt://rust-fn-kernel/ctx/get
 key = "answer"
 ```
-````
+~~~
 
 ### `/ctx/delete` — remove a key
 
@@ -161,11 +188,11 @@ Body: `key` (required). Returns `true`/`false` (whether an entry existed).
 
 No body needed. Returns the sorted key array.
 
-````markdown
+~~~markdown
 ```toml dynrt://rust-fn-kernel/ctx/keys
 
 ```
-````
+~~~
 
 ### `/ctx/reset` — clear the whole context
 
@@ -173,7 +200,7 @@ No body needed. Returns `"reset"`.
 
 ### Combining ops in one cell, and error expectations
 
-````markdown
+~~~markdown
 ```toml dynrt://rust-fn-kernel/ctx/set
 key = "answer"
 value = 40
@@ -198,7 +225,7 @@ value = 2
 ```toml dynrt://rust-fn-kernel/ctx/keys
 
 ```
-````
+~~~
 
 - ops run in document order: the cell above broadcasts `40`, then `4`
   (add(double(1)=2, 2)), then `["answer"]`; one `execute_reply` (status ok,
