@@ -27,6 +27,7 @@ Use cases:
 
 ## Contents
 
+- [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
 - **domain**
   - [`src/domain/kernel.rs`](#srcdomainkernelrs) — op URI consts, arg-type consts, `InvokeSpec`
 - **adapters**
@@ -36,6 +37,58 @@ Use cases:
   - [`src/application/kernel/invoke.rs`](#srcapplicationkernelinvokeurs) — directive discovery, `parse_invoke`, `resolve_arguments` / `resolve_invoke`, `to_native`, `parse_snippet`
   - [`src/application/kernel/rust_fn_kernel.rs`](#srcapplicationkernelrust_fn_kernelrs) — `RustFnKernel`
 - [`src/error.rs`](#srcerrorrs) — `RustFnError` (variant brief + example)
+
+## Directives in code cells (`dyn-rt-md-directive`)
+
+A **directive** is a fenced code block in a code cell's markdown whose info
+string is `<format> <absolute-URI>` (spaced) or `<format>?<absolute-URI>`
+(url-like) — the URI (RFC 3986, parsed by `dyn-rt-uri`) is the request line,
+the format token is the body's content type (required), the fenced literal is
+the optional body. The generic machinery (extraction, `Directives` +
+`DirectiveQuery`, serde payloads) lives in
+[`dyn-rt-md-directive`](../md-directive). This kernel answers to directives
+under the authority `rust-fn-kernel` — `/invoke` and `/ctx/<op>` — and the
+md-uri-router-kernel routes them here by matching `dynrt://rust-fn-kernel/**`.
+
+The same cell as markdown, as it would be written in a notebook code cell:
+
+````markdown
+```toml dynrt://rust-fn-kernel/ctx/set
+key = "answer"
+value = 42
+```
+
+```toml dynrt://rust-fn-kernel/invoke
+fn_name = "read_ctx"
+```
+````
+
+```rust
+use dyn_rt_md_directive::application::extract;
+use dyn_rt_rust_fn_kernel::application::kernel::{
+    ctx_op, find_our_directive, is_invoke_path, op_path,
+};
+
+const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
+let cell = format!(
+    "{F}toml dynrt://rust-fn-kernel/ctx/set\nkey = \"answer\"\nvalue = 42\n{F}\n\n{F}toml dynrt://rust-fn-kernel/invoke\nfn_name = \"read_ctx\"\n{F}\n"
+);
+
+let set = extract(&cell).unwrap();
+assert_eq!(set.len(), 2);
+for d in set.as_slice() {
+    if let Some(path) = op_path(d) {
+        // a directive addressed to this kernel: classify the op by path
+        let op = if is_invoke_path(&path) {
+            "invoke".to_string()
+        } else {
+            format!("ctx/{}", ctx_op(&path).unwrap())
+        };
+        println!("{path} -> {op} (format {}, body {})", d.format, d.has_body());
+    }
+}
+assert_eq!(find_our_directive(&set).unwrap().uri.to_uri_string(), "dynrt://rust-fn-kernel/ctx/set");
+```
 
 ## `src/domain/kernel.rs`
 

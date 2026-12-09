@@ -26,6 +26,7 @@ Use cases:
 
 ## Contents
 
+- [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
 - **domain**
   - [`src/domain/kernel.rs`](#srcdomainkernelrs) — stamp consts + `UriKernelRegistry` / `KernelRouter` ports
 - **adapters**
@@ -36,6 +37,69 @@ Use cases:
   - [`src/application/kernel/pattern_uri_kernel_registry.rs`](#srcapplicationkernelpattern_uri_kernel_registryrs) — `PatternUriKernelRegistry`
   - [`src/application/kernel/md_uri_router_kernel.rs`](#srcapplicationkernelmd_uri_router_kernelrs) — `MdUriRouterKernel` + `KERNEL_SPEC_NAME`
 - [`src/error.rs`](#srcerrorrs) — `MdUriRouterKernelError` (variant brief + example)
+
+## Directives in code cells (`dyn-rt-md-directive`)
+
+A **directive** is a fenced code block in a code cell's markdown whose info
+string is `<format> <absolute-URI>` (spaced) or `<format>?<absolute-URI>`
+(url-like) — the URI (RFC 3986, parsed by `dyn-rt-uri`) is the request line,
+the format token is the body's content type (required), the fenced literal is
+the optional body. The generic machinery (extraction, `Directives` +
+`DirectiveQuery`, serde payloads) lives in
+[`dyn-rt-md-directive`](../md-directive); this kernel adds the routing semantics
+on top: the FIRST UN-STAMPED directive's URI + format are matched against the
+`UriKernelRegistry`, then the directive is stamped in-band and the whole cell
+is forwarded downstream.
+
+The same cell as markdown, as it would be written in a notebook code cell:
+
+````markdown
+# demo cell
+
+```toml dynrt://rust-fn-kernel/invoke
+fn_name = "add"
+
+[arguments.a]
+type = "value"
+value = 20
+```
+
+```text mailto:team@example.com
+
+```
+````
+
+```rust
+use dyn_rt_md_directive::application::extract;
+use dyn_rt_md_uri_router_kernel::application::kernel::{first_unstamped, stamp_directives, unstamped};
+
+const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
+let cell = format!(
+    "# demo cell\n\n{F}toml dynrt://rust-fn-kernel/invoke\nfn_name = \"add\"\n{F}\n\n{F}text mailto:team@example.com\n{F}\n"
+);
+
+let set = extract(&cell).unwrap();
+assert_eq!(set.len(), 2); // every URI-tagged fence is a directive
+let uris: Vec<String> = set
+    .iter()
+    .map(|d| format!("{} {} body={}", d.format, d.uri.to_uri_string(), d.has_body()))
+    .collect();
+assert_eq!(
+    uris,
+    vec![
+        "toml dynrt://rust-fn-kernel/invoke body=true".to_string(),
+        "text mailto:team@example.com body=false".to_string(), // empty fence = pure-URI directive
+    ]
+);
+
+// the routing cursor: first un-stamped directive; stamp directives never count
+assert_eq!(
+    first_unstamped(&set).unwrap().uri.to_uri_string(),
+    "dynrt://rust-fn-kernel/invoke"
+);
+assert_eq!(unstamped(&set).count(), 2);
+assert_eq!(stamp_directives(&set).len(), 0); // nothing stamped yet
+```
 
 ## `src/domain/kernel.rs`
 
