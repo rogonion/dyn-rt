@@ -273,7 +273,14 @@ impl DefaultKernelManager {
             .get(name)
             .cloned()
         {
-            return Ok(id);
+            // The mapped kernel may be checked out of the registry right now
+            // (dispatch removes it for the duration of handle) — a middleware
+            // proxy hop re-entering the same spec name must NOT fail: start a
+            // fresh instance for it (the stamp chain is the loop guard).
+            let present = self.kernels.lock().expect("kernels lock").contains_key(&id);
+            if present {
+                return Ok(id);
+            }
         }
         let model = self.start_kernel(name, None)?;
         Ok(model.id)
