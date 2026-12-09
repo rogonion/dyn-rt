@@ -1,11 +1,17 @@
 # dyn-rt-reflect (+ dyn-rt-reflect-derive)
 
 General-purpose runtime reflection over Rust's own types — the go-`reflect`
-analogue. This README is the module's self-contained documentation: every
-section is one `src/` file (path in the heading), and every `###` subsection is
-one public shape / port / function / adapter with its purpose, usage, and
-executed examples (simple to complex). Layers are ordered **domain →
-adapters → application**; `tests/` mirrors the same tree.
+analogue. Features: the root `Reflect` trait (dynamic clone, downcast,
+structural apply, zero-value, stable string) plus shape traits for scalars,
+sequences, maps, structs, enums, tuples, and indirections, implemented for all
+primitives, `String`, `Vec`/arrays, `HashMap`/`BTreeMap`/`EntityMap`,
+`Box`/`Rc`/`Arc`/`Mutex`/`RefCell`, `Option`, tuples, and the serde value types
+(features `serde-json`/`serde-yaml`/`serde-toml`); derive macros (in
+`dyn-rt-reflect-derive`, re-exported here) cover user types. Use cases: build
+dynamic trees of native values that can be cloned, downcast, inspected, and
+edited by name/index at runtime — the substrate for dyn-rt's manipulation,
+schema, and metadatamodel modules, and for passing values through the
+jupyter-server envelope metadata.
 
 ## Contents
 
