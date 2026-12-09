@@ -7,9 +7,25 @@ one public shape / port / function / adapter with its purpose, usage, and
 executed examples (simple to complex). Layers are ordered **domain →
 adapters → application**; `tests/` mirrors the same tree.
 
-- domain: [`src/domain.rs`](#srcdomainrs), [`src/error.rs`](#srcerrorrs)
-- adapters: [`src/adapters/built_in/…`](#srcadaptersbuilt_in), [`src/adapters/extensions/…`](#srcadaptersextensions), derive macros in [`../reflect-derive`](#reflect-derive)
-- application: [`src/application.rs`](#srcapplicationrs)
+## Contents
+
+- **domain**
+  - [`src/domain.rs`](#srcdomainrs)
+    - [`Reflect`](#reflect-root-trait) · [`ReflectScalar`](#reflectscalar) · [`ReflectSequence`](#reflectsequence) · [`ReflectMap`](#reflectmap) · [`ReflectStruct`](#reflectstruct) · [`ReflectEnum`](#reflectenum) · [`ReflectTuple`](#reflecttuple) · [`ReflectIndirection`](#reflectindirection) · [`ReflectKind` / `ReflectRef` / `TypeInfo`](#reflectkind-reflectrefreflectrefmut-typeinfofieldinfovariantinfo)
+  - [`src/error.rs`](#srcerrorrs) — `ReflectError`
+- **adapters**
+  - [`src/adapters/built_in/scalar/`](#srcadaptersbuilt_inscalar-primitivesrs-unitrs) — primitives, `String`, `()`
+  - [`src/adapters/built_in/sequence/`](#srcadaptersbuilt_insequence-vecrs-arrayrs) — `Vec<T>`, `[T; N]`
+  - [`src/adapters/built_in/map/`](#srcadaptersbuilt_inmap-hash_maprs-btree_maprs-entity_maprs) — `HashMap`, `BTreeMap`, `EntityMap`, `box_reflect`, `entity_map!`
+  - [`src/adapters/built_in/enum/option.rs`](#srcadaptersbuilt_inenumoptionrs) — `Option<T>`
+  - [`src/adapters/built_in/indirection/`](#srcadaptersbuilt_inindirection-boxrs-shared_ptrrs-mutexrs-ref_cellrs) — `Box`, `Rc`/`Arc`, `Mutex`, `RefCell`
+  - [`src/adapters/built_in/struct/tuple.rs`](#srcadaptersbuilt_instructtuplers) — tuples
+  - [`src/adapters/built_in/unknown/`](#srcadaptersbuilt_inunknown-nativers-fallbackrs) — `Native`, fallback
+  - [`src/adapters/extensions/`](#srcadaptersextensions-deserrs-serde_jsonrs-serde_yamlrs-serde_tomlrs) — deser helpers
+  - [`../reflect-derive`](#reflect-derive) — derive macros
+- **application**
+  - [`src/application.rs`](#srcapplicationrs)
+    - [`kind_of` / `stable_string`](#kind_of--stable_string) · [`as_*` accessors](#as_sequence--as_map--as_struct--as_enum--as_indirection--as_scalar--_mut-variants) · [`children`](#children) · [`reflect_with_inner`](#reflect_with_inner--reflect_with_inner_mut)
 
 ## `src/domain.rs`
 
@@ -20,11 +36,14 @@ Nothing here does IO; `regex`/`serde` are not involved at this layer.
 ### `Reflect` (root trait)
 
 What it represents: the erased root every reflected value implements. Purpose:
-dynamic clone (`reflect_clone`), downcast (`reflect_as_any`/`_mut`/
-`reflect_into_any`), in-place structural write (`reflect_apply`), zero-value
-construction (`reflect_zero`), stable display (`reflect_stable_string`), and
-kind routing (`reflect_ref`/`reflect_ref_mut`, `reflect_kind`,
-`reflect_type_info`).
+
+- `reflect_clone` — deep clone preserving the concrete type
+- `reflect_as_any` / `reflect_as_any_mut` / `reflect_into_any` — downcast the erasure boundary
+- `reflect_apply` — structural in-place write
+- `reflect_zero` — fresh zero/default instance when constructible
+- `reflect_stable_string` — stable string form (signatures/keys/display)
+- `reflect_ref` / `reflect_ref_mut` — route into the shape traits
+- `reflect_kind` / `reflect_type_info` — type-level kind and static metadata
 
 #### usage
 
@@ -51,7 +70,12 @@ assert_eq!(
 ### `ReflectScalar`
 
 What it represents: leaf values (numbers, bool, String). Purpose: typed scalar
-readers — `reflect_scalar_i64` / `_f64` / `_bool` / `_string` (each `Option`).
+readers, each returning `Option`:
+
+- `reflect_scalar_i64`
+- `reflect_scalar_f64`
+- `reflect_scalar_bool`
+- `reflect_scalar_string`
 
 #### usage
 
@@ -75,8 +99,11 @@ assert_eq!(box_reflect(vec![1i64]).reflect_scalar_string(), None);
 ### `ReflectSequence`
 
 What it represents: ordered indexed collections (`Vec<T>`, `[T; N]`).
-Purpose: `reflect_get`/`reflect_set_index`/`reflect_push`/`reflect_delete_index`
-/ `reflect_length` / `reflect_iter` / `reflect_element_type_info`.
+Purpose:
+
+- `reflect_get` / `reflect_set_index` / `reflect_push` / `reflect_delete_index` — indexed access and mutation
+- `reflect_length` / `reflect_iter` — size and iteration
+- `reflect_element_type_info` — element type metadata
 
 #### usage
 
@@ -107,8 +134,11 @@ assert_eq!(cloned.reflect_stable_string(), v.reflect_stable_string());
 ### `ReflectMap`
 
 What it represents: key→value collections (`HashMap`, `BTreeMap`, `EntityMap`).
-Purpose: `reflect_get`/`_mut`/`reflect_set_key`/`reflect_delete_key`/
-`reflect_length`/`reflect_iter`/`reflect_iter_keys` + key/value `TypeInfo`.
+Purpose:
+
+- `reflect_get` / `reflect_get_mut` / `reflect_set_key` / `reflect_delete_key` — keyed access and mutation
+- `reflect_length` / `reflect_iter` / `reflect_iter_keys` — size and iteration
+- `reflect_key_type_info` / `reflect_value_type_info` — key/value type metadata
 
 #### usage
 
@@ -132,8 +162,10 @@ assert_eq!(name.as_deref(), Some("ada"));
 ### `ReflectStruct`
 
 What it represents: struct shapes (derive `ReflectStruct`). Purpose:
-`reflect_field_infos` / `reflect_field_at` / `reflect_field(name)` /
-`reflect_field_index(name)` / `reflect_field_count` / `reflect_iter_fields`.
+
+- `reflect_field_infos` / `reflect_field_at` — positional field metadata and access
+- `reflect_field(name)` / `reflect_field_index(name)` — name-based lookup (declared, possibly renamed, names)
+- `reflect_field_count` / `reflect_iter_fields` — size and iteration
 
 #### usage
 
@@ -165,8 +197,10 @@ assert!(u.reflect_zero().is_some()); // #[reflect(new)]
 ### `ReflectEnum`
 
 What it represents: enum shapes (derive `ReflectEnum`, plus `Option<T>`).
-Purpose: `reflect_active_variant` / `reflect_variants` /
-`reflect_active_variant_payload`(_mut).
+Purpose:
+
+- `reflect_active_variant` / `reflect_variants` — active variant name and the variant table
+- `reflect_active_variant_payload` / `_mut` — the payload value of the active variant
 
 #### usage
 
@@ -221,9 +255,12 @@ assert_eq!(
 ### `ReflectIndirection`
 
 What it represents: pointer-like wrappers (`Box`, `Rc`/`Arc`, `Mutex`,
-`RefCell`). Purpose: `reflect_get_inner`(_mut) callback access,
-`reflect_inner_ref`/`_mut`, `reflect_set_inner`, `reflect_delete_inner`,
-`reflect_inner_type_info`.
+`RefCell`). Purpose:
+
+- `reflect_get_inner`(_mut) — callback access to the inner value
+- `reflect_inner_ref` / `reflect_inner_mut` — direct inner access when available
+- `reflect_set_inner` / `reflect_delete_inner` — inner replacement/removal
+- `reflect_inner_type_info` — inner type metadata
 
 #### usage
 
