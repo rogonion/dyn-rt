@@ -1,47 +1,106 @@
 # dyn-rt-jsonpath-reference-provider
 
-The **jsonpath reference provider** (ADR 0018/0019): an adapter crate implementing the [reference-router-kernel](../reference-router-kernel)'s `ReferenceProvider` port under db_type **`jsonpath`**. The router hands `find` the **entire raw cell markdown** (exactly like the md-router-kernel hands raw code to downstream kernels); this provider recognizes its **own** directive tag in that code and parses its own grammar:
+The db_type `jsonpath` [`ReferenceProvider`] for the
+[reference-router-kernel](../reference-router-kernel). The router hands `find`
+the ENTIRE RAW cell markdown (exactly like the md-router-kernel hands raw code
+to downstream kernels); this provider recognizes its OWN tag in that code and
+parses its own grammar — a table with a `key` JSONPath:
 
-````text
-```toml dynrt.jsonpath-reference-provider.lookup
+```toml
+# dynrt.jsonpath-reference-provider.lookup — the provider's own tag
 key = "$.refs.add"
 ```
-````
 
-The provider is a `JsonPathRegistry<Reference>` (from `dyn-rt-jsonpath`): register a JSONPath pattern → [`Reference`], and `find` matches the lookup `key` against the registered patterns via the lineage index. The pattern grammar belongs to `dyn-rt-jsonpath`; the router never sees any of it. A bespoke reference db (kafka events, a SQL table, …) is just another adapter crate implementing the same port under its own db_type — the router does not change.
+Naming note: the tag is namespaced under the PROVIDER's own name, NOT under
+`dynrt.reference-router-kernel.lookup.*` — the router owns only
+`dynrt.reference-router-kernel.lookup` itself. A db_type label like `jsonpath`
+describes a key FORMAT, and different providers can serve the same format in
+different contexts, so the provider labels itself.
 
-## Usage
+Features:
 
-````rust
-use std::sync::Arc;
-use dyn_rt_jsonpath_reference_provider::JsonPathReferenceIndex;
-use dyn_rt_reference_router_kernel::application::kernel::ReferenceRegistry;
-use dyn_rt_reference_router_kernel::domain::kernel::Reference;
+- `JsonPathReferenceIndex`: a `JsonPathRegistry<Reference>` — register a JSONPath pattern → `Reference`, and `find` matches the lookup `key` against the registered patterns via the lineage index (the pattern grammar belongs to `dyn-rt-jsonpath`; the router never sees any of this)
+- implements the `ReferenceProvider` port (`db_type() == "jsonpath"`) from the reference-router-kernel domain, so it plugs into any `ReferenceRegistry`
+- pure adapter crate: a bespoke reference db (kafka events, a SQL table, …) is another adapter crate implementing the same port under its own db_type — the router does not change
 
-let index = Arc::new(JsonPathReferenceIndex::new());
-index.register(
-    "$.refs.add",
+Use cases:
+
+- key → code/cell lookup: register `$.refs.add` → a `Reference` carrying inline code or notebook+cell_id, then a cell's lookup snippet resolves it
+- the schema layer's path-keyed validators/converters build on this provider
+- any JSONPath-keyed registry surfaced through the reference router
+
+## Contents
+
+- **adapters**
+  - [`src/adapters/jsonpath_provider.rs`](#srcadaptersjsonpath_providerrs) — `LOOKUP_KEY`, `JsonPathReferenceIndex`
+
+## `src/adapters/jsonpath_provider.rs`
+
+The jsonpath provider itself.
+
+### `LOOKUP_KEY`
+
+- represents: the provider's own directive tag (without the `dynrt.` prefix): `jsonpath-reference-provider.lookup` — fenced as ` ```toml dynrt.jsonpath-reference-provider.lookup `
+
+### `JsonPathReferenceIndex`
+
+- represents: the jsonpath provider — `db_type() == "jsonpath"`, wrapping a `Mutex<JsonPathRegistry<Reference>>`
+- methods: `new()`, `register(pattern, reference)` (pattern parsed via `dyn-rt-jsonpath`; `SetMode::FailIfExists`), `keys() -> Vec<String>` (canonical pattern names, sorted)
+- `find(code)` behavior: extract the raw cell's directives, find the provider's OWN tag, parse its payload (toml primary, json/yaml secondary) into a table with a string `key`, match the key against the registered patterns via `registry.lineage().matching(...)`, and return the first hit's `Reference` — `Ok(None)` when nothing matches, `LookupParse` when the provider tag or `key` is missing
+
+#### example(s)
+
+```rust
+use dyn_rt_jsonpath_reference_provider::{JsonPathReferenceIndex, LOOKUP_KEY};
+use dyn_rt_reference_router_kernel::domain::kernel::{Reference, ReferenceProvider};
+use dyn_rt_reference_router_kernel::error::ReferenceRouterError;
+
+assert_eq!(LOOKUP_KEY, "jsonpath-reference-provider.lookup");
+
+let index = JsonPathReferenceIndex::new();
+assert_eq!(index.db_type(), "jsonpath");
+
+index
+    .register(
+        "$.refs.add",
+        Reference {
+            kernel: Some("rust-fn".to_string()),
+            code: Some("fn_name = \"add\"".to_string()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+assert_eq!(index.keys(), vec!["$.refs.add".to_string()]);
+
+// a cell carries the router's lookup snippet AND the provider's own tag;
+// find() reads only the provider's tag out of the raw markdown
+const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
+let cell = format!(
+    "{F}toml dynrt.reference-router-kernel.lookup\nreference_db_type = \"jsonpath\"\n{F}\n\n{F}toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.add\"\n{F}\n"
+);
+let found = index.find(&cell).unwrap().unwrap();
+assert_eq!(found.kernel.as_deref(), Some("rust-fn"));
+assert!(found.code.is_some());
+
+// unknown key -> Ok(None); missing provider tag -> LookupParse
+let other = format!("{F}toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.nope\"\n{F}\n");
+assert!(index.find(&other).unwrap().is_none());
+assert!(matches!(
+    index.find("no directives here"),
+    Err(ReferenceRouterError::LookupParse { .. })
+));
+
+// wildcard patterns work through the lineage index
+let wild = JsonPathReferenceIndex::new();
+wild.register(
+    "$.refs.*",
     Reference {
-        kernel: Some("rust-fn".to_string()),
-        code: Some("```toml dynrt.rust-fn-kernel.invoke\nfn_name = \"add\"\n...\n```\n".to_string()),
+        kernel: Some("echo".to_string()),
+        code: Some("hello".to_string()),
         ..Default::default()
     },
-)?;
-
-let registry = Arc::new(ReferenceRegistry::new());
-registry.register_provider(index.clone()); // db_type "jsonpath"
-````
-
-`find(code)` takes the raw cell markdown and looks for the `dynrt.jsonpath-reference-provider.lookup` fence itself (spaced `dynrt.<key>` or url-like `?dynrt=<key>` info-string tags; toml primary, `json`/`yaml` via crate features).
-
-## Layers
-
-- `src/adapters/jsonpath_provider.rs` — `JsonPathReferenceIndex` (the port implementation). This crate is a pure adapter: the `ReferenceProvider` port and `Reference` type live in the reference-router-kernel domain.
-
-## Tests
-
-Data-driven suite in `tests/adapters/`, running `find` over the shared `.ipynb`
-fixtures in `libs/testdata/jsonpath-reference-provider/` (full cells: router
-snippets + the provider's own tag; also url-like/yaml variants). The router's
-own fixtures live in `libs/testdata/reference-router-kernel/` — each crate
-owns its testdata.
+)
+.unwrap();
+let any = format!("{F}toml dynrt.jsonpath-reference-provider.lookup\nkey = \"$.refs.anything\"\n{F}\n");
+assert_eq!(wild.find(&any).unwrap().unwrap().kernel.as_deref(), Some("echo"));
+```
