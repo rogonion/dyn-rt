@@ -3,7 +3,7 @@
 
 use crate::common::{execute_request, kernel_info_request};
 use dyn_rt_jupyter_protocol::domain::msg;
-use dyn_rt_jupyter_server::application::server::{
+use dyn_rt_jupyter_server::adapters::server::{
     execute_request_of, kernel_info_reply, status_message,
 };
 use dyn_rt_jupyter_server::domain::server::KernelInfo;

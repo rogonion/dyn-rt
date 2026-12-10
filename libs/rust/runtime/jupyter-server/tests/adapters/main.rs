@@ -4,4 +4,8 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod contents;
+mod dispatch;
+mod kernel_manager;
 mod server;
+mod sessions;

@@ -1,13 +1,52 @@
 //! Data-driven suite for src/domain/server (ADR 0004/0009): model shapes and
 //! port object safety.
 
+use dyn_rt_jupyter_protocol::application::execute_request;
+use dyn_rt_jupyter_protocol::domain::msg;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Checkpoint, Content, ContentModel, CreateSessionRequest, ExecutionContext, KernelChannelBus,
-    KernelInfo, KernelModel, KernelReply, KernelSpec, LanguageInfo, PatchSessionRequest,
+    KernelInfo, KernelModel, KernelReply, KernelSpec, LanguageInfo, PatchSessionRequest, Server,
     SessionModel,
 };
 use dyn_rt_reflect::EntityMap;
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+use crate::common::StubProvisioner;
+
+/// Drives a server through the COMPOSITE `Server` port only — proving any
+/// `S: Server` gets the composed flows (open_notebook_session + handle).
+fn drive_via_server_port<S: Server>(server: &S) -> String {
+    server
+        .save(
+            "demo.ipynb",
+            ContentModel {
+                path: String::new(),
+                content: Content::Notebook(dyn_rt_jupyter_server::empty_notebook()),
+                created: String::new(),
+                last_modified: String::new(),
+            },
+        )
+        .unwrap();
+    let session = server.open_notebook_session("demo.ipynb", None).unwrap();
+    let reply = server
+        .handle(
+            &session.kernel.id,
+            execute_request("# hi", "cell-1", "s1", "tester"),
+            &ExecutionContext::default(),
+        )
+        .unwrap();
+    format!(
+        "{}|{}|{}",
+        session.kernel.name,
+        reply.reply.unwrap().envelope.header.msg_type,
+        reply
+            .broadcasts
+            .iter()
+            .filter(|m| m.envelope.header.msg_type == msg::STREAM)
+            .count()
+    )
+}
 
 struct Case {
     test_title: Option<String>,
@@ -170,6 +209,14 @@ fn domain_server_cases() {
             },
             "true|true|true",
             test_title = "KernelChannelBus holds the two mpsc ends"
+        ),
+        case!(
+            || {
+                let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
+                drive_via_server_port(&server)
+            },
+            "dynrt|execute_reply|1",
+            test_title = "composite Server port: open_notebook_session + handle drive any S: Server (stub streamed once)"
         ),
     ];
     let mut report = TestReport::new(

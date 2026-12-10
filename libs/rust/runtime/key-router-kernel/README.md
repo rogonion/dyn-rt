@@ -543,7 +543,7 @@ router slot.
 
 ### `register_on`, `wire_router`
 
-- represent: `register_on(&MdUriRouterKernelProvisioner, &KeyRouterProvisioner)` registers the spec so the `dynrt` router routes lookup directives here (and sessions can bind `key-router` directly); `wire_router(&InProcessServer, &KeyRouterProvisioner)` wires the server-side router into the shared slot after `compose_in_process_server`
+- represent: `register_on(&MdUriRouterKernelProvisioner, &KeyRouterProvisioner)` registers the spec so the `dynrt` router routes lookup directives here (and sessions can bind `key-router` directly); `wire_router(&DefaultJupyterServer, &KeyRouterProvisioner)` wires the server-side router into the shared slot after `compose_in_process_server`
 
 #### example(s)
 

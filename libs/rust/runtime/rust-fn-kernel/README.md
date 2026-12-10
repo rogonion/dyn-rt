@@ -357,7 +357,7 @@ leaves under the `rust-fn` kernelspec, all sharing one registry + ctx, plus
 use std::sync::Arc;
 
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
@@ -380,7 +380,7 @@ let ctx = FnContext::new();
 let router_provisioner = MdUriRouterKernelProvisioner::new();
 register_on(&router_provisioner, registry.clone(), ctx.clone());
 let server = compose_in_process_server(router_provisioner);
-let client = JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
 
 // a notebook with no kernelspec boots the "dynrt" router kernel by default
 client

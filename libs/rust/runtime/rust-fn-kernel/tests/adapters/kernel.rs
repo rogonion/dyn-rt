@@ -1,12 +1,12 @@
 //! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009):
 //! RustFnProvisioner spec/launch + register_on + a full end-to-end flow:
-//! JupyterClient -> InProcessServer -> md-uri-router-kernel (proxy) ->
+//! DefaultJupyterClient -> DefaultJupyterServer -> md-uri-router-kernel (proxy) ->
 //! rust-fn-kernel (leaf) executing an invoke directive.
 
 use std::sync::Arc;
 
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
@@ -78,8 +78,11 @@ fn adapter_cases() {
                 let ctx = FnContext::new();
                 register_on(&router_provisioner, registry.clone(), ctx.clone());
                 let server = compose_in_process_server(router_provisioner);
-                let client =
-                    JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+                let client = DefaultJupyterClient::new(
+                    InProcessTransport::new(server),
+                    "client-session",
+                    "tester",
+                );
                 client
                     .save_contents(
                         "demo.ipynb",
@@ -123,8 +126,11 @@ fn adapter_cases() {
                 let ctx = FnContext::new();
                 register_on(&router_provisioner, registry.clone(), ctx.clone());
                 let server = compose_in_process_server(router_provisioner);
-                let client =
-                    JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+                let client = DefaultJupyterClient::new(
+                    InProcessTransport::new(server),
+                    "client-session",
+                    "tester",
+                );
                 client
                     .save_contents(
                         "demo.ipynb",
@@ -176,8 +182,11 @@ fn adapter_cases() {
                     FnContext::new(),
                 );
                 let server = compose_in_process_server(router_provisioner);
-                let client =
-                    JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+                let client = DefaultJupyterClient::new(
+                    InProcessTransport::new(server),
+                    "client-session",
+                    "tester",
+                );
                 client
                     .save_contents(
                         "demo.ipynb",

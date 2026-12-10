@@ -1,9 +1,9 @@
 //! In-process client transport (ADR 0019): drives a `dyn-rt-jupyter-server`
-//! `InProcessServer` directly. A wire adapter (WS/REST/ZMQ) implements the same
+//! `DefaultJupyterServer` directly. A wire adapter (WS/REST/ZMQ) implements the same
 //! `ClientTransport` port later.
 
 use dyn_rt_jupyter_protocol::domain::Message;
-use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Checkpoint, ContentModel, ContentsService, CreateSessionRequest, ExecutionContext,
     KernelChannelBus, KernelManager, KernelModel, KernelSpec, PatchSessionRequest, SessionManager,
@@ -15,15 +15,15 @@ use crate::error::ClientError;
 
 /// Client transport over an in-process server.
 pub struct InProcessTransport {
-    server: InProcessServer,
+    server: DefaultJupyterServer,
 }
 
 impl InProcessTransport {
-    pub fn new(server: InProcessServer) -> Self {
+    pub fn new(server: DefaultJupyterServer) -> Self {
         InProcessTransport { server }
     }
 
-    pub fn server(&self) -> &InProcessServer {
+    pub fn server(&self) -> &DefaultJupyterServer {
         &self.server
     }
 }

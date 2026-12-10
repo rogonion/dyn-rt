@@ -65,34 +65,6 @@ impl DefaultKernelManager {
         }
     }
 
-    /// Dispatches one client message to the kernel: wraps execution requests in
-    /// busy/idle status broadcasts, invokes the backend, forwards the reply.
-    /// The kernel is taken OUT of the registry while its backend runs, so a
-    /// backend that re-enters the manager (e.g. the md-router-kernel proxying to
-    /// another kernel) cannot deadlock on the registry lock.
-    pub fn dispatch(
-        &self,
-        kernel_id: &str,
-        request: Message,
-        ctx: &ExecutionContext,
-    ) -> Result<KernelReply, ServerError> {
-        let mut active = {
-            let mut kernels = self.kernels.lock().expect("kernels lock");
-            kernels
-                .remove(kernel_id)
-                .ok_or_else(|| ServerError::NotFound {
-                    what: "kernel",
-                    id: kernel_id.to_string(),
-                })?
-        };
-        let result = Self::dispatch_active(&mut active, request, ctx);
-        self.kernels
-            .lock()
-            .expect("kernels lock")
-            .insert(kernel_id.to_string(), active);
-        result
-    }
-
     /// The dispatch body over a checked-out kernel (registry lock NOT held).
     fn dispatch_active(
         active: &mut ActiveKernel,
@@ -238,6 +210,34 @@ impl KernelManager for DefaultKernelManager {
             incoming_tx: active.inbox_tx.clone(),
             outgoing_rx,
         })
+    }
+
+    /// Dispatches one client message to the kernel: wraps execution requests in
+    /// busy/idle status broadcasts, invokes the backend, forwards the reply.
+    /// The kernel is taken OUT of the registry while its backend runs, so a
+    /// backend that re-enters the manager (e.g. a middleware kernel proxying to
+    /// another kernel) cannot deadlock on the registry lock.
+    fn dispatch(
+        &self,
+        kernel_id: &str,
+        request: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        let mut active = {
+            let mut kernels = self.kernels.lock().expect("kernels lock");
+            kernels
+                .remove(kernel_id)
+                .ok_or_else(|| ServerError::NotFound {
+                    what: "kernel",
+                    id: kernel_id.to_string(),
+                })?
+        };
+        let result = Self::dispatch_active(&mut active, request, ctx);
+        self.kernels
+            .lock()
+            .expect("kernels lock")
+            .insert(kernel_id.to_string(), active);
+        result
     }
 }
 

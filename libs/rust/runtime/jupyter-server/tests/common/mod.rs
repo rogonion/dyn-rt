@@ -1,5 +1,6 @@
 //! Shared helpers for the jupyter-server test suites (ADR 0009): a stub kernel
 //! + provisioner, message builders, and the shared nbformat fixtures.
+#![allow(dead_code)] // shared helpers: not every suite uses every helper
 
 use std::sync::Mutex;
 

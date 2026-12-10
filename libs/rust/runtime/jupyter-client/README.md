@@ -1,7 +1,7 @@
 # dyn-rt-jupyter-client
 
 The general-purpose client face of the jupyter protocol (ADR 0019): a
-high-level `JupyterClient` offering session / contents / kernel calls plus
+high-level `DefaultJupyterClient` offering session / contents / kernel calls plus
 `execute` over a channel. All wire messages are built from
 `dyn-rt-jupyter-protocol`; all server access sits behind the `ClientTransport`
 port — the in-process adapter drives `dyn-rt-jupyter-server` directly today, a
@@ -9,9 +9,9 @@ wire (WS/REST/ZMQ) adapter implements the same port later.
 
 Features:
 
-- one **transport port** (`ClientTransport`) mirroring the whole server surface: sessions, contents, kernelspecs/kernels, and the channel ops (`connect` / `send` / `dispatch` / `dispatch_pending`)
-- the high-level **`JupyterClient<T: ClientTransport>`**: `open_session`, `get_contents` / `save_contents`, `kernel_specs`, `list_kernels`, `kernel_info`, and `execute(code) -> ExecuteOutcome { reply, outputs }`
-- **`InProcessTransport`** adapter over `dyn-rt-jupyter-server`'s `InProcessServer`
+- one **transport port** (`ClientTransport`) mirroring the whole server surface: sessions, contents, kernelspecs/kernels, and the channel ops (`connect` / `send` / `dispatch` / `dispatch_pending`) — plus the composite **`Client` port** (ADR 0024) that bundles a transport with the client identity and adds the high-level ops as default methods
+- the high-level **`DefaultJupyterClient<T: ClientTransport>`**: `open_session`, `get_contents` / `save_contents`, `kernel_specs`, `list_kernels`, `kernel_info`, and `execute(code) -> ExecuteOutcome { reply, outputs }`
+- **`InProcessTransport`** adapter over `dyn-rt-jupyter-server`'s `DefaultJupyterServer`
 - one closed `ClientError` enum (`#[non_exhaustive]`)
 
 Use cases:
@@ -23,16 +23,17 @@ Use cases:
 ## Contents
 
 - **domain**
-  - [`src/domain/client/ports.rs`](#srcdomainclientportsrs) — the `ClientTransport` port
+  - [`src/domain/client/ports.rs`](#srcdomainclientportsrs) — the `ClientTransport` port + the composite `Client` port + `ExecuteOutcome`
 - **adapters**
   - [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs) — `InProcessTransport`
 - **application**
-  - [`src/application/client/mod.rs`](#srcapplicationclientmodrs) — `JupyterClient` + `ExecuteOutcome`
+  - [`src/application/client/mod.rs`](#srcapplicationclientmodrs) — `DefaultJupyterClient` (the default `Client` impl)
 - [`src/error.rs`](#srcerrorrs) — `ClientError` (variant brief + example)
 
 ## `src/domain/client/ports.rs`
 
-The transport seam: how the client reaches a jupyter server.
+The transport seam (how the client reaches a jupyter server) plus the
+composite client port.
 
 ### `ClientTransport` (port)
 
@@ -60,16 +61,139 @@ fn session_paths<T: ClientTransport>(t: &T) -> Result<Vec<String>, ClientError> 
 }
 ```
 
+### `Client` (composite port, ADR 0024)
+
+- represents: what it means to BE a jupyter client — `Client: ClientTransport` plus the client identity. The transport port stays the only inner seam; any transport becomes a full client via `impl Client for MyTransport { fn session…; fn username… }`
+- required: `session() -> &str`, `username() -> &str` (envelope identity)
+- default methods: `ctx(session_id)`, `open_session(path, kernel_name)`, `kernel_info(kernel_id)`, `execute(kernel_id, code, cell_id, session_id) -> ExecuteOutcome { reply, outputs }`
+- `DefaultJupyterClient<T>` implements both ports (delegating transport), so it is the default client out of the box
+
+#### example(s)
+
+```rust
+use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::domain::client::Client;
+use dyn_rt_jupyter_client::{DefaultJupyterClient, ExecuteOutcome};
+use dyn_rt_jupyter_protocol::domain::msg;
+use dyn_rt_jupyter_server::adapters::server::DefaultJupyterServer;
+
+// drive any C: Client through the composite port only
+fn run<C: Client>(client: &C) -> String {
+    let session = client
+        .open_session("demo.ipynb", Some("echo".to_string()))
+        .unwrap();
+    let outcome: ExecuteOutcome = client
+        .execute(&session.kernel.id, "# hi", "cell-1", &session.id)
+        .unwrap();
+    format!("{}|{}", session.kernel.name, outcome.reply.envelope.header.msg_type)
+}
+
+// the default client over the default in-process server (needs a notebook saved first)
+fn demo() -> String {
+    let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
+    let client = DefaultJupyterClient::new(InProcessTransport::new(server), "s", "tester");
+    client
+        .save_contents(
+            "demo.ipynb",
+            dyn_rt_jupyter_server::domain::server::ContentModel {
+                path: String::new(),
+                content: dyn_rt_jupyter_server::domain::server::Content::Notebook(
+                    dyn_rt_jupyter_server::empty_notebook(),
+                ),
+                created: String::new(),
+                last_modified: String::new(),
+            },
+        )
+        .unwrap();
+    run(&client)
+}
+
+// minimal echo provisioner (see the jupyter-server README for the full one)
+struct EchoProvisioner;
+impl dyn_rt_jupyter_server::domain::server::KernelProvisioner for EchoProvisioner {
+    fn list_specs(
+        &self,
+    ) -> Result<Vec<dyn_rt_jupyter_server::domain::server::KernelSpec>, dyn_rt_jupyter_server::error::ServerError>
+    {
+        Ok(vec![dyn_rt_jupyter_server::domain::server::KernelSpec {
+            name: "echo".to_string(),
+            display_name: "echo".to_string(),
+            language: "echo".to_string(),
+            metadata: dyn_rt_reflect::EntityMap::new(),
+        }])
+    }
+    fn launch(
+        &self,
+        kernel_name: &str,
+        _nb: Option<dyn_rt_reflect::EntityMap>,
+    ) -> Result<Box<dyn dyn_rt_jupyter_server::domain::server::KernelBackend>, dyn_rt_jupyter_server::error::ServerError>
+    {
+        struct Echo;
+        impl dyn_rt_jupyter_server::domain::server::KernelBackend for Echo {
+            fn info(&self) -> dyn_rt_jupyter_server::domain::server::KernelInfo {
+                dyn_rt_jupyter_server::domain::server::KernelInfo {
+                    protocol_version: "5.4".to_string(),
+                    implementation: "echo".to_string(),
+                    language_info: dyn_rt_jupyter_server::domain::server::LanguageInfo {
+                        name: "echo".to_string(),
+                        version: "0".to_string(),
+                        mimetype: "text/plain".to_string(),
+                        file_extension: ".txt".to_string(),
+                    },
+                    banner: "echo".to_string(),
+                }
+            }
+            fn handle(
+                &mut self,
+                req: &dyn_rt_jupyter_protocol::domain::Message,
+                _ctx: &dyn_rt_jupyter_server::domain::server::ExecutionContext,
+            ) -> Result<dyn_rt_jupyter_server::domain::server::KernelReply, dyn_rt_jupyter_server::error::ServerError>
+            {
+                use dyn_rt_jupyter_protocol::application::reply_envelope;
+                use dyn_rt_jupyter_protocol::domain::{Channel, msg};
+                use dyn_rt_reflect::{box_reflect, entity_map};
+                Ok(dyn_rt_jupyter_server::domain::server::KernelReply {
+                    reply: Some(dyn_rt_jupyter_protocol::domain::Message {
+                        envelope: reply_envelope(
+                            &req.envelope,
+                            msg::EXECUTE_REPLY,
+                            box_reflect(entity_map! { "status" => "ok".to_string() }),
+                        ),
+                        channel: Channel::Shell,
+                    }),
+                    broadcasts: Vec::new(),
+                })
+            }
+            fn interrupt(&mut self) -> Result<(), dyn_rt_jupyter_server::error::ServerError> {
+                Ok(())
+            }
+            fn shutdown(&mut self, _r: bool) -> Result<(), dyn_rt_jupyter_server::error::ServerError> {
+                Ok(())
+            }
+        }
+        if kernel_name == "echo" {
+            Ok(Box::new(Echo))
+        } else {
+            Err(dyn_rt_jupyter_server::error::ServerError::UnknownKernel {
+                name: kernel_name.to_string(),
+            })
+        }
+    }
+}
+
+assert_eq!(demo(), "echo|execute_reply");
+```
+
 ## `src/adapters/client/inprocess.rs`
 
 The in-process client transport: drives a `dyn-rt-jupyter-server`
-`InProcessServer` directly. Every port method is a thin forward to the
+`DefaultJupyterServer` directly. Every port method is a thin forward to the
 server's contents / session / kernel managers.
 
 ### `InProcessTransport`
 
-- represents: a `ClientTransport` over an owned `InProcessServer`
-- methods: `new(server)`, `server() -> &InProcessServer`, plus the full `ClientTransport` impl
+- represents: a `ClientTransport` over an owned `DefaultJupyterServer`
+- methods: `new(server)`, `server() -> &DefaultJupyterServer`, plus the full `ClientTransport` impl
 
 #### example(s)
 
@@ -77,7 +201,7 @@ server's contents / session / kernel managers.
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
 use dyn_rt_jupyter_client::domain::client::ClientTransport;
 use dyn_rt_jupyter_protocol::domain::{Message, PROTOCOL_VERSION};
-use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelInfo, KernelManager, KernelProvisioner, KernelReply,
     KernelSpec, LanguageInfo,
@@ -126,7 +250,7 @@ impl KernelProvisioner for NullProvisioner {
     }
 }
 
-let server = InProcessServer::new(Box::new(NullProvisioner));
+let server = DefaultJupyterServer::new(Box::new(NullProvisioner));
 let t = InProcessTransport::new(server);
 
 // contents through the port
@@ -150,7 +274,7 @@ assert!(t.list_kernels().unwrap().is_empty());
 The high-level client. All protocol messages are built here; all transport is
 behind the port.
 
-### `JupyterClient<T: ClientTransport>`
+### `DefaultJupyterClient<T: ClientTransport>`
 
 - represents: a general-purpose jupyter client bound to a client session id + username (stamped into every wire message header)
 - methods: `new(transport, session, username)`; sessions (`open_session`, `get_session`, `update_session`, `list_sessions`, `close_session`); contents (`get_contents`, `save_contents`, `create_untitled`, `checkpoint`); kernels (`kernel_specs`, `list_kernels`, `interrupt`, `shutdown`, `kernel_info`); and `execute(kernel_id, code, cell_id, session_id) -> ExecuteOutcome`
@@ -170,10 +294,10 @@ for dyn-rt that code is markdown carrying URI-tagged directives.
 
 ```rust
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::application::reply_envelope;
 use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
-use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Content, ContentModel, ExecutionContext, KernelBackend, KernelInfo, KernelProvisioner,
     KernelReply, KernelSpec, LanguageInfo,
@@ -240,8 +364,8 @@ impl KernelProvisioner for EchoProvisioner {
     }
 }
 
-let server = InProcessServer::new(Box::new(EchoProvisioner));
-let client = JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
+let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
 
 // contents
 let saved = client

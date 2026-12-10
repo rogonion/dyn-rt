@@ -5,7 +5,7 @@
 use crate::common::{StubProvisioner, testdata};
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
-use dyn_rt_jupyter_server::application::server::{
+use dyn_rt_jupyter_server::adapters::server::{
     DefaultKernelManager, DefaultSessionManager, InMemoryContentsService,
 };
 use dyn_rt_jupyter_server::domain::server::{
@@ -141,7 +141,7 @@ fn session_cases() {
                         ContentModel {
                             path: "plain.ipynb".to_string(),
                             content: Content::Notebook(
-                                dyn_rt_jupyter_server::application::server::empty_notebook(),
+                                dyn_rt_jupyter_server::adapters::server::empty_notebook(),
                             ),
                             created: String::new(),
                             last_modified: String::new(),

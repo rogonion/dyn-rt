@@ -34,7 +34,7 @@ clients (VS Code, JupyterLab) work unchanged.
    domain (ADR 0002). `application/server/` holds the default in-process
    implementations (in-memory contents store, kernel registry with provisioner,
    session manager, message dispatch with the busy→outputs→idle→reply flow);
-   `adapters/server/inprocess.rs` holds the composed `InProcessServer`.
+   `adapters/server/inprocess.rs` holds the composed `DefaultJupyterServer`.
    ContentsService stores notebooks opaquely via the `NotebookCodec` port —
    it never interprets cells.
 2. **`libs/rust/runtime/md-router-kernel` (`dyn-rt-md-router-kernel`)** — the md-router-kernel

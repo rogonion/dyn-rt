@@ -4,7 +4,7 @@
 
 use crate::common::{StubProvisioner, execute_request, kernel_info_request, test_ctx};
 use dyn_rt_jupyter_protocol::domain::msg;
-use dyn_rt_jupyter_server::application::server::DefaultKernelManager;
+use dyn_rt_jupyter_server::adapters::server::DefaultKernelManager;
 use dyn_rt_jupyter_server::domain::server::KernelManager;
 use dyn_rt_test_support::{TestReport, new_test_title};
 

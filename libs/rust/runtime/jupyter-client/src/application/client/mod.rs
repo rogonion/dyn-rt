@@ -1,49 +1,32 @@
-//! jupyter-client application, client subdomain (ADR 0019): the high-level
-//! `JupyterClient` lives directly in this module.
+//! jupyter-client application, client subdomain (ADR 0019/0024): the
+//! high-level `DefaultJupyterClient` lives directly in this module. It implements the
+//! composite [`Client`] port (a [`ClientTransport`] + identity) by delegating;
+//! the high-level operations (`open_session` / `kernel_info` / `execute`) are
+//! the port's default methods, kept here as thin inherent wrappers so existing
+//! call sites don't change.
 
-//! The high-level jupyter client (ADR 0019): session/contents/kernel calls plus
-//! `execute` over a channel — all protocol messages built here, all transport
-//! behind the [`ClientTransport`] port.
-
-use dyn_rt_jupyter_protocol::application::{execute_request, kernel_info_request};
-use dyn_rt_jupyter_protocol::domain::{Message, msg};
+use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::domain::server::{
-    Checkpoint, ContentModel, CreateSessionRequest, ExecutionContext, KernelModel,
-    PatchSessionRequest, SessionModel,
+    Checkpoint, ContentModel, CreateSessionRequest, ExecutionContext, KernelChannelBus,
+    KernelModel, KernelSpec, PatchSessionRequest, SessionModel,
 };
 
-use crate::domain::client::ClientTransport;
+use crate::domain::client::{Client, ClientTransport, ExecuteOutcome};
 use crate::error::ClientError;
 
-/// The result of one `execute_request`: the shell reply plus the iopub
-/// broadcasts (status/outputs) in order.
-#[derive(Debug)]
-pub struct ExecuteOutcome {
-    pub reply: Message,
-    pub outputs: Vec<Message>,
-}
-
 /// A general-purpose jupyter client over any [`ClientTransport`].
-pub struct JupyterClient<T: ClientTransport> {
+pub struct DefaultJupyterClient<T: ClientTransport> {
     transport: T,
     session: String,
     username: String,
 }
 
-impl<T: ClientTransport> JupyterClient<T> {
+impl<T: ClientTransport> DefaultJupyterClient<T> {
     pub fn new(transport: T, session: &str, username: &str) -> Self {
-        JupyterClient {
+        DefaultJupyterClient {
             transport,
             session: session.to_string(),
             username: username.to_string(),
-        }
-    }
-
-    fn ctx(&self, session_id: &str) -> ExecutionContext {
-        ExecutionContext {
-            session_id: session_id.to_string(),
-            notebook_metadata: None,
-            cell_metadata: None,
         }
     }
 
@@ -54,11 +37,7 @@ impl<T: ClientTransport> JupyterClient<T> {
         path: &str,
         kernel_name: Option<String>,
     ) -> Result<SessionModel, ClientError> {
-        self.transport.create_session(CreateSessionRequest {
-            path: path.to_string(),
-            kernel_name,
-            notebook_metadata: None,
-        })
+        Client::open_session(self, path, kernel_name)
     }
 
     pub fn get_session(&self, id: &str) -> Result<SessionModel, ClientError> {
@@ -128,14 +107,7 @@ impl<T: ClientTransport> JupyterClient<T> {
 
     /// kernel_info_request → kernel_info_reply (direct dispatch, no channel).
     pub fn kernel_info(&self, kernel_id: &str) -> Result<Message, ClientError> {
-        let req = kernel_info_request(&self.session, &self.username);
-        self.transport
-            .dispatch(kernel_id, req, &self.ctx(""))
-            .and_then(|reply| {
-                reply.ok_or_else(|| ClientError::NoReply {
-                    msg_type: msg::KERNEL_INFO_REPLY.to_string(),
-                })
-            })
+        Client::kernel_info(self, kernel_id)
     }
 
     /// Executes one cell over a fresh channel connection: sends
@@ -148,19 +120,99 @@ impl<T: ClientTransport> JupyterClient<T> {
         cell_id: &str,
         session_id: &str,
     ) -> Result<ExecuteOutcome, ClientError> {
-        let bus = self.transport.connect(kernel_id)?;
-        let request = execute_request(code, cell_id, &self.session, &self.username);
-        self.transport.send(kernel_id, request)?;
-        let reply = self
-            .transport
-            .dispatch_pending(kernel_id, &self.ctx(session_id))?
-            .ok_or_else(|| ClientError::NoReply {
-                msg_type: msg::EXECUTE_REPLY.to_string(),
-            })?;
-        let mut outputs = Vec::new();
-        while let Ok(msg) = bus.outgoing_rx.try_recv() {
-            outputs.push(msg);
-        }
-        Ok(ExecuteOutcome { reply, outputs })
+        Client::execute(self, kernel_id, code, cell_id, session_id)
+    }
+}
+
+/// `DefaultJupyterClient` IS a transport (delegating to its inner one), so it gets the
+/// full composite [`Client`] port for free.
+impl<T: ClientTransport> ClientTransport for DefaultJupyterClient<T> {
+    fn create_session(&self, req: CreateSessionRequest) -> Result<SessionModel, ClientError> {
+        self.transport.create_session(req)
+    }
+    fn get_session(&self, id: &str) -> Result<SessionModel, ClientError> {
+        self.transport.get_session(id)
+    }
+    fn list_sessions(&self) -> Result<Vec<SessionModel>, ClientError> {
+        self.transport.list_sessions()
+    }
+    fn update_session(
+        &self,
+        id: &str,
+        patch: PatchSessionRequest,
+    ) -> Result<SessionModel, ClientError> {
+        self.transport.update_session(id, patch)
+    }
+    fn delete_session(&self, id: &str) -> Result<(), ClientError> {
+        self.transport.delete_session(id)
+    }
+    fn get_contents(&self, path: &str, content: bool) -> Result<ContentModel, ClientError> {
+        self.transport.get_contents(path, content)
+    }
+    fn save_contents(&self, path: &str, model: ContentModel) -> Result<ContentModel, ClientError> {
+        self.transport.save_contents(path, model)
+    }
+    fn create_untitled(
+        &self,
+        path: &str,
+        ext: Option<&str>,
+        file_type: Option<&str>,
+    ) -> Result<ContentModel, ClientError> {
+        self.transport.create_untitled(path, ext, file_type)
+    }
+    fn rename_contents(&self, old_path: &str, new_path: &str) -> Result<ContentModel, ClientError> {
+        self.transport.rename_contents(old_path, new_path)
+    }
+    fn delete_contents(&self, path: &str) -> Result<(), ClientError> {
+        self.transport.delete_contents(path)
+    }
+    fn create_checkpoint(&self, path: &str) -> Result<Checkpoint, ClientError> {
+        self.transport.create_checkpoint(path)
+    }
+    fn list_kernel_specs(&self) -> Result<Vec<KernelSpec>, ClientError> {
+        self.transport.list_kernel_specs()
+    }
+    fn start_kernel(&self, name: &str) -> Result<KernelModel, ClientError> {
+        self.transport.start_kernel(name)
+    }
+    fn list_kernels(&self) -> Result<Vec<KernelModel>, ClientError> {
+        self.transport.list_kernels()
+    }
+    fn interrupt_kernel(&self, id: &str) -> Result<(), ClientError> {
+        self.transport.interrupt_kernel(id)
+    }
+    fn shutdown_kernel(&self, id: &str) -> Result<(), ClientError> {
+        self.transport.shutdown_kernel(id)
+    }
+    fn connect(&self, kernel_id: &str) -> Result<KernelChannelBus, ClientError> {
+        self.transport.connect(kernel_id)
+    }
+    fn send(&self, kernel_id: &str, msg: Message) -> Result<(), ClientError> {
+        self.transport.send(kernel_id, msg)
+    }
+    fn dispatch(
+        &self,
+        kernel_id: &str,
+        msg: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<Option<Message>, ClientError> {
+        self.transport.dispatch(kernel_id, msg, ctx)
+    }
+    fn dispatch_pending(
+        &self,
+        kernel_id: &str,
+        ctx: &ExecutionContext,
+    ) -> Result<Option<Message>, ClientError> {
+        self.transport.dispatch_pending(kernel_id, ctx)
+    }
+}
+
+impl<T: ClientTransport> Client for DefaultJupyterClient<T> {
+    fn session(&self) -> &str {
+        &self.session
+    }
+
+    fn username(&self) -> &str {
+        &self.username
     }
 }

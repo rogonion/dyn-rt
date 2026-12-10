@@ -1,5 +1,3 @@
-//! jupyter-server application, split by subdomain (ADR 0019).
+//! jupyter-server application layer (ADR 0019/0024): see `application/server/`.
 
 pub mod server;
-
-pub use server::*;

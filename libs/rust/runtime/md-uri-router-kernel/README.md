@@ -307,13 +307,13 @@ downstream kernels, and the composition helper.
 
 ### `compose_in_process_server`
 
-- represents: wires the two together — builds the `InProcessServer` with the provisioner, then sets the `ServerKernelRouter` over the server's kernel manager as the provisioner's router
+- represents: wires the two together — builds the `DefaultJupyterServer` with the provisioner, then sets the `ServerKernelRouter` over the server's kernel manager as the provisioner's router
 
 #### example(s)
 
 ```rust
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::ServerError;
 use dyn_rt_jupyter_server::domain::server::{
@@ -378,7 +378,7 @@ provisioner
     .unwrap();
 
 let server = compose_in_process_server(provisioner);
-let client = JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
 
 // a session on an empty notebook boots the "dynrt" router kernel by default
 client

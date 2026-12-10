@@ -8,7 +8,7 @@ use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_reflect::EntityMap;
 
 use super::models::{
-    Checkpoint, ContentModel, CreateSessionRequest, KernelInfo, KernelModel, KernelSpec,
+    Checkpoint, Content, ContentModel, CreateSessionRequest, KernelInfo, KernelModel, KernelSpec,
     PatchSessionRequest, SessionModel,
 };
 use crate::error::ServerError;
@@ -110,6 +110,63 @@ pub trait KernelManager {
     fn shutdown_kernel(&self, id: &str) -> Result<(), ServerError>;
     /// Pairs a client→kernel request sender with the kernel's broadcast stream.
     fn connect_channels(&self, id: &str) -> Result<KernelChannelBus, ServerError>;
+
+    /// Handles one client message for a kernel: dispatches to the backend with
+    /// busy/idle wrapping, broadcasts iopub messages to channel listeners, and
+    /// returns the shell/control reply.
+    fn dispatch(
+        &self,
+        kernel_id: &str,
+        msg: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError>;
+}
+
+/// PORT (composite, ADR 0024): what it means to BE a jupyter server — all five
+/// role ports at once, plus the composed cross-role operations as default
+/// methods. The role ports above remain separate (each is implementable and
+/// testable alone); this trait only bundles them, so any server (the
+/// in-process one today, a ZMQ/WS adapter later) is one `impl Server for X {}`
+/// away from being a full server.
+pub trait Server: KernelProvisioner + KernelManager + SessionManager + ContentsService {
+    /// Composed REST flow (`POST /api/sessions`): pulls the notebook from
+    /// contents for its metadata, then creates-or-gets the session.
+    fn open_notebook_session(
+        &self,
+        path: &str,
+        kernel_name: Option<String>,
+    ) -> Result<SessionModel, ServerError> {
+        let model = ContentsService::get(self, path, true)?;
+        let notebook_metadata = match &model.content {
+            Content::Notebook(notebook) => notebook.metadata().cloned(),
+            _ => None,
+        };
+        SessionManager::create_or_get(
+            self,
+            CreateSessionRequest {
+                path: path.to_string(),
+                kernel_name,
+                notebook_metadata,
+            },
+        )
+    }
+
+    /// Composed WS flow: handle one client message for a kernel (dispatch +
+    /// busy/idle wrapping + broadcasts + reply).
+    fn handle(
+        &self,
+        kernel_id: &str,
+        msg: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        self.dispatch(kernel_id, msg, ctx)
+    }
+
+    /// Composed: connect a client channel to a kernel
+    /// (WS `/api/kernels/{id}/channels`).
+    fn connect(&self, kernel_id: &str) -> Result<KernelChannelBus, ServerError> {
+        self.connect_channels(kernel_id)
+    }
 }
 
 /// The two ends of a client↔kernel channel connection (in-process: std mpsc).

@@ -1,6 +1,6 @@
 //! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009):
 //! KeyRouterProvisioner spec/launch + register_on + wire_router, and full
-//! end-to-end flows: JupyterClient -> InProcessServer -> md-uri-router (dynrt)
+//! end-to-end flows: DefaultJupyterClient -> DefaultJupyterServer -> md-uri-router (dynrt)
 //! -> key-router-kernel (middleware) -> back to dynrt -> rust-fn-kernel (leaf)
 //! executing the resolved invoke directive — once with a jsonpath key, once
 //! with a plain hashmap key.
@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
 use dyn_rt_key_router_kernel::adapters::kernel::{
@@ -50,7 +50,7 @@ macro_rules! case {
 fn e2e_stack(
     lookups: LookupRegistry,
 ) -> (
-    JupyterClient<InProcessTransport>,
+    DefaultJupyterClient<InProcessTransport>,
     dyn_rt_jupyter_server::domain::server::SessionModel,
 ) {
     let router_provisioner = MdUriRouterKernelProvisioner::new();
@@ -63,7 +63,8 @@ fn e2e_stack(
     );
     let server = compose_in_process_server(router_provisioner);
     wire_router(&server, &kr_provisioner);
-    let client = JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+    let client =
+        DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
     client
         .save_contents(
             "demo.ipynb",

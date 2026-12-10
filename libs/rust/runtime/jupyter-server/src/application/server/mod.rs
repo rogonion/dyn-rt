@@ -1,12 +1,5 @@
-//! jupyter-server application, server subdomain (ADR 0019): default in-process
-//! implementations of the ports + message dispatch.
-
-pub mod contents;
-pub mod dispatch;
-pub mod kernel_manager;
-pub mod sessions;
-
-pub use contents::*;
-pub use dispatch::*;
-pub use kernel_manager::*;
-pub use sessions::*;
+//! jupyter-server application, server subdomain (ADR 0019/0024): the use-case
+//! layer is now the domain ports' default methods (see the composite `Server`
+//! port in `domain/server/ports.rs`); the concrete default implementations
+//! (contents store, kernel manager, session manager, dispatch) live in
+//! `adapters/server/` as the default adapters.

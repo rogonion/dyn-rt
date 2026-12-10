@@ -5,7 +5,7 @@ use crate::common::testdata;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::application::validate_notebook;
 use dyn_rt_jupyter_protocol::domain::{NotebookCodec, nb};
-use dyn_rt_jupyter_server::application::server::{InMemoryContentsService, empty_notebook};
+use dyn_rt_jupyter_server::adapters::server::{InMemoryContentsService, empty_notebook};
 use dyn_rt_jupyter_server::domain::server::{Content, ContentsService};
 use dyn_rt_test_support::{TestReport, new_test_title};
 

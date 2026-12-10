@@ -1,0 +1,61 @@
+# ADR 0024 — Composite `Server` / `Client` ports; default implementations are adapters named `Default*`
+
+## Status
+
+Accepted (implemented in `libs/rust/runtime/jupyter-server` and
+`libs/rust/runtime/jupyter-client`, branch `jupyter-server`).
+
+## Context
+
+ADR 0019 modeled the jupyter server as five separate role ports
+(`KernelProvisioner`, `KernelManager`, `SessionManager`, `ContentsService`,
+`KernelBackend`) with concrete default implementations in the application
+layer, and the client as a `ClientTransport` port with a concrete
+`JupyterClient<T>`. Two gaps: (1) "what it means to BE a server/client" existed
+only as concrete structs, so a second server (ZMQ/WS) or client (wire) would
+re-implement the composition instead of implementing a port; (2) the default
+implementations sat in `application/`, blurring "use case" from "default
+adapter".
+
+## Decision
+
+1. **Composite ports (supertraits — the role ports are NOT merged)**:
+   - jupyter-server `domain/server/ports.rs` gains
+     `trait Server: KernelProvisioner + KernelManager + SessionManager + ContentsService`
+     with composed default methods: `open_notebook_session(path, kernel_name)`
+     (contents → session flow), `handle(kernel_id, msg, ctx)` (dispatch +
+     busy/idle + broadcasts), `connect(kernel_id)`.
+     `KernelManager` gains `dispatch(kernel_id, msg, ctx)` as a port method
+     (moved up from the default adapter).
+   - jupyter-client `domain/client/ports.rs` gains
+     `trait Client: ClientTransport` with required `session()` / `username()`
+     (envelope identity) and default methods `ctx`, `open_session`,
+     `kernel_info`, `execute(...) -> ExecuteOutcome`. `ExecuteOutcome` moves to
+     the domain.
+     Each role port remains separately implementable and testable; the composite
+     only bundles them, so any new server/client is one `impl Server/Client for X {}`
+     away from the full composed behavior.
+2. **Default implementations are adapters named `Default*`**:
+   - jupyter-server's `application/server/*` (contents store, kernel manager,
+     session manager, dispatch) move to `adapters/server/*`; the composed
+     in-process server is renamed `InProcessServer` → **`DefaultJupyterServer`**
+     and implements all five role ports (delegating) plus `Server`.
+   - jupyter-client's `JupyterClient<T>` is renamed **`DefaultJupyterClient<T>`**:
+     it implements `ClientTransport` (delegating to its inner transport) and
+     `Client`, keeping thin inherent wrappers for the high-level ops so existing
+     call sites are unchanged. The in-process transport stays
+     `adapters/client/inprocess.rs` (`InProcessTransport`).
+   - The same convention applies to the kernels later: `DefaultFnKernel`, etc. —
+     each kernel crate will also define its OWN port ("what it takes to be a
+     uri/fn/key kernel") that users can override, rather than one umbrella port.
+3. Tests drive the ports generically (`fn drive<S: Server>(…)`,
+   `fn drive<C: Client>(…)`) to pin that the composites work for ANY impl.
+
+## Consequences
+
+- New servers/clients plug in at the port level and inherit the composed
+  flows; the in-process ones are just the default adapters.
+- `Default*` names make "port vs default implementation" visible in types.
+- Call-site churn from the renames is mechanical (type names + module paths);
+  crate-root re-exports keep `dyn_rt_jupyter_server::DefaultJupyterServer` /
+  `dyn_rt_jupyter_client::DefaultJupyterClient` stable.

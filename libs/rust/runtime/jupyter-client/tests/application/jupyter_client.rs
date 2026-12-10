@@ -1,14 +1,34 @@
 //! Data-driven suite for src/application/client/mod.rs (ADR 0004/0009):
-//! JupyterClient high-level calls over the in-process transport.
+//! DefaultJupyterClient high-level calls over the in-process transport.
 
 use crate::common::{StubProvisioner, testdata};
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
+use dyn_rt_jupyter_client::domain::client::Client;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::{NotebookCodec, msg};
-use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
 use dyn_rt_test_support::{TestReport, new_test_title};
+
+/// Drives a client through the COMPOSITE `Client` port only — proving any
+/// `C: Client` gets the high-level flows (open_session + execute).
+fn drive_via_client_port<C: Client>(client: &C) -> String {
+    let session = client.open_session("demo.ipynb", None).unwrap();
+    let outcome = client
+        .execute(&session.kernel.id, "# hi", "cell-1", &session.id)
+        .unwrap();
+    format!(
+        "{}|{}|{}",
+        session.kernel.name,
+        outcome.reply.envelope.header.msg_type,
+        outcome
+            .outputs
+            .iter()
+            .filter(|m| m.envelope.header.msg_type == msg::STREAM)
+            .count()
+    )
+}
 
 struct Case {
     test_title: Option<String>,
@@ -26,10 +46,10 @@ macro_rules! case {
     };
 }
 
-fn client_with_notebook() -> JupyterClient<InProcessTransport> {
-    let server = InProcessServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
+fn client_with_notebook() -> DefaultJupyterClient<InProcessTransport> {
+    let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
     let transport = InProcessTransport::new(server);
-    let client = JupyterClient::new(transport, "client-session", "tester");
+    let client = DefaultJupyterClient::new(transport, "client-session", "tester");
     let codec = SerdeJsonNotebookCodec;
     let nb = codec.from_json(&testdata("kitchen-sink.ipynb")).unwrap();
     client
@@ -150,10 +170,18 @@ fn client_cases() {
             "true|execute_request",
             test_title = "close_session removes the session"
         ),
+        case!(
+            || {
+                let client = client_with_notebook();
+                drive_via_client_port(&client)
+            },
+            "dynrt|execute_reply|1",
+            test_title = "composite Client port: open_session + execute drive any C: Client (stub kernel streamed once)"
+        ),
     ];
     let mut report = TestReport::new(
         "client_cases",
-        "jupyter-client application client: JupyterClient over InProcessTransport (src/application/client/mod.rs)",
+        "jupyter-client application client: DefaultJupyterClient over InProcessTransport (src/application/client/mod.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

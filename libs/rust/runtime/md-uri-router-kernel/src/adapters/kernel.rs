@@ -18,8 +18,8 @@
 use std::sync::{Arc, Mutex};
 
 use dyn_rt_jupyter_protocol::domain::Message;
-use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
-use dyn_rt_jupyter_server::application::server::DefaultKernelManager;
+use dyn_rt_jupyter_server::adapters::server::DefaultKernelManager;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelProvisioner, KernelReply, KernelSpec,
 };
@@ -187,11 +187,13 @@ impl KernelProvisioner for MdUriRouterKernelProvisioner {
     }
 }
 
-/// Builds an [`InProcessServer`] whose provisioner serves the `dynrt`
+/// Builds an [`DefaultJupyterServer`] whose provisioner serves the `dynrt`
 /// md-uri-router-kernel proxy plus any specs registered on `provisioner`, with
 /// the router wired.
-pub fn compose_in_process_server(provisioner: MdUriRouterKernelProvisioner) -> InProcessServer {
-    let server = InProcessServer::new(Box::new(provisioner.clone()));
+pub fn compose_in_process_server(
+    provisioner: MdUriRouterKernelProvisioner,
+) -> DefaultJupyterServer {
+    let server = DefaultJupyterServer::new(Box::new(provisioner.clone()));
     provisioner.set_router(Arc::new(ServerKernelRouter::new(server.kernels.clone())));
     server
 }

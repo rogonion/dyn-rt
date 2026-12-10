@@ -1,12 +1,12 @@
 //! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009): the
 //! ServerKernelRouter + MdUriRouterKernelProvisioner (registry seeding from
-//! spec metadata), and a full end-to-end flow — JupyterClient -> InProcessServer
+//! spec metadata), and a full end-to-end flow — DefaultJupyterClient -> DefaultJupyterServer
 //! -> MdUriRouterKernel (proxy) -> downstream server kernel (echo) — proving
 //! proxied kernels are ordinary server kernels and that a uri-pattern-registered
 //! spec is routed by the first directive's URI alone.
 
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::JupyterClient;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner, KernelSpec};
@@ -56,10 +56,10 @@ fn provisioner() -> MdUriRouterKernelProvisioner {
     provisioner
 }
 
-fn client_with_notebook(fixture: &str, path: &str) -> JupyterClient<InProcessTransport> {
+fn client_with_notebook(fixture: &str, path: &str) -> DefaultJupyterClient<InProcessTransport> {
     let server = compose_in_process_server(provisioner());
     let transport = InProcessTransport::new(server);
-    let client = JupyterClient::new(transport, "client-session", "tester");
+    let client = DefaultJupyterClient::new(transport, "client-session", "tester");
     let codec = SerdeJsonNotebookCodec;
     let nb = codec
         .from_json(&md_uri_router_kernel_fixture(fixture))
@@ -234,7 +234,7 @@ fn end_to_end_cases() {
     ];
     let mut report = TestReport::new(
         "end_to_end_cases",
-        "md-uri-router-kernel adapters kernel: JupyterClient -> InProcessServer -> router -> echo (src/adapters/kernel.rs)",
+        "md-uri-router-kernel adapters kernel: DefaultJupyterClient -> DefaultJupyterServer -> router -> echo (src/adapters/kernel.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

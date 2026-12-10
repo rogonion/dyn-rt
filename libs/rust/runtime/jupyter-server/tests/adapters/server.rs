@@ -1,12 +1,12 @@
 //! Data-driven suite for src/adapters/server/inprocess.rs (ADR 0004/0009):
-//! the composed InProcessServer — full protocol flow: contents save -> session
+//! the composed DefaultJupyterServer — full protocol flow: contents save -> session
 //! create -> channel connect -> execute_request -> busy/stream/idle on the
 //! channel + execute_reply.
 
 use crate::common::{StubProvisioner, execute_request, test_ctx, testdata};
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::{Channel, NotebookCodec, msg};
-use dyn_rt_jupyter_server::adapters::server::inprocess::InProcessServer;
+use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Content, ContentModel, ContentsService, CreateSessionRequest, KernelManager, SessionManager,
 };
@@ -28,8 +28,8 @@ macro_rules! case {
     };
 }
 
-fn server_with_kitchen_sink() -> (InProcessServer, String) {
-    let server = InProcessServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
+fn server_with_kitchen_sink() -> (DefaultJupyterServer, String) {
+    let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
     let codec = SerdeJsonNotebookCodec;
     let nb = codec.from_json(&testdata("kitchen-sink.ipynb")).unwrap();
     server
@@ -159,7 +159,7 @@ fn inprocess_server_cases() {
     ];
     let mut report = TestReport::new(
         "inprocess_server_cases",
-        "jupyter-server adapter inprocess: composed InProcessServer full flow (src/adapters/server/inprocess.rs)",
+        "jupyter-server adapter inprocess: composed DefaultJupyterServer full flow (src/adapters/server/inprocess.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
