@@ -32,7 +32,7 @@ port — both implement the server's `KernelBackend`):
   it on, typically back to the `dynrt` router for the next hop. The stamp chain
   (`?chain=…`) is their loop guard and record of the middleware path.
   `dyn-rt-md-uri-router-kernel` is the canonical middleware (routing by URI
-  pattern); `jsonpath-router-kernel` (planned) is another (reference
+  pattern); `key-router-kernel` is another (key-based reference
   resolution).
 - **endpoint (leaf) kernels** execute the cell and produce the outputs:
   `execute_result` / `error` iopub broadcasts + the `execute_reply`. They never

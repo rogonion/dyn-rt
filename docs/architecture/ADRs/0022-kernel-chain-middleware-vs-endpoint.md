@@ -42,7 +42,7 @@ so proxied kernels and session-bound kernels are indistinguishable downstream.
    like session-bound ones. The server itself stays URI-agnostic.
 4. **Re-entrancy**: `dispatch` checks a kernel out of the manager's registry
    for the duration of `handle`, so a middleware routing back to its own spec
-   name (e.g. jsonpath-router-kernel → `dynrt`) would find it missing.
+   name (e.g. key-router-kernel → `dynrt`) would find it missing.
    `kernel_id_for_name` therefore starts a FRESH kernel instance when the
    named one is currently checked out; the stamp chain remains the loop guard.
 5. **The first two non-router kernels**:
@@ -54,15 +54,16 @@ so proxied kernels and session-bound kernels are indistinguishable downstream.
      `registry()` so programs manage it after launch; `register_on` plugs the
      spec into the router provisioner (its `uri_patterns` metadata seeds the
      `UriKernelRegistry`).
-   - `jsonpath-router-kernel` (`dyn-rt-jsonpath-router-kernel`, spec
-     `jsonpath-router`) — middleware. One op,
-     `dynrt://jsonpath-router-kernel/lookup` with body `key = "<jsonpath>"`;
-     the key is resolved against a shared `JsonPathRegistry<ResolvedDirective>`
-     (lineage/score matching), the resolved directive is injected into the cell
-     as a new UN-stamped fence, and the cell goes back to `dynrt` for the next
-     hop. This replaces the old reference-router/reference-provider pair (no
-     ReferenceProvider port, no `reference_db_type` dispatch — the jsonpath IS
-     the address); those crates are deleted.
+   - `key-router-kernel` (`dyn-rt-key-router-kernel`, spec `key-router`) —
+     middleware. One op, `dynrt://key-router-kernel/lookup` with body
+     `key = <any hashable value>` + optional `type = "<processor>"`; the key is
+     resolved against a shared `KeyRegistry` of `LookupKey ->
+ResolvedDirective` using the named lookup processor (ADR 0023), the
+     resolved directive is injected into the cell as a new UN-stamped fence,
+     and the cell goes back to `dynrt` for the next hop. This replaces the old
+     reference-router/reference-provider pair (no ReferenceProvider port, no
+     `reference_db_type` dispatch — the key IS the address, whatever its
+     kind); those crates are deleted.
 6. Kernels declare `uri_patterns` (and `formats`) in their kernelspec metadata;
    `register_on` seeds the shared router registry from it, so a kernel is
    reachable BOTH proxied through `dynrt` AND bound directly by a session.
@@ -71,7 +72,7 @@ so proxied kernels and session-bound kernels are indistinguishable downstream.
 
 - A notebook bound to `dynrt` routes every directive hop by hop:
   `client → dynrt (stamp) → target kernel`; middleware chains compose
-  (`dynrt → jsonpath-router (inject) → dynrt → rust-fn (execute)`), all inside
+  (`dynrt → key-router (inject) → dynrt → rust-fn (execute)`), all inside
   one code cell, with the stamp chain preventing loops.
 - Kernels written once work both proxied and direct — no proxy-aware code.
 - Middleware errors surface in-band (`error` broadcast + `status: "error"`

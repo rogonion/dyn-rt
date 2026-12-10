@@ -43,7 +43,7 @@ authority = handler domain, path = op, query/fragment = data.
    behind cargo features (`toml` default, `json`, `yaml`).
 5. Kernels declare the URIs they answer to. The dyn-rt vocabulary uses the
    `dynrt://` scheme (`dynrt://rust-fn-kernel/invoke`,
-   `dynrt://jsonpath-router-kernel/lookup`, …), but any absolute URI is a
+   `dynrt://key-router-kernel/lookup`, …), but any absolute URI is a
    valid directive tag — routing decides what to do with it (ADR 0022).
 
 ## Consequences
