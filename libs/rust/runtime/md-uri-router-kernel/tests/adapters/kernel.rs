@@ -1,7 +1,7 @@
 //! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009): the
 //! ServerKernelRouter + MdUriRouterKernelProvisioner (registry seeding from
 //! spec metadata), and a full end-to-end flow — DefaultJupyterClient -> DefaultJupyterServer
-//! -> MdUriRouterKernel (proxy) -> downstream server kernel (echo) — proving
+//! -> DefaultMdUriRouterKernel (proxy) -> downstream server kernel (echo) — proving
 //! proxied kernels are ordinary server kernels and that a uri-pattern-registered
 //! spec is routed by the first directive's URI alone.
 

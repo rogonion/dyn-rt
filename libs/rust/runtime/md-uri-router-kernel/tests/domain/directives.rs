@@ -1,4 +1,4 @@
-//! Data-driven suite for src/application/kernel/directives.rs (ADR 0004/0009):
+//! Data-driven suite for src/domain/directives.rs (ADR 0004/0009):
 //! extraction, stamp building/reading, first-un-stamped selection, AST stamp
 //! insertion + re-render, and strip_stamped. Fixtures live in
 //! `libs/testdata/md-uri-router-kernel/` (ADR 0004 tier 2).
@@ -6,7 +6,7 @@
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
 use dyn_rt_md_directive::application::extract;
 use dyn_rt_md_directive::domain::same_target;
-use dyn_rt_md_uri_router_kernel::application::kernel::{
+use dyn_rt_md_uri_router_kernel::domain::directives::{
     all_stamped, extract_cell, first_unstamped, insert_stamp, render_cell, stamp_chains,
     stamp_directive, stamp_targets, stamped_directives, stamped_matching, strip_stamped, unstamped,
     unstamped_matching,
@@ -98,7 +98,7 @@ fn extraction_cases() {
     ];
     let mut report = TestReport::new(
         "extraction_cases",
-        "md-uri-router-kernel application: extract_cell over ipynb fixtures (src/application/kernel/directives.rs)",
+        "md-uri-router-kernel domain: extract_cell over ipynb fixtures (src/domain/directives.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
@@ -368,7 +368,7 @@ fn stamp_cases() {
     ];
     let mut report = TestReport::new(
         "stamp_cases",
-        "md-uri-router-kernel application: stamp build/insert/read/strip (src/application/kernel/directives.rs)",
+        "md-uri-router-kernel domain: stamp build/insert/read/strip (src/domain/directives.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

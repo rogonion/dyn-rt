@@ -19,7 +19,7 @@ use dyn_rt_jupyter_server::domain::server::{
 };
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_md_directive::application::extract;
-use dyn_rt_md_uri_router_kernel::application::kernel::KERNEL_SPEC_NAME;
+use dyn_rt_md_uri_router_kernel::KERNEL_SPEC_NAME;
 use dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 

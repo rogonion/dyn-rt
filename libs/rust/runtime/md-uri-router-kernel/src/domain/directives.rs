@@ -1,9 +1,13 @@
-//! Directive extraction and the in-band stamp helpers (ADR 0018): building the
-//! stamp directive, reading stamps back (targets / chains), finding the first
-//! UN-stamped directive (the routing target), inserting the stamp into the AST
-//! right next to that directive (html-comment boundary + stamp fence),
-//! re-rendering the cell, and stripping stamped sections for downstream
-//! kernels that do not care about routing.
+//! md-uri-router-kernel domain, directives (ADR 0018): directive extraction and
+//! the in-band stamp helpers — building the stamp directive, reading stamps back
+//! (targets / chains), finding the first UN-stamped directive (the routing
+//! target), inserting the stamp into the AST right next to that directive
+//! (html-comment boundary + stamp fence), re-rendering the cell, and stripping
+//! stamped sections for downstream kernels that do not care about routing.
+//!
+//! These are domain-level because the composite [`crate::domain::kernel::UriRouterKernel`]
+//! port's default `route_cell` flow drives them; the generic directive
+//! machinery (absolute-URI-tagged fenced blocks) lives in `dyn-rt-md-directive`.
 
 use dyn_rt_comrak_markdown::domain::MarkdownParser;
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode, NodeCodeBlock, NodeHtmlBlock, NodeValue};

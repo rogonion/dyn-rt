@@ -11,11 +11,11 @@ config.
 
 Features:
 
-- a pure-proxy `KernelBackend` (`MdUriRouterKernel`, spec name `dynrt`) over two ports: `KernelRouter` (kernel name → downstream dispatch) and `UriKernelRegistry` (pattern+format → kernel)
+- a composite domain port `UriRouterKernel` (ADR 0024) defining what it means to BE a router kernel: a middleware `KernelBackend` (spec name `dynrt`) bundling the two role ports — `KernelRouter` (kernel name → downstream dispatch) and `UriKernelRegistry` (pattern+format → kernel) — with the whole routing flow as the port's default `route_cell` method
+- the DEFAULT adapters: `DefaultMdUriRouterKernel` (the pure proxy) and `PatternUriKernelRegistry` (uri-matcher patterns + format tokens, XOR within a dimension, AND across dimensions, first match wins, registration order)
 - in-band stamping: `dynrt://md-uri-router-kernel/proxied-by?chain=…&target=…` wrapped in `<!--dynrt-stamp-start/end-->` — multi-hop cells route the next un-stamped directive on the way back; only when ALL directives are stamped is there nothing left to route (loop guard)
-- the default `PatternUriKernelRegistry`: uri-matcher patterns + format tokens, XOR within a dimension, AND across dimensions, first match wins, registration order
-- directive helper HOFs over a cell: `extract_cell`, `first_unstamped`, `unstamped(_matching)`, `stamped_directives(_matching)`, `stamp_directive`, `insert_stamp`, `render_cell`, `strip_stamped`, … (`StampedDirective.index` = the vec index, the occurrence identity for duplicate uri+format tags)
-- server adapters: `ServerKernelRouter` (the `KernelRouter` over `DefaultKernelManager` — downstream kernels are ordinary server kernels), `MdUriRouterKernelProvisioner` (launches the `dynrt` proxy + registered downstream specs), `compose_in_process_server`
+- directive helper HOFs over a cell (`src/domain/directives.rs`): `extract_cell`, `first_unstamped`, `unstamped(_matching)`, `stamped_directives(_matching)`, `stamp_directive`, `insert_stamp`, `render_cell`, `strip_stamped`, … (`StampedDirective.index` = the vec index, the occurrence identity for duplicate uri+format tags)
+- server adapters (`src/adapters/kernel/`): `ServerKernelRouter` (the `KernelRouter` over `DefaultKernelManager` — downstream kernels are ordinary server kernels), `MdUriRouterKernelProvisioner` (launches the `dynrt` proxy + registered downstream specs), `compose_in_process_server`
 - an envelope-metadata cache of the parsed directives (`dynrt.directives`, feature `serde-json`) so downstream kernels need not re-parse the markdown
 
 Use cases:
@@ -48,42 +48,96 @@ kernels — session-bound or proxied identically — so the router treats them
 uniformly; only their behavior differs. This crate: pure middleware, it only
 stamps and forwards.
 
+## What it means to be a md-uri-router-kernel
+
+A md-uri-router-kernel is not one object — it is **two role ports plus a kernel
+engine**, bundled by **one composite port** (ADR 0024):
+
+```
+UriRouterKernel  (composite port: what it means to BE a router kernel)
+├── KernelRouter        kernel name → downstream dispatch
+├── UriKernelRegistry   (uri pattern, format) → kernel spec name
+└── KernelBackend       the kernel engine (info / handle / interrupt / shutdown)
+```
+
+Each part, what it does, and where its full example lives:
+
+### 1. `KernelRouter` — the downstream dispatch port
+
+- does: `route(kernel_name, message, ctx) -> KernelReply` — start-or-get the
+  running kernel of that spec and dispatch the message exactly like a
+  session-bound kernel, so the downstream cannot tell it was proxied.
+- default: [`ServerKernelRouter`](#serverkernelrouter) over the server's
+  `DefaultKernelManager::dispatch_by_name`.
+
+### 2. `UriKernelRegistry` — pattern + format → kernel resolution
+
+- does: `register(uri_patterns, formats, kernel)` (at least one dimension),
+  `find(uri, format) -> Option<kernel spec name>`. Matching: XOR within a
+  dimension, AND across dimensions; first matching entry wins.
+- default: [`PatternUriKernelRegistry`](#patternurikernelregistry)
+  (uri-matcher patterns via `dyn-rt-uri-matcher` + format tokens).
+
+### 3. `KernelBackend` — the kernel engine (shared with every kernel crate)
+
+- methods: `info()`, `handle(request, ctx) -> KernelReply { reply, broadcasts }`,
+  `interrupt()`, `shutdown(restart)`. The composite port's default
+  `route_cell` drives one `execute_request` through the routing flow.
+
+### 4. `UriRouterKernel` — the composite port that bundles 1–3
+
+- `trait UriRouterKernel: KernelBackend` with accessors `router()`,
+  `registry()`, `instance_id()`, `parser()`, a hook `on_forwarded(..)`, and
+  the default method `route_cell(request, ctx)` — the whole routing flow:
+  parse the cell → first UN-stamped directive → resolve via the registry
+  (self-route refused) → stamp in-band → re-render → `on_forwarded` hook →
+  forward the original message through the router. Any type implementing the
+  role ports + `KernelBackend` gets the flow with
+  `impl UriRouterKernel for X { .. }` — that is the whole point: a custom
+  router (different transport, extra middleware behavior) implements the same
+  port and is a full router kernel.
+- default adapter: [`DefaultMdUriRouterKernel`](#defaultmdurirouterkernel)
+  in `src/adapters/kernel/default.rs`.
+
 ## Contents
 
 - [Kernel classification: middleware vs endpoint](#kernel-classification-middleware-vs-endpoint)
+- [What it means to be a md-uri-router-kernel](#what-it-means-to-be-a-md-uri-router-kernel)
 - [dyn-rt-md-uri-router-kernel](#dyn-rt-md-uri-router-kernel)
   - [Contents](#contents)
   - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
   - [Routing syntax added to the markdown: the stamp](#routing-syntax-added-to-the-markdown-the-stamp)
   - [`src/domain/kernel.rs`](#srcdomainkernelrs)
     - [`STAMP_URI`, `stamp_uri`, `STAMP_START_COMMENT`, `STAMP_END_COMMENT`, `DIRECTIVES_CACHE_KEY`](#stamp_uri-stamp_uri-stamp_start_comment-stamp_end_comment-directives_cache_key)
+    - [`KERNEL_SPEC_NAME`](#kernel_spec_name)
     - [`UriKernelRegistry` (port)](#urikernelregistry-port)
     - [`KernelRouter` (port)](#kernelrouter-port)
+    - [`UriRouterKernel` (composite port, ADR 0024)](#urirouterkernel-composite-port-adr-0024)
       - [example(s)](#examples)
-  - [`src/adapters/kernel.rs`](#srcadapterskernelrs)
-    - [`ServerKernelRouter`](#serverkernelrouter)
-    - [`MdUriRouterKernelProvisioner`](#mdurirouterkernelprovisioner)
-    - [`compose_in_process_server`](#compose_in_process_server)
-      - [example(s)](#examples-1)
-  - [`src/adapters/envelope_cache.rs`](#srcadaptersenvelope_cachers)
-    - [`cache_directives` / `cached_directives`](#cache_directives--cached_directives)
-      - [example(s)](#examples-2)
-  - [`src/application/kernel/directives.rs`](#srcapplicationkerneldirectivesrs)
+  - [`src/domain/directives.rs`](#srcdomaindirectivesrs)
     - [`extract_cell`](#extract_cell)
     - [`stamp_directive`](#stamp_directive)
     - [stamp queries](#stamp-queries)
     - [AST surgery](#ast-surgery)
+      - [example(s)](#examples-1)
+  - [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs)
+    - [`ServerKernelRouter`](#serverkernelrouter)
+    - [`MdUriRouterKernelProvisioner`](#mdurirouterkernelprovisioner)
+    - [`compose_in_process_server`](#compose_in_process_server)
+      - [example(s)](#examples-2)
+  - [`src/adapters/kernel/default.rs`](#srcadapterskerneldefaultrs)
+    - [`DefaultMdUriRouterKernel`](#defaultmdurirouterkernel)
       - [example(s)](#examples-3)
-  - [`src/application/kernel/pattern_uri_kernel_registry.rs`](#srcapplicationkernelpattern_uri_kernel_registryrs)
+  - [`src/adapters/kernel/pattern_registry.rs`](#srcadapterskernelpattern_registryrs)
     - [`PatternUriKernelRegistry`](#patternurikernelregistry)
       - [example(s)](#examples-4)
-  - [`src/application/kernel/md_uri_router_kernel.rs`](#srcapplicationkernelmd_uri_router_kernelrs)
-    - [`KERNEL_SPEC_NAME`](#kernel_spec_name)
-    - [`MdUriRouterKernel`](#mdurirouterkernel)
+  - [`src/adapters/envelope_cache.rs`](#srcadaptersenvelope_cachers)
+    - [`cache_directives` / `cached_directives`](#cache_directives--cached_directives)
       - [example(s)](#examples-5)
   - [`src/error.rs`](#srcerrorrs)
     - [`MdUriRouterKernelError`](#mdurirouterkernelerror)
       - [example(s)](#examples-6)
+  - [Setting up a router kernel, step by step](#setting-up-a-router-kernel-step-by-step)
 
 ## Directives in code cells (`dyn-rt-md-directive`)
 
@@ -118,7 +172,7 @@ value = 20
 
 ```rust
 use dyn_rt_md_directive::application::extract;
-use dyn_rt_md_uri_router_kernel::application::kernel::{first_unstamped, stamp_directives, unstamped};
+use dyn_rt_md_uri_router_kernel::domain::directives::{first_unstamped, stamp_directives, unstamped};
 
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let cell = format!(
@@ -213,7 +267,7 @@ Processing expectations (what the router does with a cell it receives):
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_comrak_markdown::application::parse;
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
-use dyn_rt_md_uri_router_kernel::application::kernel::{
+use dyn_rt_md_uri_router_kernel::domain::directives::{
     all_stamped, extract_cell, first_unstamped, insert_stamp, render_cell, stamp_directive,
     stamped_directives,
 };
@@ -256,24 +310,14 @@ assert!(!all_stamped(&set2));
 
 ## `src/domain/kernel.rs`
 
-The in-band stamp address/boundaries, the envelope cache key, and the two ports.
+The in-band stamp address/boundaries, the envelope cache key, the kernelspec
+name, the two role ports, and the composite `UriRouterKernel` port (ADR 0024).
 The generic directive machinery lives in `dyn-rt-md-directive`; pattern matching
 in `dyn-rt-uri-matcher`; this crate adds the routing semantics on top.
 
 ### `STAMP_URI`, `stamp_uri`, `STAMP_START_COMMENT`, `STAMP_END_COMMENT`, `DIRECTIVES_CACHE_KEY`
 
 - represent: the stamp directive's absolute-URI address (`dynrt://md-uri-router-kernel/proxied-by`, query carries `chain` + `target`), its parsed form, the html-comment boundary markers, and the envelope metadata key caching parsed directives as JSON
-
-### `UriKernelRegistry` (port)
-
-- represents: the registry mapping (uri pattern, format) pairs to kernel spec names; override-able — the router holds an `Arc<dyn UriKernelRegistry>` and exposes it
-- methods: `register(uri_patterns, formats, kernel)` (at least one dimension required), `register_uri(pattern, kernel)`, `register_format(format, kernel)`, `find(uri, format) -> Option<String>`, `len`/`is_empty`
-- matching semantics: XOR within a dimension, AND across dimensions (when both declared, both must match the SAME directive); entries tried in registration order, first match wins
-
-### `KernelRouter` (port)
-
-- represents: the server-side kernel registry the router proxies into
-- method: `route(kernel_name, message, ctx) -> KernelReply` — start-or-get the kernel of that spec and dispatch exactly like a session-bound kernel, so the downstream cannot tell it was proxied
 
 #### example(s)
 
@@ -289,9 +333,39 @@ assert_eq!(STAMP_END_COMMENT, "<!--dynrt-stamp-end-->");
 assert_eq!(DIRECTIVES_CACHE_KEY, "dynrt.directives");
 ```
 
-## `src/adapters/kernel.rs`
+### `KERNEL_SPEC_NAME`
 
-The jupyter-server adapters: the `KernelRouter` over the server's kernel
+- represents: the kernelspec name the router answers to (`"dynrt"`); routing a cell to this name is refused (`SelfRoute`) — it would recurse into the proxy
+
+### `UriKernelRegistry` (port)
+
+- represents: the registry mapping (uri pattern, format) pairs to kernel spec names; override-able — the router holds an `Arc<dyn UriKernelRegistry>` and exposes it
+- methods: `register(uri_patterns, formats, kernel)` (at least one dimension required), `register_uri(pattern, kernel)`, `register_format(format, kernel)`, `find(uri, format) -> Option<String>`, `len`/`is_empty`
+- matching semantics: XOR within a dimension, AND across dimensions (when both declared, both must match the SAME directive); entries tried in registration order, first match wins
+
+### `KernelRouter` (port)
+
+- represents: the server-side kernel registry the router proxies into
+- method: `route(kernel_name, message, ctx) -> KernelReply` — start-or-get the kernel of that spec and dispatch exactly like a session-bound kernel, so the downstream cannot tell it was proxied
+
+### `UriRouterKernel` (composite port, ADR 0024)
+
+- `trait UriRouterKernel: KernelBackend` — what it means to BE a router kernel; bundles the two role ports above without merging them, and supplies the routing flow as a default method
+- accessors: `router() -> &Arc<dyn KernelRouter>`, `registry() -> &Arc<dyn UriKernelRegistry>`, `instance_id() -> &str`, `parser() -> &dyn MarkdownParser`
+- hook: `on_forwarded(&mut forwarded, stamped_code) -> Result<(), ServerError>` — called just before routing (default no-op; the default adapter writes the `dynrt.directives` envelope cache here)
+- default method: `route_cell(request, ctx) -> Result<KernelReply, ServerError>` — parse the cell, take the FIRST UN-STAMPED directive, resolve via the registry (self-route refused), stamp it in-band, re-render, run `on_forwarded`, forward the original message through the router; `silent` requests clear the broadcasts. Any type implementing `KernelBackend` + the accessors gets this flow with `impl UriRouterKernel for X { .. }` — see the executed example in [`src/adapters/kernel/default.rs`](#srcadapterskerneldefaultrs)
+
+#### example(s)
+
+```rust
+use dyn_rt_md_uri_router_kernel::domain::kernel::KERNEL_SPEC_NAME;
+
+assert_eq!(KERNEL_SPEC_NAME, "dynrt");
+```
+
+## `src/adapters/kernel/mod.rs`
+
+The jupyter-server kernel adapters: the `KernelRouter` over the server's kernel
 manager, the provisioner that launches the `dynrt` proxy plus registered
 downstream kernels, and the composition helper.
 
@@ -420,7 +494,7 @@ Uniform for in-process (`EntityMap`) and wire (JSON metadata) transports.
 ```rust
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_md_uri_router_kernel::adapters::envelope_cache::{cache_directives, cached_directives};
-use dyn_rt_md_uri_router_kernel::application::kernel::extract_cell;
+use dyn_rt_md_uri_router_kernel::domain::directives::extract_cell;
 use dyn_rt_md_uri_router_kernel::domain::kernel::DIRECTIVES_CACHE_KEY;
 use dyn_rt_reflect::EntityMap;
 
@@ -445,7 +519,7 @@ assert_eq!(
 assert!(cached_directives(&EntityMap::new()).is_none());
 ```
 
-## `src/application/kernel/directives.rs`
+## `src/domain/directives.rs`
 
 Cell extraction and the stamp helpers: parse a code cell's markdown, find the
 first un-stamped directive, stamp it in-band, re-render, and query stamped /
@@ -482,7 +556,7 @@ occurrence identity for duplicate uri+format tags).
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_comrak_markdown::application::parse;
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
-use dyn_rt_md_uri_router_kernel::application::kernel::{
+use dyn_rt_md_uri_router_kernel::domain::directives::{
     all_stamped, extract_cell, first_unstamped, insert_stamp, render_cell, stamp_directive,
     stamped_directives, strip_stamped, unstamped, unstamped_matching,
 };
@@ -531,7 +605,7 @@ let set_dup = extract_cell(&parser, &dup).unwrap();
 assert_eq!(unstamped_matching(&set_dup, "dynrt://echo/run", "toml").count(), 2);
 ```
 
-## `src/application/kernel/pattern_uri_kernel_registry.rs`
+## `src/adapters/kernel/pattern_registry.rs`
 
 The default `UriKernelRegistry` implementation.
 
@@ -544,7 +618,7 @@ The default `UriKernelRegistry` implementation.
 #### example(s)
 
 ```rust
-use dyn_rt_md_uri_router_kernel::application::kernel::PatternUriKernelRegistry;
+use dyn_rt_md_uri_router_kernel::adapters::kernel::PatternUriKernelRegistry;
 use dyn_rt_md_uri_router_kernel::domain::kernel::UriKernelRegistry;
 use dyn_rt_uri::application::parse as parse_uri;
 use dyn_rt_uri::domain::{Uri, UriReference};
@@ -583,20 +657,15 @@ assert_eq!(
 assert!(registry.register(&[], &[], "x").is_err());
 ```
 
-## `src/application/kernel/md_uri_router_kernel.rs`
+## `src/adapters/kernel/default.rs`
 
-The router kernel itself: a PURE PROXY `KernelBackend` whose language is
-markdown.
+The DEFAULT `UriRouterKernel` adapter: the router kernel itself — a PURE PROXY `KernelBackend` whose language is markdown. The routing flow is the composite port's default `route_cell`; this adapter adds the concrete parser, bookkeeping counters, and the `on_forwarded` hook that writes the envelope cache.
 
-### `KERNEL_SPEC_NAME`
+### `DefaultMdUriRouterKernel`
 
-- represents: the kernelspec name the router answers to (`"dynrt"`); routing a cell to this name is refused (`SelfRoute`) — it would recurse into the proxy
-
-### `MdUriRouterKernel`
-
-- represents: the proxy — `new(router: Arc<dyn KernelRouter>, registry: Arc<dyn UriKernelRegistry>)`
-- accessors: `registry()` (shared `Arc` — register through it), `set_registry(...)` (swap wholesale), `instance_id()`, `execution_count()`, `interrupted()`, `shutdowns()`
-- behavior on `execute_request`: parse the code, take the FIRST UN-STAMPED directive (uri + format are the kernel config), resolve via the registry, stamp that directive in-band, re-render, cache the parsed directives in the envelope metadata (feature `serde-json`), and forward the original message with the stamped code through the router; `silent` requests clear the broadcasts
+- represents: the proxy — `new(router: Arc<dyn KernelRouter>, registry: Arc<dyn UriKernelRegistry>)`; implements the composite `UriRouterKernel` port (accessors `router()` / `registry()` / `instance_id()` / `parser()`) plus `KernelBackend`
+- accessors: `registry_handle()` (shared `Arc` — register through it), `set_registry(...)` (swap wholesale), `execution_count()`, `interrupted()`, `shutdowns()`
+- behavior on `execute_request`: `handle` runs the port's default `route_cell` — parse the code, take the FIRST UN-STAMPED directive (uri + format are the kernel config), resolve via the registry, stamp that directive in-band, re-render, cache the parsed directives in the envelope metadata via `on_forwarded` (feature `serde-json`), and forward the original message with the stamped code through the router; `silent` requests clear the broadcasts
 
 #### example(s)
 
@@ -609,10 +678,8 @@ use dyn_rt_jupyter_server::ServerError;
 use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelReply,
 };
-use dyn_rt_md_uri_router_kernel::application::kernel::{
-    KERNEL_SPEC_NAME, MdUriRouterKernel, PatternUriKernelRegistry,
-};
-use dyn_rt_md_uri_router_kernel::domain::kernel::{KernelRouter, UriKernelRegistry};
+use dyn_rt_md_uri_router_kernel::adapters::kernel::{DefaultMdUriRouterKernel, PatternUriKernelRegistry};
+use dyn_rt_md_uri_router_kernel::domain::kernel::{KERNEL_SPEC_NAME, KernelRouter, UriKernelRegistry, UriRouterKernel};
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 
 /// A recording router: captures (kernel name, forwarded code) per route.
@@ -653,7 +720,7 @@ let router = Arc::new(RecordingRouter { seen: Mutex::new(Vec::new()) });
 let registry = Arc::new(PatternUriKernelRegistry::new());
 registry.register_uri("dynrt://echo/**", "echo").unwrap();
 
-let mut kernel = MdUriRouterKernel::new(router.clone(), registry);
+let mut kernel = DefaultMdUriRouterKernel::new(router.clone(), registry);
 assert_eq!(kernel.execution_count(), 0);
 
 let req = execute_request(&code, "cell-1", "s1", "tester");
@@ -672,7 +739,7 @@ drop(seen);
 // routing to the router's own spec is refused (recursion guard)
 let registry2 = Arc::new(PatternUriKernelRegistry::new());
 registry2.register_uri("dynrt://**", KERNEL_SPEC_NAME).unwrap();
-let mut kernel2 = MdUriRouterKernel::new(router.clone(), registry2);
+let mut kernel2 = DefaultMdUriRouterKernel::new(router.clone(), registry2);
 let err = kernel2.handle(&req, &ExecutionContext::default()).unwrap_err();
 assert!(err.to_string().contains("own spec"));
 
@@ -725,6 +792,45 @@ let err = MdUriRouterKernelError::InvalidRegistration {
 assert!(err.to_string().contains("invalid registry registration"));
 ```
 
-```
+## Setting up a router kernel, step by step
 
-```
+To set up a md-uri-router-kernel you provide the parts in dependency order —
+each step names the part, what it does, and the call:
+
+1. **KernelRouter** — the downstream dispatch. Default:
+   `ServerKernelRouter::new(server.kernels.clone())` over the server's
+   `DefaultKernelManager` (built in step 4). Custom: implement the
+   `KernelRouter` port (e.g. over a remote transport).
+2. **UriKernelRegistry** — the pattern → kernel resolution. Default:
+   `Arc::new(PatternUriKernelRegistry::new())`. Custom: implement the
+   `UriKernelRegistry` port. Register entries with
+   `registry.register(&["dynrt://echo/**"], &["toml"], "echo")` — or let
+   step 5's spec metadata seed them.
+3. **The router kernel** — `DefaultMdUriRouterKernel::new(router, registry)`
+   (implements the composite `UriRouterKernel` port + `KernelBackend`). To write
+   your own router instead: implement `KernelBackend` + the four `UriRouterKernel`
+   accessors and add `impl UriRouterKernel for MyRouter {}` — the `route_cell`
+   flow comes free.
+4. **The server** — `compose_in_process_server(provisioner)` builds the
+   `DefaultJupyterServer` around the provisioner and wires
+   `ServerKernelRouter::new(server.kernels.clone())` back into it as the
+   router. Building manually? `DefaultJupyterServer::new(Box::new(provisioner))`
+   then `provisioner.set_router(Arc::new(ServerKernelRouter::new(server.kernels.clone())))`.
+5. **Register downstream kernels** —
+   `provisioner.register_kernel(KernelSpec { name: "echo", metadata:
+entity_map!{ "uri_patterns" => vec!["dynrt://echo/**"], "formats" =>
+vec!["toml"] }, .. }, || Box::new(EchoKernel))` — the server can launch the
+   spec directly AND the router can route to it; the metadata seeds the shared
+   registry (step 2).
+6. **Drive it** — from a client: `DefaultJupyterClient::new(InProcessTransport::new(server),
+session, user)`, `client.open_session("demo.ipynb", None)` boots the `dynrt`
+   router (the default kernelspec), and `client.execute(kernel_id, code, cell_id,
+session_id)` routes the cell's first un-stamped directive downstream. The
+   full executed flow (client → server → router → echo kernel) is the example in
+   [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs).
+
+Complete minimal example (executed): see the `compose_in_process_server` example
+under [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs) — it registers an
+`echo` spec whose `uri_patterns` metadata routes `dynrt://echo/**` + `toml`
+cells, opens a session on the `dynrt` spec, and executes one directive cell end
+to end.

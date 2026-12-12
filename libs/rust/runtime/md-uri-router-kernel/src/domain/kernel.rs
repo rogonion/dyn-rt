@@ -17,14 +17,25 @@
 //!   un-stamped directive is routed — only when ALL directives are stamped is
 //!   there nothing left to route.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
-use dyn_rt_jupyter_protocol::domain::Message;
-use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelReply};
+use dyn_rt_comrak_markdown::domain::MarkdownParser;
+use dyn_rt_jupyter_protocol::application::parse_execute_request;
+use dyn_rt_jupyter_protocol::domain::{Message, exec};
+use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
 use dyn_rt_jupyter_server::error::ServerError;
+use dyn_rt_md_directive::application::{DirectiveCollector, Directives};
+use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_uri::domain::{Uri, UriReference};
 
+use crate::domain::directives::{
+    first_unstamped, insert_stamp, render_cell, stamp_chains, stamp_directive,
+};
 use crate::error::MdUriRouterKernelError;
+
+/// The kernel-spec name the md-uri-router-kernel answers to. Routing a cell to
+/// this name is refused (it would recurse into the proxy itself).
+pub const KERNEL_SPEC_NAME: &str = "dynrt";
 
 /// The absolute-URI address of the stamp directive the router inserts next to
 /// the directive it routed: `dynrt://md-uri-router-kernel/proxied-by`. The
@@ -60,7 +71,7 @@ pub const DIRECTIVES_CACHE_KEY: &str = "dynrt.directives";
 /// PORT: the registry mapping (uri pattern, format) pairs to kernel spec
 /// names. Override-able: the router holds an `Arc<dyn UriKernelRegistry>` and
 /// exposes it, so a caller can swap in its own implementation; the default is
-/// [`crate::application::kernel::PatternUriKernelRegistry`].
+/// [`crate::adapters::kernel::PatternUriKernelRegistry`].
 ///
 /// Registration declares dimensions: `uri_patterns` (strings parsed by
 /// `dyn-rt-uri-matcher`) and/or `formats` (code-block type tokens). At least
@@ -115,4 +126,153 @@ pub trait KernelRouter {
         message: Message,
         ctx: &ExecutionContext,
     ) -> Result<KernelReply, ServerError>;
+}
+
+/// PORT (composite, ADR 0024): what it means to BE a md-uri-router-kernel — a
+/// middleware [`KernelBackend`] (ADR 0022: it stamps and routes, it never
+/// executes) that routes each cell's first UN-stamped directive to another
+/// kernel through a [`KernelRouter`], resolving the target with a
+/// [`UriKernelRegistry`]. The role ports (`KernelRouter`, `UriKernelRegistry`,
+/// `KernelBackend`) stay separate; this port bundles them and supplies the
+/// routing flow as a default method. The default adapter is
+/// [`crate::adapters::kernel::DefaultMdUriRouterKernel`].
+pub trait UriRouterKernel: KernelBackend {
+    /// The downstream dispatch port (the server-side kernel manager by default).
+    fn router(&self) -> &Arc<dyn KernelRouter>;
+
+    /// The pattern → kernel registry (shared `Arc` — override-able wholesale
+    /// or entry by entry through the port object).
+    fn registry(&self) -> &Arc<dyn UriKernelRegistry>;
+
+    /// This proxy instance's id (stamped into the proxy chain).
+    fn instance_id(&self) -> &str;
+
+    /// The markdown parser used to read and stamp the cell.
+    fn parser(&self) -> &dyn MarkdownParser;
+
+    /// Hook called with the forwarded message (stamped code) and the stamped
+    /// code string, just before routing. Default: no-op — the default adapter
+    /// overrides it to write the `dynrt.directives` envelope cache.
+    fn on_forwarded(
+        &mut self,
+        _forwarded: &mut Message,
+        _stamped_code: &str,
+    ) -> Result<(), ServerError> {
+        Ok(())
+    }
+
+    /// The routing flow (default method): parse the cell, take the first
+    /// UN-stamped directive (the routing target), resolve it via the registry
+    /// (self-route refused), stamp it in-band, re-render the cell, run the
+    /// `on_forwarded` hook, and forward the original message through the
+    /// router. When the cell comes back (multi-hop), the next un-stamped
+    /// directive is routed; only when ALL directives are stamped is there
+    /// nothing left to route — which is also the loop guard.
+    fn route_cell(
+        &mut self,
+        request: &Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        let content = request
+            .envelope
+            .content
+            .reflect_as_any()
+            .downcast_ref::<EntityMap>()
+            .ok_or_else(|| ServerError::InvalidRequest {
+                message: "execute_request content is not a map".to_string(),
+            })?;
+        let exec = parse_execute_request(content)?;
+
+        let instance_id = self.instance_id().to_string();
+        let registry = self.registry().clone();
+
+        // parse the cell once; the arena stays alive for the stamp insertion
+        let arena = dyn_rt_comrak_markdown::domain::Arena::new();
+        let mut collector = DirectiveCollector::default();
+        let root = dyn_rt_comrak_markdown::application::parse_with(
+            self.parser(),
+            &arena,
+            &exec.code,
+            &mut [&mut collector],
+        )
+        .map_err(|err| ServerError::Kernel {
+            message: err.to_string(),
+        })?;
+        let set = Directives::from_directives(collector.directives);
+
+        // the routing target: the first UN-stamped directive. When the cell
+        // comes back (multi-hop), that is the NEXT directive; only when ALL
+        // directives are stamped is there nothing left to route — which is
+        // also the loop guard (every hop stamps one directive, so a cycle
+        // terminates in an error instead of looping).
+        let first = match first_unstamped(&set) {
+            Some(directive) => directive.clone(),
+            None => {
+                return Err(ServerError::Kernel {
+                    message: MdUriRouterKernelError::NoMatchingKernel {
+                        message: if set.is_empty() {
+                            "cell has no directives to route on".to_string()
+                        } else {
+                            "all directives are already stamped; nothing left to route".to_string()
+                        },
+                    }
+                    .to_string(),
+                });
+            }
+        };
+
+        // resolve the kernel through the registry
+        let target = match registry.find(&first.uri, &first.format) {
+            Some(kernel) if kernel == KERNEL_SPEC_NAME => {
+                return Err(ServerError::Kernel {
+                    message: MdUriRouterKernelError::SelfRoute { name: kernel }.to_string(),
+                });
+            }
+            Some(kernel) => kernel,
+            None => {
+                return Err(ServerError::Kernel {
+                    message: MdUriRouterKernelError::NoMatchingKernel {
+                        message: format!(
+                            "no registry entry matches uri {} format {}",
+                            first.uri.to_uri_string(),
+                            first.format
+                        ),
+                    }
+                    .to_string(),
+                });
+            }
+        };
+
+        // stamp the routed directive: chain = latest chain + this instance
+        let mut chain = stamp_chains(&set).pop().unwrap_or_default();
+        chain.push(instance_id);
+        let stamp = stamp_directive(&chain, &first.uri);
+        insert_stamp(&arena, root, &first, &stamp).map_err(|err| ServerError::Kernel {
+            message: err.to_string(),
+        })?;
+        let new_code =
+            render_cell(self.parser(), &arena, root).map_err(|err| ServerError::Kernel {
+                message: err.to_string(),
+            })?;
+
+        // forward the ORIGINAL message with the stamped code
+        let mut forwarded = request.clone();
+        if let Some(map) = forwarded
+            .envelope
+            .content
+            .reflect_as_any()
+            .downcast_ref::<EntityMap>()
+        {
+            let mut new_content = map.clone();
+            new_content.insert(exec::CODE, box_reflect(new_code.clone()));
+            forwarded.envelope.content = box_reflect(new_content);
+        }
+        self.on_forwarded(&mut forwarded, &new_code)?;
+
+        let mut reply = self.router().route(&target, forwarded, ctx)?;
+        if exec.silent {
+            reply.broadcasts.clear();
+        }
+        Ok(reply)
+    }
 }

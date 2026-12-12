@@ -2,8 +2,9 @@
 
 ## Status
 
-Accepted (implemented in `libs/rust/runtime/jupyter-server` and
-`libs/rust/runtime/jupyter-client`, branch `jupyter-server`).
+Accepted (implemented in `libs/rust/runtime/jupyter-server`,
+`libs/rust/runtime/jupyter-client`, and `libs/rust/runtime/md-uri-router-kernel`,
+branch `jupyter-server`).
 
 ## Context
 
@@ -45,9 +46,17 @@ adapter".
      `Client`, keeping thin inherent wrappers for the high-level ops so existing
      call sites are unchanged. The in-process transport stays
      `adapters/client/inprocess.rs` (`InProcessTransport`).
-   - The same convention applies to the kernels later: `DefaultFnKernel`, etc. —
-     each kernel crate will also define its OWN port ("what it takes to be a
-     uri/fn/key kernel") that users can override, rather than one umbrella port.
+   - The same convention applies to the kernels: each kernel crate defines its
+     OWN composite port ("what it takes to be a uri/fn/key kernel") that users can
+     override, rather than one umbrella port. First kernel done:
+     md-uri-router-kernel's `domain/kernel.rs` gains
+     `trait UriRouterKernel: KernelBackend` (bundling the `KernelRouter` +
+     `UriKernelRegistry` role ports, with the routing flow as the default
+     `route_cell` method); the proxy moves from `application/` to
+     `adapters/kernel/default.rs` as **`DefaultMdUriRouterKernel`**, and the
+     registry to `adapters/kernel/pattern_registry.rs`
+     (`PatternUriKernelRegistry`). `DefaultFnKernel`, etc. follow the same
+     pattern when their crates are refactored.
 3. Tests drive the ports generically (`fn drive<S: Server>(…)`,
    `fn drive<C: Client>(…)`) to pin that the composites work for ANY impl.
 

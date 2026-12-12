@@ -1,11 +1,11 @@
-//! Data-driven suite for src/application/kernel/pattern_uri_kernel_registry.rs
+//! Data-driven suite for src/adapters/kernel/pattern_registry.rs
 //! (ADR 0004): the default UriKernelRegistry — registration (uri patterns,
 //! formats, both), XOR within a dimension, AND across dimensions, first-match
 //! wins, and the typed errors for invalid patterns / empty registrations.
 
 use std::sync::Arc;
 
-use dyn_rt_md_uri_router_kernel::application::kernel::PatternUriKernelRegistry;
+use dyn_rt_md_uri_router_kernel::adapters::kernel::PatternUriKernelRegistry;
 use dyn_rt_md_uri_router_kernel::domain::kernel::UriKernelRegistry;
 use dyn_rt_md_uri_router_kernel::error::MdUriRouterKernelError;
 use dyn_rt_test_support::{TestReport, new_test_title};
@@ -209,7 +209,7 @@ fn registry_cases() {
     ];
     let mut report = TestReport::new(
         "registry_cases",
-        "md-uri-router-kernel application: PatternUriKernelRegistry register/find (src/application/kernel/pattern_uri_kernel_registry.rs)",
+        "md-uri-router-kernel adapters: PatternUriKernelRegistry register/find (src/adapters/kernel/pattern_registry.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

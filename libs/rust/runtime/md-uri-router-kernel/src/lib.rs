@@ -32,21 +32,24 @@
 //! there nothing left to route, which is also the loop guard (every hop stamps
 //! one directive, so a routing cycle terminates in an error).
 //!
-//! Layers, split by subdomain (`{domain|application|adapters}/kernel/`):
-//! - `domain/kernel.rs` — the stamp address/boundaries, the cache key, and the
-//!   `UriKernelRegistry` / `KernelRouter` ports.
-//! - `application/kernel/` — `PatternUriKernelRegistry` (the default registry),
-//!   directive/stamp helpers (extract, stamp, AST insert, strip), and the
-//!   `MdUriRouterKernel` `KernelBackend` proxy.
-//! - `adapters/kernel.rs` — `ServerKernelRouter`, `MdUriRouterKernelProvisioner`,
-//!   `compose_in_process_server`; `adapters/envelope_cache.rs` — the
-//!   `dynrt.directives` envelope cache (feature `serde-json`).
+//! Layers, split by subdomain (`{domain|adapters}/kernel/` — no application
+//! layer; the routing flow is the composite `UriRouterKernel` port's default
+//! method, ADR 0024):
+//! - `domain/kernel.rs` — the stamp address/boundaries, the cache key, the
+//!   `UriKernelRegistry` / `KernelRouter` role ports, and the composite
+//!   `UriRouterKernel` port (`route_cell` default routing flow);
+//!   `domain/directives.rs` — the directive/stamp helpers (extract, stamp,
+//!   AST insert, strip).
+//! - `adapters/kernel/` — the DEFAULT adapters: `DefaultMdUriRouterKernel`
+//!   (`default.rs`), `PatternUriKernelRegistry` (`pattern_registry.rs`),
+//!   `ServerKernelRouter`, `MdUriRouterKernelProvisioner`,
+//!   `compose_in_process_server` (`mod.rs`); `adapters/envelope_cache.rs` —
+//!   the `dynrt.directives` envelope cache (feature `serde-json`).
 
 pub mod adapters;
-pub mod application;
 pub mod domain;
 pub mod error;
 
-pub use application::kernel::*;
-pub use domain::kernel::*;
+pub use adapters::kernel::*;
+pub use domain::*;
 pub use error::MdUriRouterKernelError;

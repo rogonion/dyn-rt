@@ -12,7 +12,7 @@ use dyn_rt_jupyter_server::domain::server::{
 };
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_md_directive::application::extract;
-use dyn_rt_md_uri_router_kernel::application::kernel::{
+use dyn_rt_md_uri_router_kernel::domain::directives::{
     stamp_chains, stamp_directives, stamped_directives, unstamped,
 };
 use dyn_rt_md_uri_router_kernel::domain::kernel::{DIRECTIVES_CACHE_KEY, KernelRouter};

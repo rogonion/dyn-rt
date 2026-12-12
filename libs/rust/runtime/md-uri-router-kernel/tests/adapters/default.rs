@@ -1,5 +1,5 @@
-//! Data-driven suite for src/application/kernel/md_uri_router_kernel.rs
-//! (ADR 0004/0009): the MdUriRouterKernel as a PURE PROXY over a stub
+//! Data-driven suite for src/adapters/kernel/default.rs
+//! (ADR 0004/0009): the DefaultMdUriRouterKernel as a PURE PROXY over a stub
 //! KernelRouter — the first UN-stamped directive of an `.ipynb` fixture cell
 //! selects the kernel via the UriKernelRegistry, the cell is stamped in-band
 //! and re-rendered, and the original message is forwarded downstream.
@@ -12,11 +12,11 @@
 use std::sync::Arc;
 
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
-use dyn_rt_md_uri_router_kernel::application::kernel::{
-    KERNEL_SPEC_NAME, MdUriRouterKernel, PatternUriKernelRegistry,
+use dyn_rt_md_uri_router_kernel::adapters::kernel::{
+    DefaultMdUriRouterKernel, PatternUriKernelRegistry,
 };
 use dyn_rt_md_uri_router_kernel::domain::kernel::{
-    DIRECTIVES_CACHE_KEY, STAMP_URI, UriKernelRegistry,
+    DIRECTIVES_CACHE_KEY, KERNEL_SPEC_NAME, STAMP_URI, UriKernelRegistry, UriRouterKernel,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -42,7 +42,7 @@ macro_rules! case {
 /// `dynrt://echo/**` -> echo, `dynrt://ast/**` -> ast, format `yaml` -> echo,
 /// `dynrt://self/**` -> dynrt (self-route), `dynrt://fail/**` -> fail.
 fn proxy_kernel() -> (
-    MdUriRouterKernel,
+    DefaultMdUriRouterKernel,
     Arc<StubRouter>,
     Arc<dyn UriKernelRegistry>,
 ) {
@@ -55,13 +55,13 @@ fn proxy_kernel() -> (
         .register_uri("dynrt://self/**", KERNEL_SPEC_NAME)
         .unwrap();
     registry.register_uri("dynrt://fail/**", "fail").unwrap();
-    let kernel = MdUriRouterKernel::new(router.clone(), registry.clone());
+    let kernel = DefaultMdUriRouterKernel::new(router.clone(), registry.clone());
     (kernel, router, registry)
 }
 
 /// Executes the first code cell of an `.ipynb` fixture against `kernel`.
 fn run_fixture_cell(
-    kernel: &mut MdUriRouterKernel,
+    kernel: &mut DefaultMdUriRouterKernel,
     fixture: &str,
     silent: bool,
 ) -> Result<KernelReply, String> {
@@ -73,7 +73,11 @@ fn run_fixture_cell(
 }
 
 /// Summarizes: `routed_to|reply_status|broadcasts|exec_count`.
-fn summarize(reply: &KernelReply, kernel: &MdUriRouterKernel, router: &StubRouter) -> String {
+fn summarize(
+    reply: &KernelReply,
+    kernel: &DefaultMdUriRouterKernel,
+    router: &StubRouter,
+) -> String {
     let head = reply.reply.as_ref().expect("reply");
     let kinds: Vec<String> = reply.broadcasts.iter().map(kind_of).collect();
     let routed = router
@@ -339,7 +343,7 @@ fn proxy_cases() {
     ];
     let mut report = TestReport::new(
         "proxy_cases",
-        "md-uri-router-kernel application: MdUriRouterKernel proxy flow over stub router + ipynb fixtures (src/application/kernel/md_uri_router_kernel.rs)",
+        "md-uri-router-kernel adapters: DefaultMdUriRouterKernel proxy flow over stub router + ipynb fixtures (src/adapters/kernel/default.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

@@ -2,18 +2,30 @@
 // single-threaded in-process server (same as DefaultKernelManager).
 #![allow(clippy::arc_with_non_send_sync)]
 
-//! The md-uri-router-kernel adapters for the jupyter-server:
+//! The md-uri-router-kernel kernel adapters for the jupyter-server
+//! (ADR 0024: the DEFAULT implementations of the domain ports):
 //!
+//! - `default.rs` — [`DefaultMdUriRouterKernel`], the default
+//!   [`UriRouterKernel`] adapter (a pure proxy [`KernelBackend`]).
+//! - `pattern_registry.rs` — [`PatternUriKernelRegistry`], the default
+//!   [`UriKernelRegistry`] (uri-matcher patterns + format tokens).
 //! - [`ServerKernelRouter`] — the [`KernelRouter`] port over the server's
 //!   `DefaultKernelManager`: downstream kernels are ordinary server kernels
 //!   (start-or-get by spec name, then the normal dispatch path).
-//! - [`MdUriRouterKernelProvisioner`] — launches `MdUriRouterKernel` proxies for
-//!   the `dynrt` spec and delegates any other registered spec (rust-fn, …) to its
-//!   factory. It owns the shared [`UriKernelRegistry`]: `register_kernel` seeds
-//!   it from the spec's `uri_patterns` / `formats` metadata, and callers can also
-//!   register entries directly via [`MdUriRouterKernelProvisioner::registry`].
+//! - [`MdUriRouterKernelProvisioner`] — launches `DefaultMdUriRouterKernel`
+//!   proxies for the `dynrt` spec and delegates any other registered spec
+//!   (rust-fn, …) to its factory. It owns the shared [`UriKernelRegistry`]:
+//!   `register_kernel` seeds it from the spec's `uri_patterns` / `formats`
+//!   metadata, and callers can also register entries directly via
+//!   [`MdUriRouterKernelProvisioner::registry`].
 //! - [`compose_in_process_server`] — wires the two together (the provisioner
 //!   needs the manager as its router; the manager needs the provisioner).
+
+pub mod default;
+pub mod pattern_registry;
+
+pub use default::*;
+pub use pattern_registry::*;
 
 use std::sync::{Arc, Mutex};
 
@@ -26,8 +38,7 @@ use dyn_rt_jupyter_server::domain::server::{
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, as_sequence, entity_map};
 
-use crate::application::kernel::{KERNEL_SPEC_NAME, MdUriRouterKernel, PatternUriKernelRegistry};
-use crate::domain::kernel::{KernelRouter, STAMP_URI, UriKernelRegistry};
+use crate::domain::kernel::{KERNEL_SPEC_NAME, KernelRouter, STAMP_URI, UriKernelRegistry};
 use crate::error::MdUriRouterKernelError;
 
 /// A factory producing one fresh kernel backend per launch.
@@ -169,7 +180,7 @@ impl KernelProvisioner for MdUriRouterKernelProvisioner {
                         .into(),
                 )
             })?;
-            return Ok(Box::new(MdUriRouterKernel::new(
+            return Ok(Box::new(DefaultMdUriRouterKernel::new(
                 router,
                 state.registry.clone(),
             )));

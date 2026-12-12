@@ -14,7 +14,7 @@ use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend};
 use dyn_rt_key_router_kernel::application::kernel::KeyRouterKernel;
 use dyn_rt_md_directive::application::extract;
-use dyn_rt_md_uri_router_kernel::application::kernel::KERNEL_SPEC_NAME;
+use dyn_rt_md_uri_router_kernel::KERNEL_SPEC_NAME;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
