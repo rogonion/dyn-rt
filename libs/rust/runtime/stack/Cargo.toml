@@ -1,0 +1,25 @@
+[package]
+name = "dyn-rt-stack"
+description = "dyn-rt composition root (ADR 0024): a Stack bundles one jupyter-server Server port + one jupyter-client Client port + the kernel provisioner/registries behind Arc, so programs (manipulation-kernel, validator, converter) initialize the full default runtime and override any piece — server, client (or its transport), or any kernel."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+
+[dependencies]
+dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+dyn-rt-jupyter-server = { path = "../jupyter-server", version = "2.0.0" }
+dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
+dyn-rt-md-uri-router-kernel = { path = "../md-uri-router-kernel", version = "2.0.0" }
+dyn-rt-fn-kernel = { path = "../fn-kernel", version = "2.0.0" }
+dyn-rt-key-router-kernel = { path = "../key-router-kernel", version = "2.0.0" }
+
+[dev-dependencies]
+dyn-rt-test-support = { path = "../../test-support" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }
+dyn-rt-fn-kernel = { path = "../fn-kernel", features = ["toml", "json", "yaml"] }
+dyn-rt-reflect = { path = "../../reflect", features = ["serde-json", "serde-yaml", "serde-toml"] }
+serde_json = { version = "1", features = ["preserve_order"] }

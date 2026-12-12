@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted (implemented in `libs/rust/runtime/jupyter-server`,
-`libs/rust/runtime/jupyter-client`, and `libs/rust/runtime/md-uri-router-kernel`,
-branch `jupyter-server`).
+Accepted (implemented in `libs/rust/runtime/*`: jupyter-server,
+jupyter-client, md-uri-router-kernel, fn-kernel, key-router-kernel, and the
+stack composition root `dyn-rt-stack`, branch `jupyter-server`).
 
 ## Context
 
@@ -75,6 +75,28 @@ adapter".
      fn-kernel).
 3. Tests drive the ports generically (`fn drive<S: Server>(…)`,
    `fn drive<C: Client>(…)`) to pin that the composites work for ANY impl.
+4. **The `application/` removal is scoped to the runtime kernels** — it is NOT
+   a universal rule. It exists so each runtime piece is a single "what it
+   means to be X" port with fine-grained override; shape modules (validator,
+   converter, manipulation, …) keep their `domain/application/adapters` layers.
+5. **Swappable seams are opened one level down**: the `Default*` adapters are
+   generic over their inner ports with the defaults as type-parameter defaults
+   (`InProcessTransport<S: Server = DefaultJupyterServer>`,
+   `DefaultJupyterServer<C = InMemoryContentsService, K = DefaultKernelManager>`
+   with `with_parts`, `ServerKernelRouter<M: KernelManager = DefaultKernelManager>`),
+   the `KernelManager` port carries `provisioner()` / `send_request()` /
+   `poll_inbox()` plus default `kernel_id_for_name()` / `dispatch_by_name()`,
+   and `Arc<T>` forwarding impls make `Arc<dyn Server>` / `Arc<dyn Client>`
+   themselves full ports.
+6. **Composition root `dyn-rt-stack`** (`libs/rust/runtime/stack`): a `Stack`
+   holds `Arc<dyn Server>` + `Arc<dyn Client>` + the router provisioner and the
+   fn / key-router registry handles. `compose_default_stack()` wires the full
+   default runtime (in-process server; `dynrt` router with `fn` + `key-router`
+   registered and `wire_router`-ed; in-process client); `StackBuilder`
+   overrides any piece (`with_provisioner` / `with_server` / `with_client` /
+   `with_fn_registry` / `with_key_registry` / `with_identity`). Programs such as
+   manipulation-kernel, validator and converter initialize a stack — defaults
+   or overridden — and drive it through the client.
 
 ## Consequences
 

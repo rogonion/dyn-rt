@@ -423,6 +423,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-stack"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-fn-kernel",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-key-router-kernel",
+ "dyn-rt-md-uri-router-kernel",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-test-support"
 version = "2.0.0"
 dependencies = [
