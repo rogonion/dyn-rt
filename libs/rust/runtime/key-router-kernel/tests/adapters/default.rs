@@ -1,8 +1,8 @@
-//! Data-driven suite for src/application/kernel/jsonpath_router_kernel.rs
-//! (ADR 0004/0009): the JsonPathRouterKernel as a MIDDLEWARE over a stub
-//! KernelRouter — a lookup cell is resolved, the resolved directive injected,
-//! and the whole cell routed back to the `dynrt` spec; error paths produce an
-//! in-band error broadcast + error execute_reply; NoRouter when unwired.
+//! Data-driven suite for src/adapters/kernel/default.rs
+//! (ADR 0004/0009): the DefaultKeyRouterKernel as a MIDDLEWARE over a stub
+//! KernelRouter — a lookup cell is resolved via its processor, the resolved
+//! directive injected, and the whole cell routed back to the `dynrt` spec;
+//! error paths produce an in-band error broadcast + error execute_reply.
 
 // StubRouter is not Send/Sync (Reflect values are not Send) — fine for the
 // single-threaded test.
@@ -10,16 +10,16 @@
 
 use std::sync::Arc;
 
-use dyn_rt_jsonpath_router_kernel::application::kernel::JsonPathRouterKernel;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend};
+use dyn_rt_key_router_kernel::adapters::kernel::DefaultKeyRouterKernel;
 use dyn_rt_md_directive::application::extract;
 use dyn_rt_md_uri_router_kernel::KERNEL_SPEC_NAME;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
-    StubRouter, error_text, execute_request_flags, lookup_cell, registry_with_ref, reply_status,
-    request_code,
+    StubRouter, error_text, execute_request_flags, lookup_cell, lookup_cell_typed,
+    registry_with_hashmap_key, registry_with_jsonpath_ref, reply_status,
 };
 
 struct Case {
@@ -43,11 +43,15 @@ fn kernel_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || {
-                // happy path: lookup cell resolved + routed back to dynrt
+                // happy path (jsonpath): lookup cell resolved + routed back to dynrt
                 let router = Arc::new(StubRouter::new());
                 let mut kernel =
-                    JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
-                let request = execute_request_flags(&lookup_cell("$.refs.add"), "c1", false);
+                    DefaultKeyRouterKernel::new(registry_with_jsonpath_ref(), Some(router.clone()));
+                let request = execute_request_flags(
+                    &lookup_cell_typed("jsonpath", "\"$.refs.add\""),
+                    "c1",
+                    false,
+                );
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
@@ -67,35 +71,38 @@ fn kernel_cases() {
                     kernel.execution_count()
                 )
             },
-            "dynrt|ok|dynrt://jsonpath-router-kernel/lookup dynrt://fn-kernel/invoke|1",
-            test_title = "execute: lookup resolved, resolved directive injected, cell routed back to 'dynrt'"
+            "dynrt|ok|dynrt://key-router-kernel/lookup dynrt://fn-kernel/invoke|1",
+            test_title = "execute: jsonpath lookup resolved, resolved directive injected, cell routed back to 'dynrt'"
         ),
         case!(
             || {
-                // the forwarded message is the ORIGINAL envelope with new code
+                // happy path (hashmap default): numeric key, no type field
                 let router = Arc::new(StubRouter::new());
                 let mut kernel =
-                    JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
-                let request = execute_request_flags(&lookup_cell("$.refs.add"), "c9", false);
-                let original_id = request.envelope.header.msg_id.clone();
-                kernel
+                    DefaultKeyRouterKernel::new(registry_with_hashmap_key(), Some(router.clone()));
+                let request = execute_request_flags(&lookup_cell("42"), "c1", false);
+                let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
                 let routed = router.routed.lock().unwrap();
                 let (_, code) = routed.first().unwrap();
-                let contains = code.contains("dynrt://fn-kernel/invoke");
-                format!("{}|{}", contains, !original_id.is_empty())
+                format!(
+                    "{}|{}",
+                    reply_status(&reply.reply.clone().unwrap()).unwrap(),
+                    code.contains("dynrt://fn-kernel/invoke")
+                )
             },
-            "true|true",
-            test_title = "forwarded cell carries the injected directive; original message reused"
+            "ok|true",
+            test_title =
+                "execute: default hashmap lookup with key 42 injects the resolved directive"
         ),
         case!(
             || {
-                // unknown key -> in-band error broadcast + error reply
+                // unknown key -> in-band error, nothing routed
                 let router = Arc::new(StubRouter::new());
                 let mut kernel =
-                    JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
-                let request = execute_request_flags(&lookup_cell("$.refs.nope"), "c1", false);
+                    DefaultKeyRouterKernel::new(registry_with_hashmap_key(), Some(router.clone()));
+                let request = execute_request_flags(&lookup_cell("43"), "c1", false);
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
@@ -113,17 +120,17 @@ fn kernel_cases() {
                     router.routed.lock().unwrap().len()
                 )
             },
-            "error|no reference matches key '$.refs.nope'|0",
+            "error|no reference matches key '43'|0",
             test_title =
                 "unknown lookup key: nothing routed; error broadcast + error execute_reply"
         ),
         case!(
             || {
-                // silent=true -> no error broadcast, but reply is still error
+                // silent=true suppresses the error broadcast
                 let router = Arc::new(StubRouter::new());
                 let mut kernel =
-                    JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
-                let request = execute_request_flags(&lookup_cell("$.refs.nope"), "c1", true);
+                    DefaultKeyRouterKernel::new(registry_with_hashmap_key(), Some(router.clone()));
+                let request = execute_request_flags(&lookup_cell("43"), "c1", true);
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
@@ -135,10 +142,10 @@ fn kernel_cases() {
         ),
         case!(
             || {
-                // no lookup directive at all -> LookupParse error
+                // no lookup directive at all -> LookupParse
                 let router = Arc::new(StubRouter::new());
                 let mut kernel =
-                    JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
+                    DefaultKeyRouterKernel::new(registry_with_jsonpath_ref(), Some(router.clone()));
                 let request = execute_request_flags(
                     "```toml dynrt://fn-kernel/invoke\nfn_name = \"add\"\n```\n",
                     "c1",
@@ -156,14 +163,14 @@ fn kernel_cases() {
                     .collect();
                 format!("{}|{}", status, errs.join(","))
             },
-            "error|lookup parse error: no dynrt://jsonpath-router-kernel/lookup directive in cell",
+            "error|lookup parse error: no dynrt://key-router-kernel/lookup directive in cell",
             test_title = "cell without a lookup directive -> LookupParse error outcome"
         ),
         case!(
             || {
-                // no router wired -> NoRouter error outcome
-                let mut kernel = JsonPathRouterKernel::new(registry_with_ref(), None);
-                let request = execute_request_flags(&lookup_cell("$.refs.add"), "c1", false);
+                // no router wired -> NoRouter
+                let mut kernel = DefaultKeyRouterKernel::new(registry_with_hashmap_key(), None);
+                let request = execute_request_flags(&lookup_cell("42"), "c1", false);
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
@@ -176,16 +183,16 @@ fn kernel_cases() {
                     .collect();
                 format!("{}|{}", status, errs.join(","))
             },
-            "error|jsonpath-router-kernel has no router wired (call wire_router)",
+            "error|key-router-kernel has no router wired (call wire_router)",
             test_title = "execute without a wired router -> NoRouter error outcome"
         ),
         case!(
             || {
-                // set_router after construction wires it (provisioner flow)
+                // set_router after construction (the wire_router flow)
                 let router = Arc::new(StubRouter::new());
-                let mut kernel = JsonPathRouterKernel::new(registry_with_ref(), None);
+                let mut kernel = DefaultKeyRouterKernel::new(registry_with_hashmap_key(), None);
                 kernel.set_router(router.clone());
-                let request = execute_request_flags(&lookup_cell("$.refs.add"), "c1", false);
+                let request = execute_request_flags(&lookup_cell("42"), "c1", false);
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
@@ -196,16 +203,16 @@ fn kernel_cases() {
                 )
             },
             "ok|1",
-            test_title = "set_router after construction (the wire_router flow) makes routing work"
+            test_title = "set_router after construction makes routing work"
         ),
         case!(
             || {
-                // unknown op path under the authority -> LookupParse
+                // unknown op path under the authority
                 let router = Arc::new(StubRouter::new());
                 let mut kernel =
-                    JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
+                    DefaultKeyRouterKernel::new(registry_with_hashmap_key(), Some(router.clone()));
                 let request = execute_request_flags(
-                    "```toml dynrt://jsonpath-router-kernel/other\nkey = \"$.refs.add\"\n```\n",
+                    "```toml dynrt://key-router-kernel/other\nkey = 42\n```\n",
                     "c1",
                     false,
                 );
@@ -220,22 +227,18 @@ fn kernel_cases() {
                     .collect();
                 errs.join(",")
             },
-            "lookup parse error: unknown op path /other under dynrt://jsonpath-router-kernel/",
+            "lookup parse error: unknown op path /other under dynrt://key-router-kernel/",
             test_title = "directive under the authority but not /lookup -> unknown-op LookupParse"
         ),
         case!(
             || {
-                // downstream router failure surfaces as an error outcome
-                let router = Arc::new(StubRouter::new());
-                let mut kernel = JsonPathRouterKernel::new(registry_with_ref(), Some(router));
-                // route to "fail": stub errors; but the kernel routes to
-                // KERNEL_SPEC_NAME ("dynrt") — emulate failure by using a
-                // kernel whose router slot points at a failing stub instead.
+                // downstream router failure -> Adapter error outcome
+                let mut kernel = DefaultKeyRouterKernel::new(registry_with_hashmap_key(), None);
                 let fail_router: Arc<
                     dyn dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter,
                 > = Arc::new(FailRouter);
                 kernel.set_router(fail_router);
-                let request = execute_request_flags(&lookup_cell("$.refs.add"), "c1", false);
+                let request = execute_request_flags(&lookup_cell("42"), "c1", false);
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
                     .unwrap();
@@ -248,18 +251,17 @@ fn kernel_cases() {
                     .collect();
                 format!("{}|{}", status, errs.join(","))
             },
-            "error|jsonpath-router-kernel adapter failed: kernel error: downstream kernel exploded",
+            "error|key-router-kernel adapter failed: kernel error: downstream kernel exploded",
             test_title = "downstream route() failure -> Adapter error outcome"
         ),
         case!(
             || {
-                // lifecycle: shutdown/interrupt bookkeeping
-                let mut kernel = JsonPathRouterKernel::new(registry_with_ref(), None);
+                // lifecycle bookkeeping
+                let mut kernel = DefaultKeyRouterKernel::new(registry_with_hashmap_key(), None);
                 kernel.interrupt().unwrap();
                 let before = kernel.interrupted();
                 let request = execute_request_flags("# plain markdown\n", "c1", false);
                 let _ = kernel.handle(&request, &ExecutionContext::default());
-                // a non-lookup cell still counts as an execution and clears interrupt
                 let after = kernel.interrupted();
                 kernel.shutdown(true).unwrap();
                 kernel.shutdown(false).unwrap();
@@ -280,17 +282,14 @@ fn kernel_cases() {
             test_title = "interrupt/shutdown bookkeeping; execution clears the interrupt flag"
         ),
         case!(
-            || {
-                // KERNEL_SPEC_NAME the kernel routes back to is the dynrt router
-                KERNEL_SPEC_NAME.to_string()
-            },
+            || KERNEL_SPEC_NAME.to_string(),
             "dynrt",
             test_title = "routes back to the 'dynrt' md-uri-router-kernel spec"
         ),
     ];
     let mut report = TestReport::new(
-        "jsonpath_router_kernel_cases",
-        "jsonpath-router-kernel application: JsonPathRouterKernel middleware (src/application/kernel/jsonpath_router_kernel.rs)",
+        "key_router_kernel_cases",
+        "key-router-kernel adapters: DefaultKeyRouterKernel middleware (src/adapters/kernel/default.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
@@ -319,10 +318,4 @@ impl dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter for FailRouter {
             message: "downstream kernel exploded".to_string(),
         })
     }
-}
-
-// silence unused warnings for helpers used only by some cases
-#[allow(unused)]
-fn _markers(req: &dyn_rt_jupyter_protocol::domain::Message) {
-    let _ = request_code(req);
 }

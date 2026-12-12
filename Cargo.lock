@@ -355,6 +355,8 @@ dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "dyn-rt-uri",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

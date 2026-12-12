@@ -2,10 +2,14 @@
 // single-threaded in-process server (same as md-uri-router-kernel).
 #![allow(clippy::arc_with_non_send_sync)]
 
-//! The key-router-kernel adapters for the jupyter-server:
+//! The key-router-kernel kernel adapters for the jupyter-server
+//! (ADR 0018/0019/0023/0024):
 //!
+//! - `default.rs` — [`DefaultKeyRouterKernel`], the default
+//!   [`KeyRouterKernel`] adapter (the middleware over a shared
+//!   `Arc<dyn LookupRegistry>` + router slot).
 //! - [`KeyRouterProvisioner`] — serves the `key-router` kernelspec,
-//!   launching `KeyRouterKernel` middlewares that share one
+//!   launching `DefaultKeyRouterKernel` middlewares that share one
 //!   [`LookupRegistry`] and one router slot.
 //! - [`register_on`] — registers the spec on a `dyn-rt-md-uri-router-kernel`
 //!   provisioner; its `uri_patterns` metadata seeds the router's
@@ -26,8 +30,13 @@ use dyn_rt_md_uri_router_kernel::adapters::kernel::{
 use dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, entity_map};
 
-use crate::application::kernel::{KeyRouterKernel, LookupRegistry};
+pub mod default;
+
+pub use default::*;
+
+use crate::adapters::registry::DefaultLookupRegistry;
 use crate::domain::kernel::KERNEL_AUTHORITY;
+use crate::domain::processor::LookupRegistry;
 
 /// The kernelspec name sessions can bind directly.
 pub const KEY_ROUTER_SPEC_NAME: &str = "key-router";
@@ -41,18 +50,18 @@ pub const KEY_ROUTER_URI_PATTERN: &str = "dynrt://key-router-kernel/**";
 /// the router after composing the server with [`wire_router`].
 #[derive(Clone)]
 pub struct KeyRouterProvisioner {
-    registry: LookupRegistry,
+    registry: Arc<dyn LookupRegistry>,
     router: Arc<Mutex<Option<Arc<dyn KernelRouter>>>>,
 }
 
 impl Default for KeyRouterProvisioner {
     fn default() -> Self {
-        Self::new(LookupRegistry::new())
+        Self::new(Arc::new(DefaultLookupRegistry::new()))
     }
 }
 
 impl KeyRouterProvisioner {
-    pub fn new(registry: LookupRegistry) -> Self {
+    pub fn new(registry: Arc<dyn LookupRegistry>) -> Self {
         KeyRouterProvisioner {
             registry,
             router: Arc::new(Mutex::new(None)),
@@ -61,7 +70,7 @@ impl KeyRouterProvisioner {
 
     /// The shared lookup registry (register/remove/names through it — visible
     /// to every launched kernel, even after launch).
-    pub fn registry(&self) -> &LookupRegistry {
+    pub fn registry(&self) -> &Arc<dyn LookupRegistry> {
         &self.registry
     }
 
@@ -104,7 +113,7 @@ impl KernelProvisioner for KeyRouterProvisioner {
                 name: kernel_name.to_string(),
             });
         }
-        Ok(Box::new(KeyRouterKernel::with_shared_router(
+        Ok(Box::new(DefaultKeyRouterKernel::with_shared_router(
             self.registry.clone(),
             self.router.clone(),
         )))
@@ -124,7 +133,7 @@ pub fn register_on(
     let router = provisioner.router.clone();
     router_provisioner
         .register_kernel(KeyRouterProvisioner::spec(), move || {
-            Box::new(KeyRouterKernel::with_shared_router(
+            Box::new(DefaultKeyRouterKernel::with_shared_router(
                 registry.clone(),
                 router.clone(),
             ))

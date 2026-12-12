@@ -1,6 +1,8 @@
-//! key-router-kernel domain, kernel subdomain (ADR 0018/0019/0023): the op
-//! URIs the middleware answers to, the hashable lookup key, and the
-//! resolved-directive model. A routed code cell carries a lookup directive:
+//! key-router-kernel domain, kernel subdomain (ADR 0018/0019/0023/0024): the op
+//! URIs the middleware answers to, the hashable lookup key, the
+//! resolved-directive model, and the composite [`KeyRouterKernel`] port (what it
+//! means to BE a key-router-kernel). A routed code cell carries a lookup
+//! directive:
 //!
 //! ```toml
 //! # fenced as: ```toml dynrt://key-router-kernel/lookup
@@ -8,15 +10,28 @@
 //! key = "$.refs.add"       # ANY hashable reflect value (string, number, bool, …)
 //! ```
 //!
-//! The `key` is resolved against the shared [`crate::application::kernel::KeyRegistry`]
+//! The `key` is resolved against the shared [`crate::domain::processor::LookupRegistry`]
 //! using the named [`crate::domain::processor::LookupProcessor`]; the matched
 //! entry's [`ResolvedDirective`] is injected into the cell as a new un-stamped
 //! fence, and the cell goes back to the `dynrt` router.
 
 use std::hash::{Hash, Hasher};
+use std::sync::{Arc, Mutex};
 
-use dyn_rt_reflect::Reflect;
+use dyn_rt_comrak_markdown::domain::MarkdownParser;
+use dyn_rt_jupyter_protocol::application::{parse_execute_request, reply_envelope};
+use dyn_rt_jupyter_protocol::domain::{Channel, Message, exec, msg};
+use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
+use dyn_rt_jupyter_server::error::ServerError;
+use dyn_rt_md_directive::application::extract;
+use dyn_rt_md_directive::domain::Directive;
+use dyn_rt_md_uri_router_kernel::KERNEL_SPEC_NAME;
+use dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter;
+use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
+use dyn_rt_uri::domain::UriReference;
 
+use crate::domain::lookup::{find_lookup_directive, inject_directive, is_lookup, resolve_lookup};
+use crate::domain::processor::LookupRegistry;
 use crate::error::KeyRouterError;
 
 /// The authority all of this kernel's op URIs live under.
@@ -174,5 +189,161 @@ impl ResolvedDirective {
     /// The fence info string: `<format> <uri>`.
     pub fn info(&self) -> String {
         format!("{} {}", self.format, self.uri)
+    }
+
+    /// Builds the [`Directive`] this resolved entry injects as (pure-URI when
+    /// the body is empty).
+    pub fn to_directive(&self) -> Result<Directive, KeyRouterError> {
+        let uri = match dyn_rt_uri::application::parse(&self.uri) {
+            Ok(UriReference::Absolute(uri)) => uri,
+            _ => {
+                return Err(KeyRouterError::Payload {
+                    message: format!("resolved directive uri is not absolute: {}", self.uri),
+                });
+            }
+        };
+        let body = if self.body.trim().is_empty() {
+            None
+        } else {
+            Some(self.body.clone())
+        };
+        Ok(Directive {
+            uri,
+            format: self.format.clone(),
+            body,
+        })
+    }
+
+    /// Renders this resolved entry as a fenced block (spaced form).
+    pub fn to_fence(&self) -> Result<String, KeyRouterError> {
+        Ok(self.to_directive()?.to_fence())
+    }
+}
+
+/// PORT (composite, ADR 0024): what it means to BE a key-router-kernel — a
+/// MIDDLEWARE [`KernelBackend`] (ADR 0022: it resolves + injects + re-routes,
+/// it never executes) bundling the [`LookupRegistry`] role port and the
+/// [`KernelRouter`] back-channel, with the whole resolve flow as the default
+/// `resolve_cell` method. The default adapter is
+/// [`crate::adapters::kernel::DefaultKeyRouterKernel`].
+pub trait KeyRouterKernel: KernelBackend {
+    /// The shared lookup registry.
+    fn registry(&self) -> &Arc<dyn LookupRegistry>;
+
+    /// The shared router slot (wired by the provisioner via `wire_router`):
+    /// resolved cells are sent back to the `dynrt` router through it.
+    fn router_slot(&self) -> &Arc<Mutex<Option<Arc<dyn KernelRouter>>>>;
+
+    /// The markdown parser used to re-render the cell after injection.
+    fn parser(&self) -> &dyn MarkdownParser;
+
+    /// The resolve flow (default method): find the lookup directive, resolve its
+    /// `key` via the registry + named processor, inject the resolved
+    /// directive as a new un-stamped fence, re-render, and route the whole
+    /// message back to `dynrt`. Resolution failures come back as an in-band
+    /// `error` broadcast + `status: "error"` reply (like a leaf would produce).
+    fn resolve_cell(
+        &mut self,
+        request: &Message,
+        ctx: &ExecutionContext,
+    ) -> Result<KernelReply, ServerError> {
+        let content = request
+            .envelope
+            .content
+            .reflect_as_any()
+            .downcast_ref::<EntityMap>()
+            .ok_or_else(|| ServerError::InvalidRequest {
+                message: "execute_request content is not a map".to_string(),
+            })?;
+        let exec = parse_execute_request(content)?;
+
+        let result: Result<KernelReply, KeyRouterError> = (|| {
+            let set = extract(&exec.code)?;
+            let lookup =
+                find_lookup_directive(&set).ok_or_else(|| KeyRouterError::LookupParse {
+                    message: "no dynrt://key-router-kernel/lookup directive in cell".to_string(),
+                })?;
+            if !is_lookup(lookup) {
+                return Err(KeyRouterError::LookupParse {
+                    message: format!(
+                        "unknown op path {} under dynrt://{}/",
+                        lookup.uri.path.to_uri_string(),
+                        KERNEL_AUTHORITY
+                    ),
+                });
+            }
+            let resolved = resolve_lookup(lookup, self.registry().as_ref())?;
+
+            // inject the resolved directive after the lookup fence and re-render
+            let arena = dyn_rt_comrak_markdown::domain::Arena::new();
+            let root =
+                dyn_rt_comrak_markdown::application::parse(self.parser(), &arena, &exec.code)
+                    .map_err(|err| KeyRouterError::Markdown {
+                        message: err.to_string(),
+                    })?;
+            inject_directive(&arena, root, lookup, &resolved)?;
+            let new_code = dyn_rt_comrak_markdown::application::render(self.parser(), &arena, root)
+                .map_err(|err| KeyRouterError::Markdown {
+                    message: err.to_string(),
+                })?;
+
+            // forward the original message with the new code back to the router
+            let mut forwarded = request.clone();
+            if let Some(map) = forwarded
+                .envelope
+                .content
+                .reflect_as_any()
+                .downcast_ref::<EntityMap>()
+            {
+                let mut new_content = map.clone();
+                new_content.insert(exec::CODE, box_reflect(new_code));
+                forwarded.envelope.content = box_reflect(new_content);
+            }
+            let router = self
+                .router_slot()
+                .lock()
+                .expect("router lock")
+                .clone()
+                .ok_or(KeyRouterError::NoRouter)?;
+            router
+                .route(KERNEL_SPEC_NAME, forwarded, ctx)
+                .map_err(|err| KeyRouterError::Adapter(err.to_string().into()))
+        })();
+
+        match result {
+            Ok(reply) => Ok(reply),
+            Err(err) => {
+                // in-band error outcome, like a leaf would produce
+                let mut broadcasts = Vec::new();
+                if !exec.silent {
+                    broadcasts.push(Message {
+                        envelope: reply_envelope(
+                            &request.envelope,
+                            msg::ERROR,
+                            box_reflect(entity_map! {
+                                "ename" => "KeyRouterError".to_string(),
+                                "evalue" => err.to_string(),
+                                "traceback" => Vec::<String>::new(),
+                            }),
+                        ),
+                        channel: Channel::Iopub,
+                    });
+                }
+                Ok(KernelReply {
+                    reply: Some(Message {
+                        envelope: reply_envelope(
+                            &request.envelope,
+                            msg::EXECUTE_REPLY,
+                            box_reflect(entity_map! {
+                                "status" => "error".to_string(),
+                                "user_expressions" => EntityMap::new(),
+                            }),
+                        ),
+                        channel: Channel::Shell,
+                    }),
+                    broadcasts,
+                })
+            }
+        }
     }
 }

@@ -1,4 +1,9 @@
-//! Lookup directive parsing, resolution and AST injection (ADR 0018/0019/0023).
+//! key-router-kernel domain, lookup (ADR 0018/0019/0023): the
+//! `dynrt://key-router-kernel/lookup` directive GRAMMAR — discovery
+//! (`find_lookup_directive`, `is_lookup`), payload parsing into [`LookupRequest`]
+//! (`parse_lookup`), resolution against the [`LookupRegistry`] port
+//! (`resolve_lookup`), and AST injection of the resolved directive as a new
+//! un-stamped fence (`inject_directive`).
 
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode, NodeCodeBlock, NodeValue};
 use dyn_rt_md_directive::application::Directives;
@@ -6,9 +11,8 @@ use dyn_rt_md_directive::domain::{Directive, parse_code_info, same_target};
 use dyn_rt_reflect::{as_map, box_reflect};
 
 use crate::domain::kernel::{HASHMAP_PROCESSOR, KERNEL_AUTHORITY, LookupKey, ResolvedDirective};
+use crate::domain::processor::LookupRegistry;
 use crate::error::KeyRouterError;
-
-use super::registry::LookupRegistry;
 
 /// A parsed lookup directive payload: the processor `type` (default
 /// `"hashmap"`) and the `key` (any reflect value, wrapped as a [`LookupKey`]).
@@ -74,7 +78,7 @@ pub fn parse_lookup(directive: &Directive) -> Result<LookupRequest, KeyRouterErr
 /// when no entry matches the key.
 pub fn resolve_lookup(
     directive: &Directive,
-    registry: &LookupRegistry,
+    registry: &dyn LookupRegistry,
 ) -> Result<ResolvedDirective, KeyRouterError> {
     let request = parse_lookup(directive)?;
     if !registry.has_processor(&request.processor_type) {

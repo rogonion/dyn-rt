@@ -1,4 +1,5 @@
-//! The built-in [`LookupProcessor`] implementations (ADR 0023):
+//! The DEFAULT built-in [`LookupProcessor`] implementations (ADR 0023/0024,
+//! registered by [`crate::adapters::registry::DefaultLookupRegistry::new`]):
 //! - [`HashmapLookupProcessor`] — the default: identity canonicalization and
 //!   exact full-comparison lookup in the central map. Works for ANY hashable
 //!   reflect value (numbers, booleans, strings, sequences, maps, …).

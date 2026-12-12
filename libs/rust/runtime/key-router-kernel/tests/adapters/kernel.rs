@@ -1,4 +1,4 @@
-//! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009):
+//! Data-driven suite for src/adapters/kernel/mod.rs (ADR 0004/0009):
 //! KeyRouterProvisioner spec/launch + register_on + wire_router, and full
 //! end-to-end flows: DefaultJupyterClient -> DefaultJupyterServer -> md-uri-router (dynrt)
 //! -> key-router-kernel (middleware) -> back to dynrt -> fn-kernel (leaf)
@@ -17,10 +17,11 @@ use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisi
 use dyn_rt_key_router_kernel::adapters::kernel::{
     KEY_ROUTER_SPEC_NAME, KEY_ROUTER_URI_PATTERN, KeyRouterProvisioner, register_on, wire_router,
 };
-use dyn_rt_key_router_kernel::application::kernel::LookupRegistry;
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{
     HASHMAP_PROCESSOR, JSONPATH_PROCESSOR, LookupKey, ResolvedDirective,
 };
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, compose_in_process_server,
 };
@@ -49,7 +50,7 @@ macro_rules! case {
 
 /// Composes the full in-process stack and returns (client, session).
 fn e2e_stack(
-    lookups: LookupRegistry,
+    lookups: Arc<dyn LookupRegistry>,
 ) -> (
     DefaultJupyterClient<InProcessTransport>,
     dyn_rt_jupyter_server::domain::server::SessionModel,
@@ -86,7 +87,7 @@ fn adapter_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || {
-                let provisioner = KeyRouterProvisioner::new(LookupRegistry::new());
+                let provisioner = KeyRouterProvisioner::new(Arc::new(DefaultLookupRegistry::new()));
                 let spec = KeyRouterProvisioner::spec();
                 let specs = provisioner.list_specs().unwrap();
                 format!(
@@ -102,7 +103,7 @@ fn adapter_cases() {
         ),
         case!(
             || {
-                let provisioner = KeyRouterProvisioner::new(LookupRegistry::new());
+                let provisioner = KeyRouterProvisioner::new(Arc::new(DefaultLookupRegistry::new()));
                 let backend = provisioner.launch(KEY_ROUTER_SPEC_NAME, None).unwrap();
                 let info = backend.info();
                 let unknown = provisioner.launch("other", None);
@@ -115,7 +116,7 @@ fn adapter_cases() {
             || {
                 // register_on + wire_router: server lists dynrt + key-router + fn
                 let router_provisioner = MdUriRouterKernelProvisioner::new();
-                let lookups = LookupRegistry::new();
+                let lookups: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 lookups
                     .register_new(
                         JSONPATH_PROCESSOR,
@@ -143,7 +144,7 @@ fn adapter_cases() {
         case!(
             || {
                 // E2E jsonpath: lookup cell '$.refs.add' -> add invoke -> 42
-                let lookups = LookupRegistry::new();
+                let lookups: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 lookups
                     .register_new(
                         JSONPATH_PROCESSOR,
@@ -176,7 +177,7 @@ fn adapter_cases() {
         case!(
             || {
                 // E2E hashmap: lookup cell with key 42 (no type) -> add invoke -> 42
-                let lookups = LookupRegistry::new();
+                let lookups: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 lookups
                     .register_new(
                         HASHMAP_PROCESSOR,
@@ -209,7 +210,7 @@ fn adapter_cases() {
         case!(
             || {
                 // E2E error: unknown key -> in-band UnknownReference
-                let lookups = LookupRegistry::new();
+                let lookups: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 let (client, session) = e2e_stack(lookups);
                 let outcome = client
                     .execute(

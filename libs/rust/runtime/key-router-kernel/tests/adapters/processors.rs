@@ -1,11 +1,11 @@
-//! Data-driven suite for src/application/kernel/processors.rs (ADR 0004/0009):
+//! Data-driven suite for src/adapters/processors.rs (ADR 0004/0009):
 //! the built-in LookupProcessor implementations — hashmap (identity
 //! canonicalize, exact lookup) and jsonpath (canonicalize via PathPattern,
 //! hook-fed index, score-ordered lookup).
 
 use std::collections::HashMap;
 
-use dyn_rt_key_router_kernel::application::kernel::{
+use dyn_rt_key_router_kernel::adapters::processors::{
     HashmapLookupProcessor, JsonpathLookupProcessor,
 };
 use dyn_rt_key_router_kernel::domain::kernel::{LookupKey, ResolvedDirective};

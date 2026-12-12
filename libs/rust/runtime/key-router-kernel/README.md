@@ -14,9 +14,11 @@ itself — the stamp chain is the loop guard.
 Features:
 
 - one op: `dynrt://key-router-kernel/lookup` with body `key = <any wire scalar>` (bool / i64 / string; floats and composites are rejected — they are not `Eq`+`Hash`) plus optional `type = "<processor>"` (default `"hashmap"`)
-- a standalone, `Arc`-shareable **`LookupRegistry`** = one central `HashMap<LookupKey, ResolvedDirective>` + pluggable **lookup processors** (`register` / `remove` / `names` / `lookup` / `register_processor`)
+- a composite domain port `KeyRouterKernel` (ADR 0024) defining what it means to BE a key-router-kernel, with the whole resolve flow as its default `resolve_cell` method
+- a standalone, `Arc`-shareable **`LookupRegistry` port** = one central `HashMap<LookupKey, ResolvedDirective>` + pluggable **lookup processors** (`register` / `remove` / `names` / `lookup` / `register_processor`); the default adapter is `DefaultLookupRegistry`
 - keys follow the value's own native `Hash`/`Eq` via the object-safe `ReflectKey` trait (`42i64 != "42"`); registration **canonicalizes** through the named processor first, so duplicate detection sees canonical keys (`$['a']` ≡ `$.a` under jsonpath)
-- built-in processors: `"hashmap"` (default exact full-comparison lookup) and `"jsonpath"` (canonical path patterns, hook-fed `JsonPathRegistry` index, lineage/score matching: exact < wildcard < descent < root); processors get `on_registered`/`on_removed` hooks to maintain their indexes, so one registry holds many key kinds side by side
+- built-in processors (`adapters/processors.rs`): `"hashmap"` (default exact full-comparison lookup) and `"jsonpath"` (canonical path patterns, hook-fed `JsonPathRegistry` index, lineage/score matching: exact < wildcard < descent < root); processors get `on_registered`/`on_removed` hooks to maintain their indexes, so one registry holds many key kinds side by side
+- typed directive builders (`src/adapters/directives.rs`): `LookupPayload` constructs/deconstructs lookup directives in toml/json/yaml without string concatenation; shared `.ipynb` fixtures in `libs/testdata/key-router-kernel/`
 - `KeyRouterProvisioner` (kernelspec `key-router`) + `register_on` to plug the spec into a `MdUriRouterKernelProvisioner` (its `uri_patterns` metadata seeds the router registry) + `wire_router` to wire the server-side router after composing
 
 Use cases:
@@ -41,10 +43,59 @@ implement the server's `KernelBackend`):
   `execute_result` / `error` iopub broadcasts + the `execute_reply`. They never
   route — see `dyn-rt-fn-kernel`.
 
+## What it means to be a key-router-kernel
+
+A key-router-kernel is not one object — it is **two role ports + the kernel
+engine + a back-channel**, bundled by **one composite port** (ADR 0024):
+
+```
+KeyRouterKernel  (composite port: what it means to BE a key-router-kernel)
+├── LookupRegistry   key -> ResolvedDirective pointer table + processors
+├── KernelRouter    the back-channel to the dynrt router (shared slot)
+└── KernelBackend   the kernel engine (info / handle / interrupt / shutdown)
+```
+
+Each part, what it does, and where its full example lives:
+
+### 1. `LookupRegistry` — the pointer-table role port
+
+- does: `register(processor_type, name, key, directive, mode)` (canonicalizes
+  through the named processor first), `register_new`, `register_processor`,
+  `remove`, `names`, `len`, `processor_types`, `has_processor`,
+  `lookup(processor_type, query) -> Option<ResolvedDirective>` — all `&self`
+  (interior mutability), so the `Arc`-shared handle is manageable in-program
+  even after launch.
+- default: [`DefaultLookupRegistry`](#defaultlookupregistry) in
+  `src/adapters/registry.rs` (with the `KeyRegistry` core).
+
+### 2. `KernelRouter` — the back-channel to `dynrt`
+
+- the shared `Arc<Mutex<Option<Arc<dyn KernelRouter>>>>` slot, wired once by
+  the provisioner's `wire_router`; resolved cells are routed back to the
+  `dynrt` spec through it.
+
+### 3. `KernelBackend` — the kernel engine (shared with every kernel crate)
+
+- methods: `info()`, `handle(request, ctx) -> KernelReply`, `interrupt()`,
+  `shutdown(restart)`. The composite port's default `resolve_cell` drives one
+  `execute_request`.
+
+### 4. `KeyRouterKernel` — the composite port that bundles 1–3
+
+- `trait KeyRouterKernel: KernelBackend` with accessors `registry()` /
+  `router_slot()` / `parser()`, and the default method `resolve_cell(request,
+ctx)` — the whole flow: find the lookup directive, resolve its key via the
+  registry + named processor, inject the resolved directive as a new
+  un-stamped fence, re-render the cell, route the whole message back to `dynrt`;
+  failures become an in-band `error` broadcast + `status: "error"` reply.
+- default adapter: [`DefaultKeyRouterKernel`](#defaultkeyroutekernel) in
+  `src/adapters/kernel/default.rs`.
+
 ## Contents
 
 - [dyn-rt-key-router-kernel](#dyn-rt-key-router-kernel)
   - [Kernel classification: middleware vs endpoint](#kernel-classification-middleware-vs-endpoint)
+  - [What it means to be a key-router-kernel](#what-it-means-to-be-a-key-router-kernel)
   - [Contents](#contents)
   - [Directives in code cells (`dyn-rt-md-directive`)](#directives-in-code-cells-dyn-rt-md-directive)
   - [All directives this kernel understands (full reference)](#all-directives-this-kernel-understands-full-reference)
@@ -54,30 +105,36 @@ implement the server's `KernelBackend`):
     - [`KERNEL_AUTHORITY`, `LOOKUP_URI`, `HASHMAP_PROCESSOR`, `JSONPATH_PROCESSOR`](#kernel_authority-lookup_uri-hashmap_processor-jsonpath_processor)
     - [`ReflectKey`, `LookupKey`](#reflectkey-lookupkey)
     - [`ResolvedDirective`](#resolveddirective)
+    - [`KeyRouterKernel` (composite port, ADR 0024)](#keyrouterkernel-composite-port-adr-0024)
       - [example(s)](#examples)
   - [`src/domain/processor.rs`](#srcdomainprocessorrs)
+    - [`LookupRegistry` (port)](#lookupregistry-port)
     - [`LookupProcessor`, `RegisterMode`, `RegistryEntries`](#lookupprocessor-registermode-registryentries)
-  - [`src/application/kernel/registry.rs`](#srcapplicationkernelregistryrs)
-    - [`KeyRegistry`, `LookupRegistry`](#keyregistry-lookupregistry)
-      - [example(s)](#examples-1)
-  - [`src/application/kernel/processors.rs`](#srcapplicationkernelprocessorsrs)
-    - [`HashmapLookupProcessor`, `JsonpathLookupProcessor`](#hashmaplookupprocessor-jsonpathlookupprocessor)
-  - [`src/application/kernel/lookup.rs`](#srcapplicationkernellookuprs)
+  - [`src/domain/lookup.rs`](#srcdomainlookuprs)
     - [`LookupRequest`, `find_lookup_directive`, `is_lookup`](#lookuprequest-find_lookup_directive-is_lookup)
     - [`parse_lookup`, `resolve_lookup`](#parse_lookup-resolve_lookup)
     - [`inject_directive`](#inject_directive)
+      - [example(s)](#examples-1)
+  - [`src/adapters/registry.rs`](#srcadaptersregistryrs)
+    - [`KeyRegistry`, `DefaultLookupRegistry`](#keyregistry-defaultlookupregistry)
       - [example(s)](#examples-2)
-  - [`src/application/kernel/key_router_kernel.rs`](#srcapplicationkernelkey_router_kernelrs)
-    - [`KeyRouterKernel`](#keyrouterkernel)
+  - [`src/adapters/processors.rs`](#srcadaptersprocessorsrs)
+    - [`HashmapLookupProcessor`, `JsonpathLookupProcessor`](#hashmaplookupprocessor-jsonpathlookupprocessor)
+  - [`src/adapters/directives.rs`](#srcadaptersdirectivesrs)
+    - [`LookupPayload`, `lookup_uri`, `lookup_of`](#lookuppayload-lookup_uri-lookup_of)
       - [example(s)](#examples-3)
-  - [`src/adapters/kernel.rs`](#srcadapterskernelrs)
+  - [`src/adapters/kernel/default.rs`](#srcadapterskerneldefaultrs)
+    - [`DefaultKeyRouterKernel`](#defaultkeyroutekernel)
+      - [example(s)](#examples-4)
+  - [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs)
     - [`KEY_ROUTER_SPEC_NAME`, `KEY_ROUTER_URI_PATTERN`](#key_router_spec_name-key_router_uri_pattern)
     - [`KeyRouterProvisioner`](#keyrouterprovisioner)
     - [`register_on`, `wire_router`](#register_on-wire_router)
-      - [example(s)](#examples-4)
+      - [example(s)](#examples-5)
   - [`src/error.rs`](#srcerrorrs)
     - [`KeyRouterError`](#keyroutererror)
-      - [example(s)](#examples-5)
+      - [example(s)](#examples-6)
+  - [Setting up a key-router kernel, step by step](#setting-up-a-key-router-kernel-step-by-step)
 
 ## Directives in code cells (`dyn-rt-md-directive`)
 
@@ -102,7 +159,7 @@ key = "$.refs.add"
 ````
 
 ```rust
-use dyn_rt_key_router_kernel::application::kernel::{find_lookup_directive, is_lookup, parse_lookup};
+use dyn_rt_key_router_kernel::domain::lookup::{find_lookup_directive, is_lookup, parse_lookup};
 use dyn_rt_md_directive::application::extract;
 
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
@@ -164,19 +221,22 @@ use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
 use dyn_rt_key_router_kernel::adapters::kernel::{
     KeyRouterProvisioner, register_on, wire_router,
 };
-use dyn_rt_key_router_kernel::application::kernel::LookupRegistry;
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{
     JSONPATH_PROCESSOR, LookupKey, ResolvedDirective,
 };
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, compose_in_process_server,
 };
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_fn_kernel::adapters::kernel::register_on as register_fn_on;
-use dyn_rt_fn_kernel::application::kernel::{FnContext, FnRegistry};
+use dyn_rt_fn_kernel::adapters::registry::DefaultFnRegistry;
+use dyn_rt_fn_kernel::domain::ctx::FnContext;
+use dyn_rt_fn_kernel::domain::kernel::{FnRegistry, register_fn};
 
 // the pointer table: '$.refs.add' -> the fn invoke directive for add(20, 22)
-let lookups = LookupRegistry::new();
+let lookups: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
 lookups
     .register_new(
         JSONPATH_PROCESSOR,
@@ -190,8 +250,8 @@ lookups
     )
     .unwrap();
 
-let fn_registry = FnRegistry::new();
-fn_registry.register("add", |args: &EntityMap, _ctx: &FnContext| {
+let fn_registry = DefaultFnRegistry::new();
+register_fn(&fn_registry, "add", |args: &EntityMap, _ctx: &FnContext| {
     let a = args.get("a").and_then(|v| v.reflect_scalar_i64()).unwrap_or(0);
     let b = args.get("b").and_then(|v| v.reflect_scalar_i64()).unwrap_or(0);
     Ok(box_reflect(a + b))
@@ -205,7 +265,7 @@ register_fn_on(&router_provisioner, Arc::new(fn_registry), FnContext::new());
 let server = compose_in_process_server(router_provisioner);
 wire_router(&server, &kr_provisioner);
 
-let client = JupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
 client
     .save_contents(
         "demo.ipynb",
@@ -248,8 +308,8 @@ assert_eq!(results, vec!["42"]);
 
 ## `src/domain/kernel.rs`
 
-The op URIs, the processor type consts, the hashable key, and the
-resolved-directive model.
+The op URIs, the processor type consts, the hashable key, the
+resolved-directive model, and the composite `KeyRouterKernel` port (ADR 0024).
 
 ### `KERNEL_AUTHORITY`, `LOOKUP_URI`, `HASHMAP_PROCESSOR`, `JSONPATH_PROCESSOR`
 
@@ -264,7 +324,13 @@ resolved-directive model.
 
 ### `ResolvedDirective`
 
-- represents: the directive a registered key points at — `format` (code-block token), `uri` (absolute-URI tag), `body`; `new(format, uri, body)` and `info()` = the fence info string `<format> <uri>`
+- represents: the directive a registered key points at — `format` (code-block token), `uri` (absolute-URI tag), `body`; `new(format, uri, body)` and `info()` = the fence info string `<format> <uri>`; `to_directive()` / `to_fence()` build the fence this entry injects into the cell (pure-URI when the body is empty)
+
+### `KeyRouterKernel` (composite port, ADR 0024)
+
+- `trait KeyRouterKernel: KernelBackend` — what it means to BE a key-router-kernel (a middleware: resolve + inject + re-route, never execute). Accessors: `registry() -> &Arc<dyn LookupRegistry>`, `router_slot() -> &Arc<Mutex<Option<Arc<dyn KernelRouter>>>>`, `parser() -> &dyn MarkdownParser`
+- default method `resolve_cell(request, ctx)` — the whole resolve flow (find lookup directive → resolve via registry + named processor → inject as an un-stamped fence → re-render → route back to `dynrt`; failures = in-band `error` broadcast + `status: "error"` reply)
+- default impl: [`DefaultKeyRouterKernel`](#defaultkeyroutekernel) in `src/adapters/kernel/default.rs`
 
 #### example(s)
 
@@ -290,7 +356,13 @@ assert_eq!(LookupKey::new(true), LookupKey::new(true));
 
 ## `src/domain/processor.rs`
 
-The `LookupProcessor` port and the register mode.
+The two registry ports (`LookupRegistry`, `LookupProcessor`) and the register mode.
+
+### `LookupRegistry` (port)
+
+- represents: the shared pointer table — one central `HashMap<LookupKey, (name, ResolvedDirective)>` + the registered processors. All `&self` (interior mutability), so an `Arc<dyn LookupRegistry>` handle is shareable across kernel instances and manageable in-program after launch
+- methods: `register(processor_type, name, key, directive, mode)`, `register_new` (default `FailIfExists`), `register_processor(Box<dyn LookupProcessor>)`, `remove`, `names`, `len`/`is_empty`, `processor_types`, `has_processor`, `lookup(processor_type, query) -> Result<Option<ResolvedDirective>, _>`
+- default impl: [`DefaultLookupRegistry`](#keyregistry-defaultlookupregistry) in `src/adapters/registry.rs`
 
 ### `LookupProcessor`, `RegisterMode`, `RegistryEntries`
 
@@ -298,25 +370,27 @@ The `LookupProcessor` port and the register mode.
 - `RegisterMode`: `FailIfExists` (default; errors on duplicate canonical key or name) / `Override` (replace in place)
 - `RegistryEntries`: the central map type `HashMap<LookupKey, (String, ResolvedDirective)>`
 
-## `src/application/kernel/registry.rs`
+## `src/adapters/registry.rs`
 
-The central registry + the shared `Arc<Mutex<..>>` handle.
+The DEFAULT [`LookupRegistry`](#lookupregistry-port) implementation: `KeyRegistry` (the `&mut` core — central map + processors) and `DefaultLookupRegistry` (the `Clone` handle implementing the port, all `&self` via interior mutability).
 
-### `KeyRegistry`, `LookupRegistry`
+### `KeyRegistry`, `DefaultLookupRegistry`
 
 - `KeyRegistry::new()` ships the `hashmap` + `jsonpath` processors; `add_processor` registers more
-- methods: `register(processor_type, name, key, directive, mode)`, `remove(name)`, `names()` (insertion order), `len`, `is_empty`, `processor_types`, `has_processor`, `lookup(processor_type, query) -> Result<Option<ResolvedDirective>, _>`
-- `LookupRegistry` (Clone shares the store): `new`, `register_new` (FailIfExists), `register`, `register_processor`, `remove`, `names`, `len`, `is_empty`, `processor_types`, `has_processor`, `lookup`
+- port methods (on `DefaultLookupRegistry`): `register(processor_type, name, key, directive, mode)`, `register_new` (FailIfExists), `register_processor`, `remove(name)`, `names()` (insertion order), `len`, `is_empty`, `processor_types`, `has_processor`, `lookup(processor_type, query) -> Result<Option<ResolvedDirective>, _>`
 
 #### example(s)
 
 ```rust
-use dyn_rt_key_router_kernel::application::kernel::LookupRegistry;
+use std::sync::Arc;
+
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{
     HASHMAP_PROCESSOR, JSONPATH_PROCESSOR, LookupKey, ResolvedDirective,
 };
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 
-let registry = LookupRegistry::new();
+let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
 assert_eq!(registry.processor_types(), vec!["hashmap".to_string(), "jsonpath".to_string()]);
 
 // a jsonpath entry and a plain hashmap entry side by side in ONE registry
@@ -369,18 +443,18 @@ assert!(registry
     .is_err());
 ```
 
-## `src/application/kernel/processors.rs`
+## `src/adapters/processors.rs`
 
-The built-in lookup processors.
+The DEFAULT built-in lookup processors (registered by `DefaultLookupRegistry::new`).
 
 ### `HashmapLookupProcessor`, `JsonpathLookupProcessor`
 
 - `HashmapLookupProcessor` (`"hashmap"`, default): identity canonicalize; `lookup` = exact `entries.get(query)` full-comparison hit
 - `JsonpathLookupProcessor` (`"jsonpath"`): `canonicalize` parses the string key and returns the `PathPattern` canonical form (rejects non-strings and invalid paths); hooks feed/remove a `JsonPathRegistry<LookupKey>` index (skipping foreign keys); `lookup` parses the query and returns matches in lineage/score order (exact < wildcard < descent < root-level)
 
-## `src/application/kernel/lookup.rs`
+## `src/domain/lookup.rs`
 
-Lookup directive discovery, payload parsing, resolution, and AST injection.
+The `dynrt://key-router-kernel/lookup` directive grammar: discovery, payload parsing, resolution against the `LookupRegistry` port, and AST injection.
 
 ### `LookupRequest`, `find_lookup_directive`, `is_lookup`
 
@@ -399,13 +473,15 @@ Lookup directive discovery, payload parsing, resolution, and AST injection.
 #### example(s)
 
 ```rust
+use std::sync::Arc;
+
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_comrak_markdown::application::{parse, render};
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
-use dyn_rt_key_router_kernel::application::kernel::{
-    LookupRegistry, find_lookup_directive, inject_directive, resolve_lookup,
-};
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{JSONPATH_PROCESSOR, LookupKey, ResolvedDirective};
+use dyn_rt_key_router_kernel::domain::lookup::{find_lookup_directive, inject_directive, resolve_lookup};
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_directive::application::extract;
 
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
@@ -414,7 +490,7 @@ let code = format!("{F}toml dynrt://key-router-kernel/lookup\ntype = \"jsonpath\
 let set = extract(&code).unwrap();
 let lookup = find_lookup_directive(&set).unwrap().clone();
 
-let registry = LookupRegistry::new();
+let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
 registry
     .register_new(
         JSONPATH_PROCESSOR,
@@ -423,7 +499,7 @@ registry
         ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
     )
     .unwrap();
-let resolved = resolve_lookup(&lookup, &registry).unwrap();
+let resolved = resolve_lookup(&lookup, registry.as_ref()).unwrap();
 assert_eq!(resolved.uri, "dynrt://fn-kernel/invoke");
 
 // inject + re-render: the cell now carries both directives
@@ -443,15 +519,65 @@ assert_eq!(
 );
 ```
 
-## `src/application/kernel/key_router_kernel.rs`
+## `src/adapters/directives.rs`
 
-The middleware kernel itself: a `KernelBackend` over the shared registry + a
-`KernelRouter` slot.
+Typed construction + deconstruction of lookup directives (feature-gated
+`toml`/`yaml`/`json`; serde + serde_json imported ONLY here — ADR 0002/0003), on
+top of `dyn-rt-md-directive`'s `directive_serde` adapter. Build lookup cells
+from a typed struct — no string concatenation — and read them back typed.
 
-### `KeyRouterKernel`
+### `LookupPayload`, `lookup_uri`, `lookup_of`
 
-- represents: `new(registry, Option<router>)` / `with_shared_router(registry, shared_slot)`; `registry()`, `set_router(router)`, `execution_count()`, `interrupted()`, `shutdowns()`
-- `handle` behavior: `execute_request` extracts the cell's directives, finds the lookup directive, resolves its key via the named processor, injects the resolved directive, re-renders, and routes the original message (new code) back to the `dynrt` spec — returning the downstream reply unchanged; failures become an in-band `error` broadcast (unless `silent`) + an `execute_reply` with `status: "error"`; `shutdown_request` / `interrupt_request` answered per protocol; anything else is `InvalidRequest`
+- `LookupPayload { processor_type: Option<String> (wire field `type`), key: PayloadValue }` — constructors `hashmap(&key)` (default processor, `type` omitted), `jsonpath("$.refs.add")`, `new(Some("kafka"), &key)`; `processor()` = the effective `type`
+- build: `to_directive(format)` / `to_fence(format)`; read: `from_directive(&d)` / `from_cell(code)` / `lookup_of(&set)`; bridge to execution: `to_lookup_request()` → domain `LookupRequest` (+ `resolve_lookup`)
+- `lookup_uri()` — the parsed `dynrt://key-router-kernel/lookup` URI; the inject side is typed via `ResolvedDirective::to_directive` / `to_fence`
+
+#### example(s)
+
+````rust
+use dyn_rt_key_router_kernel::adapters::directives::LookupPayload;
+use dyn_rt_key_router_kernel::domain::lookup::resolve_lookup;
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
+use dyn_rt_key_router_kernel::domain::kernel::{JSONPATH_PROCESSOR, LookupKey, ResolvedDirective};
+use std::sync::Arc;
+
+// build a lookup cell typed — no string concatenation
+let payload = LookupPayload::jsonpath("$.refs.add");
+let fence = payload.to_fence("toml").unwrap();
+assert!(fence.contains("```toml dynrt://key-router-kernel/lookup"));
+assert!(fence.contains("type = \"jsonpath\"") && fence.contains("key = \"$.refs.add\""));
+
+// read it back typed (toml/json/yaml round-trip)
+let directive = payload.to_directive("json").unwrap();
+assert_eq!(LookupPayload::from_directive(&directive).unwrap(), payload);
+
+// bridge into the domain resolve path
+let request = payload.to_lookup_request().unwrap();
+assert_eq!(request.processor_type, "jsonpath");
+let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
+registry
+    .register_new(
+        JSONPATH_PROCESSOR,
+        "add-ref",
+        LookupKey::new("$.refs.add".to_string()),
+        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
+    )
+    .unwrap();
+let resolved = resolve_lookup(&payload.to_directive("toml").unwrap(), registry.as_ref()).unwrap();
+assert_eq!(resolved.uri, "dynrt://fn-kernel/invoke");
+// the inject side is typed too: the resolved entry builds its own fence
+assert!(resolved.to_fence().unwrap().contains("```toml dynrt://fn-kernel/invoke"));
+````
+
+## `src/adapters/kernel/default.rs`
+
+The DEFAULT [`KeyRouterKernel`](#keyrouterkernel-composite-port-adr-0024) adapter: the middleware kernel itself. The resolve flow is the composite port's default `resolve_cell`; this adapter adds the concrete parser, the shared router slot, the bookkeeping counters, and the `KernelBackend` glue.
+
+### `DefaultKeyRouterKernel`
+
+- represents: `new(registry: Arc<dyn LookupRegistry>, Option<router>)` / `with_shared_router(registry, shared_slot)`; `registry_handle()`, `set_router(router)`, `execution_count()`, `interrupted()`, `shutdowns()`
+- `handle` behavior: `execute_request` runs the port's default `resolve_cell` — find the lookup directive, resolve its key via the named processor, inject the resolved directive, re-render, and route the original message (new code) back to the `dynrt` spec, returning the downstream reply unchanged; failures become an in-band `error` broadcast (unless `silent`) + an `execute_reply` with `status: "error"`; `shutdown_request` / `interrupt_request` answered per protocol; anything else is `InvalidRequest`"""
 
 #### example(s)
 
@@ -462,8 +588,10 @@ use dyn_rt_jupyter_protocol::application::{execute_request, reply_envelope};
 use dyn_rt_jupyter_protocol::domain::{Channel, Message, msg};
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelBackend, KernelReply};
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_key_router_kernel::application::kernel::{KeyRouterKernel, LookupRegistry};
+use dyn_rt_key_router_kernel::adapters::kernel::DefaultKeyRouterKernel;
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{HASHMAP_PROCESSOR, LookupKey, ResolvedDirective};
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 
@@ -504,7 +632,7 @@ impl KernelRouter for StubRouter {
     }
 }
 
-let registry = LookupRegistry::new();
+let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
 registry
     .register_new(
         HASHMAP_PROCESSOR,
@@ -513,7 +641,7 @@ registry
         ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
     )
     .unwrap();
-let mut kernel = KeyRouterKernel::new(registry, Some(Arc::new(StubRouter)));
+let mut kernel = DefaultKeyRouterKernel::new(registry, Some(Arc::new(StubRouter)));
 
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let code = format!("{F}toml dynrt://key-router-kernel/lookup\nkey = 42\n{F}\n");
@@ -527,11 +655,11 @@ assert_eq!(
 assert_eq!(kernel.execution_count(), 1);
 ```
 
-## `src/adapters/kernel.rs`
+## `src/adapters/kernel/mod.rs`
 
-The jupyter-server adapter: a `KernelProvisioner` launching `KeyRouterKernel`
-middlewares under the `key-router` kernelspec, all sharing one registry + one
-router slot.
+The jupyter-server kernel adapters: a `KernelProvisioner` launching
+[`DefaultKeyRouterKernel`](#defaultkeyroutekernel) middlewares under the `key-router` kernelspec, all sharing one registry + one
+router slot (`default.rs` holds the kernel itself).
 
 ### `KEY_ROUTER_SPEC_NAME`, `KEY_ROUTER_URI_PATTERN`
 
@@ -539,7 +667,7 @@ router slot.
 
 ### `KeyRouterProvisioner`
 
-- represents: `new(registry: LookupRegistry)`; `registry()`, `set_router(router)`, `spec() -> KernelSpec`; `launch` rejects any other name with `UnknownKernel`
+- represents: `new(registry: Arc<dyn LookupRegistry>)`; `registry()`, `set_router(router)`, `spec() -> KernelSpec`; `launch` rejects any other name with `UnknownKernel`
 
 ### `register_on`, `wire_router`
 
@@ -565,6 +693,7 @@ One closed error enum for the module (ADR 0002).
 - `UnknownReference { key }` — no registered entry matches the key under its processor
 - `Registry { message }` — canonicalize failure or duplicate canonical key/name under `FailIfExists`; `From<PathRegistryError>` maps into this
 - `NoRouter` — the kernel was launched without a router wired (call `wire_router`)
+- `Payload { message }` — a directive body failed to (de)serialize as its declared format, or a resolved directive's URI is not absolute (typed builders in `src/adapters/directives.rs`)
 - `Adapter(Box<dyn std::error::Error>)` — an underlying adapter failed (e.g. the downstream route); chained via `Error::source()`
 
 #### example(s)
@@ -588,3 +717,40 @@ assert_eq!(
     "key-router-kernel has no router wired (call wire_router)"
 );
 ```
+
+## Setting up a key-router kernel, step by step
+
+To set up a key-router-kernel you provide the parts in dependency order — each
+step names the part, what it does, and the call:
+
+1. **LookupRegistry** — the pointer table. Default:
+   `Arc::new(DefaultLookupRegistry::new())` (ships the `hashmap` + `jsonpath`
+   processors). Register entries with
+   `registry.register_new("jsonpath", "add-ref", LookupKey::new("$.refs.add".to_string()), ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "…"))`.
+   Custom: implement the `LookupRegistry` port (or add a `LookupProcessor`).
+2. **The kernel** — `DefaultKeyRouterKernel::new(registry, router)` (implements
+   the composite `KeyRouterKernel` port + `KernelBackend`; the router may be
+   `None` now and wired later). To write your own: implement `KernelBackend` +
+   the three accessors and add `impl KeyRouterKernel for X {}` — the
+   `resolve_cell` flow comes free.
+3. **The provisioner** — `KeyRouterProvisioner::new(registry)` serves the
+   `key-router` kernelspec, sharing one registry + one router slot across
+   launched kernels.
+4. **Plug into the router + compose** —
+   `register_on(&router_provisioner, &kr_provisioner)` on a
+   `MdUriRouterKernelProvisioner` (the spec's `uri_patterns` metadata seeds the
+   router registry, so `dynrt://key-router-kernel/**` cells route here), then
+   `let server = compose_in_process_server(router_provisioner);` and
+   `wire_router(&server, &kr_provisioner);`.
+5. **Drive it** — `DefaultJupyterClient::new(InProcessTransport::new(server), session, user)`,
+   `client.open_session("demo.ipynb", None)` boots `dynrt`, and
+   `client.execute(kernel_id, code, cell_id, session_id)` runs a lookup cell:
+   `dynrt` routes it to `key-router`, which injects the resolved directive and
+   sends the cell back to `dynrt` for the next hop. The full executed chain
+   (lookup → inject → fn leaf → `42`) is the example in
+   [All directives this kernel understands](#all-directives-this-kernel-understands-full-reference).
+
+Shared `.ipynb` fixtures for the modes live in `libs/testdata/key-router-kernel/`
+(hashmap number key, jsonpath key in toml + json, unknown key, unknown
+processor) — executed and cross-checked against the typed builders in
+`tests/adapters/fixtures.rs`.

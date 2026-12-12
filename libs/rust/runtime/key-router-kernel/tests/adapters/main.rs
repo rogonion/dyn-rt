@@ -6,4 +6,9 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod default;
+mod directives;
+mod fixtures;
 mod kernel;
+mod processors;
+mod registry;

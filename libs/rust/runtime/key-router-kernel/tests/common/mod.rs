@@ -9,8 +9,11 @@ use dyn_rt_jupyter_protocol::application::{new_header, parse_execute_request, re
 use dyn_rt_jupyter_protocol::domain::{Channel, Envelope, Message, exec, msg};
 use dyn_rt_jupyter_server::domain::server::{ExecutionContext, KernelReply};
 use dyn_rt_jupyter_server::error::ServerError;
-use dyn_rt_key_router_kernel::application::kernel::LookupRegistry;
+use std::sync::Arc;
+
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{JSONPATH_PROCESSOR, LookupKey, ResolvedDirective};
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_uri_router_kernel::domain::kernel::KernelRouter;
 use dyn_rt_reflect::{EntityMap, Reflect, as_map, box_reflect, entity_map};
 
@@ -36,13 +39,56 @@ pub fn lookup_cell_typed(processor_type: &str, key_toml: &str) -> String {
     )
 }
 
+/// Reads a shared key-router-kernel fixture from `libs/testdata/key-router-kernel/`
+/// (ADR 0004 tier 2).
+#[allow(dead_code)]
+pub fn key_router_kernel_fixture(name: &str) -> String {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../testdata/key-router-kernel/"
+    );
+    std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
+}
+
+/// Loads an `.ipynb` fixture and returns its first code cell as
+/// `(cell_id, source)` — `source` joins the nbformat line-array form.
+#[allow(dead_code)]
+pub fn code_cell_of(fixture: &str) -> (String, String) {
+    use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
+    use dyn_rt_jupyter_protocol::domain::NotebookCodec;
+    use dyn_rt_jupyter_protocol::domain::nb;
+    use dyn_rt_reflect::as_sequence;
+
+    let codec = SerdeJsonNotebookCodec;
+    let notebook = codec
+        .from_json(&key_router_kernel_fixture(fixture))
+        .expect("valid ipynb");
+    for cell in notebook.cells().expect("cells") {
+        if cell.get_str(nb::CELL_TYPE) != Some(nb::CODE) {
+            continue;
+        }
+        let id = cell.get_str(nb::CELL_ID).unwrap_or_default().to_string();
+        let source_value = cell.get(nb::SOURCE).expect("source");
+        let source = match source_value.reflect_scalar_string() {
+            Some(text) => text,
+            None => as_sequence(source_value)
+                .expect("source sequence")
+                .reflect_iter()
+                .filter_map(|line| line.reflect_scalar_string())
+                .collect(),
+        };
+        return (id, source);
+    }
+    panic!("no code cell in fixture {fixture}")
+}
+
 /// The fn `add` invoke directive body (20 + 22).
 pub const ADD_INVOKE_BODY: &str = "fn_name = \"add\"\n\n[arguments.a]\ntype = \"value\"\nvalue = 20\n\n[arguments.b]\ntype = \"value\"\nvalue = 22\n";
 
 /// A lookup registry with `$.refs.add` registered under the jsonpath
 /// processor, pointing at the fn `add` invoke directive.
-pub fn registry_with_jsonpath_ref() -> LookupRegistry {
-    let registry = LookupRegistry::new();
+pub fn registry_with_jsonpath_ref() -> Arc<dyn LookupRegistry> {
+    let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
     registry
         .register_new(
             JSONPATH_PROCESSOR,
@@ -56,8 +102,8 @@ pub fn registry_with_jsonpath_ref() -> LookupRegistry {
 
 /// A lookup registry with a NUMBER key (42) under the default hashmap
 /// processor, pointing at the fn `add` invoke directive.
-pub fn registry_with_hashmap_key() -> LookupRegistry {
-    let registry = LookupRegistry::new();
+pub fn registry_with_hashmap_key() -> Arc<dyn LookupRegistry> {
+    let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
     registry
         .register_new(
             dyn_rt_key_router_kernel::domain::kernel::HASHMAP_PROCESSOR,

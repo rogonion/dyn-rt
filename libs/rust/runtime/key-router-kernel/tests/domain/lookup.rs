@@ -1,4 +1,4 @@
-//! Data-driven suite for src/application/kernel/lookup.rs (ADR 0004/0009):
+//! Data-driven suite for src/domain/lookup.rs (ADR 0004/0009):
 //! find/is/parse of the lookup directive (any-value key + optional processor
 //! type), resolve against the registry, and AST injection of the resolved
 //! directive as a new un-stamped fence.
@@ -6,10 +6,10 @@
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
 use dyn_rt_comrak_markdown::application::{parse, render};
 use dyn_rt_comrak_markdown::domain::{Arena, AstNode};
-use dyn_rt_key_router_kernel::application::kernel::{
+use dyn_rt_key_router_kernel::domain::kernel::JSONPATH_PROCESSOR;
+use dyn_rt_key_router_kernel::domain::lookup::{
     find_lookup_directive, inject_directive, is_lookup, parse_lookup, resolve_lookup,
 };
-use dyn_rt_key_router_kernel::domain::kernel::JSONPATH_PROCESSOR;
 use dyn_rt_md_directive::application::extract;
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -109,7 +109,8 @@ fn lookup_cases() {
                 let set =
                     extract(&lookup_cell_typed(JSONPATH_PROCESSOR, "\"$.refs.add\"")).unwrap();
                 let found = find_lookup_directive(&set).unwrap();
-                let resolved = resolve_lookup(found, &registry_with_jsonpath_ref()).unwrap();
+                let resolved =
+                    resolve_lookup(found, registry_with_jsonpath_ref().as_ref()).unwrap();
                 resolved.uri.clone()
             },
             "dynrt://fn-kernel/invoke",
@@ -120,7 +121,7 @@ fn lookup_cases() {
                 // resolve via hashmap processor with a number key
                 let set = extract(&lookup_cell("42")).unwrap();
                 let found = find_lookup_directive(&set).unwrap();
-                let resolved = resolve_lookup(found, &registry_with_hashmap_key()).unwrap();
+                let resolved = resolve_lookup(found, registry_with_hashmap_key().as_ref()).unwrap();
                 resolved.uri.clone()
             },
             "dynrt://fn-kernel/invoke",
@@ -130,7 +131,7 @@ fn lookup_cases() {
             || {
                 let set = extract(&lookup_cell("43")).unwrap();
                 let found = find_lookup_directive(&set).unwrap();
-                match resolve_lookup(found, &registry_with_hashmap_key()) {
+                match resolve_lookup(found, registry_with_hashmap_key().as_ref()) {
                     Err(err) => format!("err|{err}"),
                     Ok(_) => "ok".to_string(),
                 }
@@ -143,7 +144,7 @@ fn lookup_cases() {
             || {
                 let set = extract(&lookup_cell_typed("nope", "1")).unwrap();
                 let found = find_lookup_directive(&set).unwrap();
-                match resolve_lookup(found, &registry_with_hashmap_key()) {
+                match resolve_lookup(found, registry_with_hashmap_key().as_ref()) {
                     Err(err) => format!("err|{err}"),
                     Ok(_) => "ok".to_string(),
                 }
@@ -158,7 +159,8 @@ fn lookup_cases() {
                 let code = lookup_cell_typed(JSONPATH_PROCESSOR, "\"$.refs.add\"");
                 let set = extract(&code).unwrap();
                 let lookup = find_lookup_directive(&set).unwrap().clone();
-                let resolved = resolve_lookup(&lookup, &registry_with_jsonpath_ref()).unwrap();
+                let resolved =
+                    resolve_lookup(&lookup, registry_with_jsonpath_ref().as_ref()).unwrap();
                 let parser = ComrakParser::new();
                 let arena: Arena<AstNode> = Arena::new();
                 let root = parse(&parser, &arena, &code).unwrap();

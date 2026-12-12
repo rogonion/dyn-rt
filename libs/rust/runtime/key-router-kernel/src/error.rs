@@ -22,6 +22,10 @@ pub enum KeyRouterError {
     /// The kernel was launched without a `KernelRouter` wired (call
     /// `wire_router` after composing the server).
     NoRouter,
+    /// A directive body failed to (de)serialize as its declared format, or a
+    /// resolved directive's URI is not absolute (typed builders in
+    /// `adapters/directives.rs`, `ResolvedDirective::to_directive`).
+    Payload { message: String },
     /// An underlying adapter failed.
     Adapter(Box<dyn std::error::Error>),
 }
@@ -40,6 +44,9 @@ impl fmt::Display for KeyRouterError {
                 write!(f, "no reference matches key '{key}'")
             }
             KeyRouterError::Registry { message } => write!(f, "registry error: {message}"),
+            KeyRouterError::Payload { message } => {
+                write!(f, "directive payload error: {message}")
+            }
             KeyRouterError::NoRouter => {
                 write!(
                     f,

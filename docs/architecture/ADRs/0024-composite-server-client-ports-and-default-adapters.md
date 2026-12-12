@@ -63,8 +63,16 @@ adapter".
      the session `FnContext`, execute flow as the default `execute_cell`
      method); the proxy becomes `adapters/kernel/default.rs`
      (**`DefaultFnKernel`**) and the in-memory closure registry
-     `adapters/registry.rs` (**`DefaultFnRegistry`**). `DefaultKeyRouterKernel`
-     etc. follow the same pattern when their crates are refactored.
+     `adapters/registry.rs` (**`DefaultFnRegistry`**).
+   - Third kernel done: `key-router-kernel` gains
+     `trait KeyRouterKernel: KernelBackend` (bundling the `LookupRegistry`
+     role port + the `KernelRouter` back-channel slot, resolve flow as the
+     default `resolve_cell` method); the middleware becomes
+     `adapters/kernel/default.rs` (**`DefaultKeyRouterKernel`**), the registry
+     `adapters/registry.rs` (`KeyRegistry` core + **`DefaultLookupRegistry`**
+     handle), the built-in processors `adapters/processors.rs`, and typed
+     directive builders live in `adapters/directives.rs` (same pattern as
+     fn-kernel).
 3. Tests drive the ports generically (`fn drive<S: Server>(…)`,
    `fn drive<C: Client>(…)`) to pin that the composites work for ANY impl.
 

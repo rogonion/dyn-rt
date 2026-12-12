@@ -1,4 +1,4 @@
-//! Data-driven suite for src/application/kernel/registry.rs (ADR 0004/0009):
+//! Data-driven suite for src/adapters/registry.rs (ADR 0004/0009):
 //! KeyRegistry/LookupRegistry — hashmap exact lookup (non-string keys too),
 //! jsonpath score matching + canonicalization collisions, register modes,
 //! processor hooks, custom processors.
@@ -6,10 +6,11 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use dyn_rt_key_router_kernel::application::kernel::LookupRegistry;
+use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::kernel::{
     HASHMAP_PROCESSOR, JSONPATH_PROCESSOR, LookupKey, ResolvedDirective,
 };
+use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_key_router_kernel::domain::processor::{LookupProcessor, RegisterMode, RegistryEntries};
 use dyn_rt_key_router_kernel::error::KeyRouterError;
 use dyn_rt_reflect::box_reflect;
@@ -72,7 +73,7 @@ fn registry_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || {
-                let registry = LookupRegistry::new();
+                let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 format!(
                     "{}|{}",
                     registry.processor_types().join(","),
@@ -112,7 +113,7 @@ fn registry_cases() {
         case!(
             || {
                 // bool key
-                let registry = LookupRegistry::new();
+                let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 registry
                     .register_new(
                         HASHMAP_PROCESSOR,
@@ -202,7 +203,7 @@ fn registry_cases() {
         case!(
             || {
                 // unknown processor type
-                let registry = LookupRegistry::new();
+                let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 let err = registry
                     .register_new(
                         "nope",
@@ -220,7 +221,7 @@ fn registry_cases() {
         case!(
             || {
                 // jsonpath processor rejects non-string keys at canonicalize
-                let registry = LookupRegistry::new();
+                let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 let err = registry
                     .register_new(
                         JSONPATH_PROCESSOR,
@@ -239,7 +240,7 @@ fn registry_cases() {
                 // custom processor + hooks fire on register/remove
                 let registered = Arc::new(Mutex::new(Vec::new()));
                 let removed = Arc::new(Mutex::new(Vec::new()));
-                let registry = LookupRegistry::new();
+                let registry: Arc<dyn LookupRegistry> = Arc::new(DefaultLookupRegistry::new());
                 registry.register_processor(Box::new(RecordingProcessor {
                     registered: registered.clone(),
                     removed: removed.clone(),

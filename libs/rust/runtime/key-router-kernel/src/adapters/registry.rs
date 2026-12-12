@@ -1,7 +1,9 @@
-//! The shared key registry (ADR 0023): ONE central hashmap of
-//! `LookupKey -> (name, ResolvedDirective)` plus the registered
-//! [`LookupProcessor`]s, behind `Arc<Mutex<..>>` — the "pointer table" mapping
-//! keys of any kind to the directive they resolve to. Shareable across kernel
+//! The DEFAULT [`LookupRegistry`] adapter (ADR 0023/0024): ONE central hashmap
+//! of `LookupKey -> (name, ResolvedDirective)` plus the registered
+//! [`LookupProcessor`]s — the "pointer table" mapping keys of any kind to the
+//! directive they resolve to. [`DefaultLookupRegistry`] is the `Arc`-shareable
+//! handle implementing the domain port (all `&self` via interior mutability);
+//! [`KeyRegistry`] is the `&mut` core behind it. Shareable across kernel
 //! instances and manageable in-program (`register` / `remove` / `names` /
 //! `lookup` / `register_processor`).
 
@@ -9,10 +11,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::domain::kernel::{LookupKey, ResolvedDirective};
-use crate::domain::processor::{LookupProcessor, RegisterMode, RegistryEntries};
+use crate::domain::processor::{LookupProcessor, LookupRegistry, RegisterMode, RegistryEntries};
 use crate::error::KeyRouterError;
 
-use super::processors::{HashmapLookupProcessor, JsonpathLookupProcessor};
+use crate::adapters::processors::{HashmapLookupProcessor, JsonpathLookupProcessor};
 
 /// The central registry: entries + processors. All mutations canonicalize
 /// through the named processor first, then insert, then fire the change hooks
@@ -160,28 +162,31 @@ impl KeyRegistry {
     }
 }
 
-/// The shared lookup registry handle: `Arc<Mutex<KeyRegistry>>`.
+/// The shared lookup registry handle: `Arc<Mutex<KeyRegistry>>` — the DEFAULT
+/// [`LookupRegistry`] port implementation.
 #[derive(Clone)]
-pub struct LookupRegistry {
+pub struct DefaultLookupRegistry {
     inner: Arc<Mutex<KeyRegistry>>,
 }
 
-impl Default for LookupRegistry {
+impl Default for DefaultLookupRegistry {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl LookupRegistry {
+impl DefaultLookupRegistry {
     pub fn new() -> Self {
-        LookupRegistry {
+        DefaultLookupRegistry {
             inner: Arc::new(Mutex::new(KeyRegistry::new())),
         }
     }
+}
 
+impl LookupRegistry for DefaultLookupRegistry {
     /// Registers `directive` under `name` + `key` with processor `processor_type`
     /// (default-ish: pass `HASHMAP_PROCESSOR` for plain keys).
-    pub fn register(
+    fn register(
         &self,
         processor_type: &str,
         name: &str,
@@ -199,7 +204,7 @@ impl LookupRegistry {
     }
 
     /// Convenience: register with `RegisterMode::FailIfExists`.
-    pub fn register_new(
+    fn register_new(
         &self,
         processor_type: &str,
         name: &str,
@@ -216,7 +221,7 @@ impl LookupRegistry {
     }
 
     /// Registers an additional lookup processor.
-    pub fn register_processor(&self, processor: Box<dyn LookupProcessor>) {
+    fn register_processor(&self, processor: Box<dyn LookupProcessor>) {
         self.inner
             .lock()
             .expect("registry lock")
@@ -224,32 +229,32 @@ impl LookupRegistry {
     }
 
     /// Removes the entry registered under `name`.
-    pub fn remove(&self, name: &str) -> bool {
+    fn remove(&self, name: &str) -> bool {
         self.inner.lock().expect("registry lock").remove(name)
     }
 
     /// The registered names, in insertion order.
-    pub fn names(&self) -> Vec<String> {
+    fn names(&self) -> Vec<String> {
         self.inner.lock().expect("registry lock").names()
     }
 
     /// Number of registered entries.
-    pub fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.inner.lock().expect("registry lock").len()
     }
 
     /// Whether the registry is empty.
-    pub fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
     /// The registered processor types.
-    pub fn processor_types(&self) -> Vec<String> {
+    fn processor_types(&self) -> Vec<String> {
         self.inner.lock().expect("registry lock").processor_types()
     }
 
     /// Whether a processor `type` is registered.
-    pub fn has_processor(&self, processor_type: &str) -> bool {
+    fn has_processor(&self, processor_type: &str) -> bool {
         self.inner
             .lock()
             .expect("registry lock")
@@ -258,7 +263,7 @@ impl LookupRegistry {
 
     /// Resolves a lookup `query` under `processor_type` (use
     /// `HASHMAP_PROCESSOR` for the default exact lookup).
-    pub fn lookup(
+    fn lookup(
         &self,
         processor_type: &str,
         query: &LookupKey,
