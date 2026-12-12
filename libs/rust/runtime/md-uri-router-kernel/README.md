@@ -15,7 +15,7 @@ Features:
 - the DEFAULT adapters: `DefaultMdUriRouterKernel` (the pure proxy) and `PatternUriKernelRegistry` (uri-matcher patterns + format tokens, XOR within a dimension, AND across dimensions, first match wins, registration order)
 - in-band stamping: `dynrt://md-uri-router-kernel/proxied-by?chain=…&target=…` wrapped in `<!--dynrt-stamp-start/end-->` — multi-hop cells route the next un-stamped directive on the way back; only when ALL directives are stamped is there nothing left to route (loop guard)
 - directive helper HOFs over a cell (`src/domain/directives.rs`): `extract_cell`, `first_unstamped`, `unstamped(_matching)`, `stamped_directives(_matching)`, `stamp_directive`, `insert_stamp`, `render_cell`, `strip_stamped`, … (`StampedDirective.index` = the vec index, the occurrence identity for duplicate uri+format tags)
-- server adapters (`src/adapters/kernel/`): `ServerKernelRouter` (the `KernelRouter` over `DefaultKernelManager` — downstream kernels are ordinary server kernels), `MdUriRouterKernelProvisioner` (launches the `dynrt` proxy + registered downstream specs), `compose_in_process_server`
+- server adapters (`src/adapters/kernel/`): `ServerKernelRouter<M: KernelManager>` (the `KernelRouter` over any kernel manager, `DefaultKernelManager` by default — downstream kernels are ordinary server kernels), `MdUriRouterKernelProvisioner` (launches the `dynrt` proxy + registered downstream specs), `compose_in_process_server`
 - an envelope-metadata cache of the parsed directives (`dynrt.directives`, feature `serde-json`) so downstream kernels need not re-parse the markdown
 
 Use cases:
@@ -68,7 +68,8 @@ Each part, what it does, and where its full example lives:
   running kernel of that spec and dispatch the message exactly like a
   session-bound kernel, so the downstream cannot tell it was proxied.
 - default: [`ServerKernelRouter`](#serverkernelrouter) over the server's
-  `DefaultKernelManager::dispatch_by_name`.
+  kernel manager (`KernelManager::dispatch_by_name`, default type
+  `DefaultKernelManager`).
 
 ### 2. `UriKernelRegistry` — pattern + format → kernel resolution
 
@@ -371,7 +372,7 @@ downstream kernels, and the composition helper.
 
 ### `ServerKernelRouter`
 
-- represents: the `KernelRouter` port over `DefaultKernelManager` — `new(manager)`, `route` = `dispatch_by_name`
+- represents: the `KernelRouter` port over any `KernelManager` (`DefaultKernelManager` by default) — `new(manager)`, `route` = `dispatch_by_name`
 
 ### `MdUriRouterKernelProvisioner`
 

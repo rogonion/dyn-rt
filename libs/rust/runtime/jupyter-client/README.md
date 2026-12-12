@@ -11,7 +11,7 @@ Features:
 
 - one **transport port** (`ClientTransport`) mirroring the whole server surface: sessions, contents, kernelspecs/kernels, and the channel ops (`connect` / `send` / `dispatch` / `dispatch_pending`) — plus the composite **`Client` port** (ADR 0024) that bundles a transport with the client identity and adds the high-level ops as default methods
 - the high-level **`DefaultJupyterClient<T: ClientTransport>`**: `open_session`, `get_contents` / `save_contents`, `kernel_specs`, `list_kernels`, `kernel_info`, and `execute(code) -> ExecuteOutcome { reply, outputs }`
-- **`InProcessTransport`** adapter over `dyn-rt-jupyter-server`'s `DefaultJupyterServer`
+- **`InProcessTransport<S: Server = DefaultJupyterServer>`** adapter over any jupyter-server `Server` port (the `DefaultJupyterServer` by default)
 - one closed `ClientError` enum (`#[non_exhaustive]`)
 
 Use cases:
@@ -28,7 +28,7 @@ else is the default implementation on top:
 ```
 Client  (composite port, ADR 0024: what it means to BE a client)
 └── ClientTransport   the only inner seam — how the client reaches a server
-    ├── InProcessTransport   default adapter: drives DefaultJupyterServer in-process
+    ├── InProcessTransport   default adapter: drives any Server port in-process (DefaultJupyterServer by default)
     └── (wire adapter later: WS/REST/ZMQ implementing the same port)
 DefaultJupyterClient<T: ClientTransport>   the default Client impl (default adapter, ADR 0024)
 ExecuteOutcome                              one execute_request's reply + iopub outputs
@@ -47,8 +47,9 @@ The sub-systems, what they do, and where the full example lives:
    `execute(...) -> ExecuteOutcome`. Any transport becomes a full client via
    `impl Client for MyTransport { … }`. Full example:
    [`src/domain/client/ports.rs`](#srcdomainclientportsrs).
-3. **`InProcessTransport`** (default adapter) — a `ClientTransport` over an owned
-   `DefaultJupyterServer`; every port method is a thin forward. Full example:
+3. **`InProcessTransport<S: Server>`** (default adapter) — a `ClientTransport` over any
+   `Server` port (`DefaultJupyterServer` by default, or a shared `Arc<dyn Server>`);
+   every port method is a thin forward to the server's role ports. Full example:
    [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs).
 4. **`DefaultJupyterClient<T>`** (default `Client` impl, application layer) —
    implements `ClientTransport` by delegating to its inner transport plus `Client`;

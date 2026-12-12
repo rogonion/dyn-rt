@@ -33,7 +33,7 @@ use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::adapters::server::DefaultKernelManager;
 use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
-    ExecutionContext, KernelBackend, KernelProvisioner, KernelReply, KernelSpec,
+    ExecutionContext, KernelBackend, KernelManager, KernelProvisioner, KernelReply, KernelSpec,
 };
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_reflect::{EntityMap, as_sequence, entity_map};
@@ -44,18 +44,20 @@ use crate::error::MdUriRouterKernelError;
 /// A factory producing one fresh kernel backend per launch.
 pub type BackendFactory = Box<dyn Fn() -> Box<dyn KernelBackend>>;
 
-/// The [`KernelRouter`] port over the jupyter-server's kernel manager.
-pub struct ServerKernelRouter {
-    manager: DefaultKernelManager,
+/// The [`KernelRouter`] port over any jupyter-server `KernelManager` (the
+/// `DefaultKernelManager` by default): routes by spec name through the port's
+/// `dispatch_by_name`, so a custom kernel manager works unchanged.
+pub struct ServerKernelRouter<M: KernelManager = DefaultKernelManager> {
+    manager: M,
 }
 
-impl ServerKernelRouter {
-    pub fn new(manager: DefaultKernelManager) -> Self {
+impl<M: KernelManager> ServerKernelRouter<M> {
+    pub fn new(manager: M) -> Self {
         ServerKernelRouter { manager }
     }
 }
 
-impl KernelRouter for ServerKernelRouter {
+impl<M: KernelManager + 'static> KernelRouter for ServerKernelRouter<M> {
     fn route(
         &self,
         kernel_name: &str,

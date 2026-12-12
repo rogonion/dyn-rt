@@ -4,6 +4,11 @@
 //!
 //! Single-threaded by design: reflected values are `Box<dyn Reflect>`, which is
 //! not `Send`, so the shared stores use `Arc<Mutex<..>>` within one thread.
+//!
+//! Generic over the contents service `C` and kernel manager `K` (ADR 0024): the
+//! default type parameters keep `DefaultJupyterServer` meaning the all-default
+//! composition, while `with_parts` swaps any sub-port (e.g. a disk-backed
+//! contents service) without reimplementing the server.
 
 use dyn_rt_jupyter_protocol::domain::Message;
 
@@ -12,24 +17,38 @@ use crate::adapters::server::{
 };
 use crate::domain::server::{
     Checkpoint, ContentModel, ContentsService, CreateSessionRequest, ExecutionContext,
-    KernelBackend, KernelChannelBus, KernelManager, KernelProvisioner, KernelReply, KernelSpec,
-    PatchSessionRequest, Server, SessionManager, SessionModel,
+    KernelBackend, KernelChannelBus, KernelManager, KernelModel, KernelProvisioner, KernelReply,
+    KernelSpec, PatchSessionRequest, Server, SessionManager, SessionModel,
 };
 use crate::error::ServerError;
 use dyn_rt_reflect::EntityMap;
 
 /// The composed default server. Create with a provisioner (which knows the
-/// available kernels — e.g. one that launches the md-router-kernel for `dynrt`).
-pub struct DefaultJupyterServer {
-    pub contents: InMemoryContentsService,
-    pub kernels: DefaultKernelManager,
-    pub sessions: DefaultSessionManager<InMemoryContentsService, DefaultKernelManager>,
+/// available kernels — e.g. one that launches the md-uri-router-kernel for
+/// `dynrt`), or with [`Self::with_parts`] to also override the contents
+/// service and/or kernel manager.
+pub struct DefaultJupyterServer<
+    C: ContentsService + Clone = InMemoryContentsService,
+    K: KernelManager + Clone = DefaultKernelManager,
+> {
+    pub contents: C,
+    pub kernels: K,
+    pub sessions: DefaultSessionManager<C, K>,
 }
 
-impl DefaultJupyterServer {
+impl DefaultJupyterServer<InMemoryContentsService, DefaultKernelManager> {
     pub fn new(provisioner: Box<dyn KernelProvisioner>) -> Self {
-        let contents = InMemoryContentsService::new();
-        let kernels = DefaultKernelManager::new(provisioner);
+        Self::with_parts(
+            InMemoryContentsService::new(),
+            DefaultKernelManager::new(provisioner),
+        )
+    }
+}
+
+impl<C: ContentsService + Clone, K: KernelManager + Clone> DefaultJupyterServer<C, K> {
+    /// Compose the server from its sub-ports: the session manager is wired over
+    /// the given contents service and kernel manager.
+    pub fn with_parts(contents: C, kernels: K) -> Self {
         let sessions = DefaultSessionManager::new(contents.clone(), kernels.clone());
         DefaultJupyterServer {
             contents,
@@ -57,9 +76,11 @@ impl DefaultJupyterServer {
 }
 
 // The five role ports, delegated to the composed parts — so `DefaultJupyterServer`
-// is a full `Server` (ADR 0024 composite port).
+// is a full `Server` (ADR 0024 composite port), whatever `C`/`K` are.
 
-impl KernelProvisioner for DefaultJupyterServer {
+impl<C: ContentsService + Clone, K: KernelManager + Clone> KernelProvisioner
+    for DefaultJupyterServer<C, K>
+{
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         self.kernels.provisioner().list_specs()
     }
@@ -75,20 +96,22 @@ impl KernelProvisioner for DefaultJupyterServer {
     }
 }
 
-impl KernelManager for DefaultJupyterServer {
+impl<C: ContentsService + Clone, K: KernelManager + Clone> KernelManager
+    for DefaultJupyterServer<C, K>
+{
     fn start_kernel(
         &self,
         name: &str,
         notebook_metadata: Option<EntityMap>,
-    ) -> Result<crate::domain::server::KernelModel, ServerError> {
+    ) -> Result<KernelModel, ServerError> {
         self.kernels.start_kernel(name, notebook_metadata)
     }
 
-    fn get_kernel(&self, id: &str) -> Result<crate::domain::server::KernelModel, ServerError> {
+    fn get_kernel(&self, id: &str) -> Result<KernelModel, ServerError> {
         self.kernels.get_kernel(id)
     }
 
-    fn list_kernels(&self) -> Result<Vec<crate::domain::server::KernelModel>, ServerError> {
+    fn list_kernels(&self) -> Result<Vec<KernelModel>, ServerError> {
         self.kernels.list_kernels()
     }
 
@@ -116,9 +139,23 @@ impl KernelManager for DefaultJupyterServer {
     ) -> Result<KernelReply, ServerError> {
         self.kernels.dispatch(kernel_id, msg, ctx)
     }
+
+    fn provisioner(&self) -> &dyn KernelProvisioner {
+        self.kernels.provisioner()
+    }
+
+    fn send_request(&self, kernel_id: &str, msg: Message) -> Result<(), ServerError> {
+        self.kernels.send_request(kernel_id, msg)
+    }
+
+    fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
+        self.kernels.poll_inbox(kernel_id)
+    }
 }
 
-impl SessionManager for DefaultJupyterServer {
+impl<C: ContentsService + Clone, K: KernelManager + Clone> SessionManager
+    for DefaultJupyterServer<C, K>
+{
     fn create_or_get(&self, req: CreateSessionRequest) -> Result<SessionModel, ServerError> {
         self.sessions.create_or_get(req)
     }
@@ -140,7 +177,9 @@ impl SessionManager for DefaultJupyterServer {
     }
 }
 
-impl ContentsService for DefaultJupyterServer {
+impl<C: ContentsService + Clone, K: KernelManager + Clone> ContentsService
+    for DefaultJupyterServer<C, K>
+{
     fn get(&self, path: &str, content: bool) -> Result<ContentModel, ServerError> {
         self.contents.get(path, content)
     }
@@ -175,4 +214,4 @@ impl ContentsService for DefaultJupyterServer {
     }
 }
 
-impl Server for DefaultJupyterServer {}
+impl<C: ContentsService + Clone, K: KernelManager + Clone> Server for DefaultJupyterServer<C, K> {}

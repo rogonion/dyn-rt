@@ -64,7 +64,7 @@ fn e2e_stack(
         FnContext::new(),
     );
     let server = compose_in_process_server(router_provisioner);
-    wire_router(&server, &kr_provisioner);
+    wire_router(&server.kernels, &kr_provisioner);
     let client =
         DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
     client
@@ -133,7 +133,7 @@ fn adapter_cases() {
                     FnContext::new(),
                 );
                 let server = compose_in_process_server(router_provisioner.clone());
-                wire_router(&server, &kr_provisioner);
+                wire_router(&server.kernels, &kr_provisioner);
                 let specs = server.kernels.list_specs().unwrap();
                 let names: Vec<String> = specs.iter().map(|s| s.name.clone()).collect();
                 names.join(",")

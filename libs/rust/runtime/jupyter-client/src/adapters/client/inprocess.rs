@@ -1,44 +1,48 @@
-//! In-process client transport (ADR 0019): drives a `dyn-rt-jupyter-server`
-//! `DefaultJupyterServer` directly. A wire adapter (WS/REST/ZMQ) implements the same
-//! `ClientTransport` port later.
+//! In-process client transport (ADR 0019/0024): drives any jupyter-server
+//! `Server` port directly — the `DefaultJupyterServer` by default, but any
+//! custom `impl Server` (or a shared `Arc<dyn Server>`) works too. A wire
+//! adapter (WS/REST/ZMQ) implements the same `ClientTransport` port later.
 
 use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Checkpoint, ContentModel, ContentsService, CreateSessionRequest, ExecutionContext,
-    KernelChannelBus, KernelManager, KernelModel, KernelSpec, PatchSessionRequest, SessionManager,
-    SessionModel,
+    KernelChannelBus, KernelManager, KernelModel, KernelProvisioner, KernelSpec,
+    PatchSessionRequest, Server, SessionManager, SessionModel,
 };
 
 use crate::domain::client::ClientTransport;
 use crate::error::ClientError;
 
-/// Client transport over an in-process server.
-pub struct InProcessTransport {
-    server: DefaultJupyterServer,
+/// Client transport over an in-process server. Generic over the server port
+/// (`S: Server`, defaulting to `DefaultJupyterServer`): every operation is a
+/// role-port call on the server, so a custom server implementation is driven
+/// exactly like the default one.
+pub struct InProcessTransport<S: Server = DefaultJupyterServer> {
+    server: S,
 }
 
-impl InProcessTransport {
-    pub fn new(server: DefaultJupyterServer) -> Self {
+impl<S: Server> InProcessTransport<S> {
+    pub fn new(server: S) -> Self {
         InProcessTransport { server }
     }
 
-    pub fn server(&self) -> &DefaultJupyterServer {
+    pub fn server(&self) -> &S {
         &self.server
     }
 }
 
-impl ClientTransport for InProcessTransport {
+impl<S: Server> ClientTransport for InProcessTransport<S> {
     fn create_session(&self, req: CreateSessionRequest) -> Result<SessionModel, ClientError> {
-        Ok(self.server.sessions.create_or_get(req)?)
+        Ok(SessionManager::create_or_get(&self.server, req)?)
     }
 
     fn get_session(&self, id: &str) -> Result<SessionModel, ClientError> {
-        Ok(self.server.sessions.get(id)?)
+        Ok(SessionManager::get(&self.server, id)?)
     }
 
     fn list_sessions(&self) -> Result<Vec<SessionModel>, ClientError> {
-        Ok(self.server.sessions.list()?)
+        Ok(SessionManager::list(&self.server)?)
     }
 
     fn update_session(
@@ -46,19 +50,19 @@ impl ClientTransport for InProcessTransport {
         id: &str,
         patch: PatchSessionRequest,
     ) -> Result<SessionModel, ClientError> {
-        Ok(self.server.sessions.update(id, patch)?)
+        Ok(SessionManager::update(&self.server, id, patch)?)
     }
 
     fn delete_session(&self, id: &str) -> Result<(), ClientError> {
-        Ok(self.server.sessions.delete(id)?)
+        Ok(SessionManager::delete(&self.server, id)?)
     }
 
     fn get_contents(&self, path: &str, content: bool) -> Result<ContentModel, ClientError> {
-        Ok(self.server.contents.get(path, content)?)
+        Ok(ContentsService::get(&self.server, path, content)?)
     }
 
     fn save_contents(&self, path: &str, model: ContentModel) -> Result<ContentModel, ClientError> {
-        Ok(self.server.contents.save(path, model)?)
+        Ok(ContentsService::save(&self.server, path, model)?)
     }
 
     fn create_untitled(
@@ -67,47 +71,52 @@ impl ClientTransport for InProcessTransport {
         ext: Option<&str>,
         file_type: Option<&str>,
     ) -> Result<ContentModel, ClientError> {
-        Ok(self.server.contents.create_untitled(path, ext, file_type)?)
+        Ok(ContentsService::create_untitled(
+            &self.server,
+            path,
+            ext,
+            file_type,
+        )?)
     }
 
     fn rename_contents(&self, old_path: &str, new_path: &str) -> Result<ContentModel, ClientError> {
-        Ok(self.server.contents.rename(old_path, new_path)?)
+        Ok(ContentsService::rename(&self.server, old_path, new_path)?)
     }
 
     fn delete_contents(&self, path: &str) -> Result<(), ClientError> {
-        Ok(self.server.contents.delete(path)?)
+        Ok(ContentsService::delete(&self.server, path)?)
     }
 
     fn create_checkpoint(&self, path: &str) -> Result<Checkpoint, ClientError> {
-        Ok(self.server.contents.create_checkpoint(path)?)
+        Ok(ContentsService::create_checkpoint(&self.server, path)?)
     }
 
     fn list_kernel_specs(&self) -> Result<Vec<KernelSpec>, ClientError> {
-        Ok(self.server.kernels.provisioner().list_specs()?)
+        Ok(KernelProvisioner::list_specs(&self.server)?)
     }
 
     fn start_kernel(&self, name: &str) -> Result<KernelModel, ClientError> {
-        Ok(self.server.kernels.start_kernel(name, None)?)
+        Ok(KernelManager::start_kernel(&self.server, name, None)?)
     }
 
     fn list_kernels(&self) -> Result<Vec<KernelModel>, ClientError> {
-        Ok(self.server.kernels.list_kernels()?)
+        Ok(KernelManager::list_kernels(&self.server)?)
     }
 
     fn interrupt_kernel(&self, id: &str) -> Result<(), ClientError> {
-        Ok(self.server.kernels.interrupt_kernel(id)?)
+        Ok(KernelManager::interrupt_kernel(&self.server, id)?)
     }
 
     fn shutdown_kernel(&self, id: &str) -> Result<(), ClientError> {
-        Ok(self.server.kernels.shutdown_kernel(id)?)
+        Ok(KernelManager::shutdown_kernel(&self.server, id)?)
     }
 
     fn connect(&self, kernel_id: &str) -> Result<KernelChannelBus, ClientError> {
-        Ok(self.server.connect(kernel_id)?)
+        Ok(Server::connect(&self.server, kernel_id)?)
     }
 
     fn send(&self, kernel_id: &str, msg: Message) -> Result<(), ClientError> {
-        Ok(self.server.kernels.send_request(kernel_id, msg)?)
+        Ok(KernelManager::send_request(&self.server, kernel_id, msg)?)
     }
 
     fn dispatch(
@@ -116,7 +125,7 @@ impl ClientTransport for InProcessTransport {
         msg: Message,
         ctx: &ExecutionContext,
     ) -> Result<Option<Message>, ClientError> {
-        Ok(self.server.kernels.dispatch(kernel_id, msg, ctx)?.reply)
+        Ok(KernelManager::dispatch(&self.server, kernel_id, msg, ctx)?.reply)
     }
 
     fn dispatch_pending(
@@ -124,10 +133,10 @@ impl ClientTransport for InProcessTransport {
         kernel_id: &str,
         ctx: &ExecutionContext,
     ) -> Result<Option<Message>, ClientError> {
-        let pending = self.server.kernels.poll_inbox(kernel_id)?;
+        let pending = KernelManager::poll_inbox(&self.server, kernel_id)?;
         let mut last_reply = None;
         for msg in pending {
-            last_reply = self.server.kernels.dispatch(kernel_id, msg, ctx)?.reply;
+            last_reply = KernelManager::dispatch(&self.server, kernel_id, msg, ctx)?.reply;
         }
         Ok(last_reply)
     }

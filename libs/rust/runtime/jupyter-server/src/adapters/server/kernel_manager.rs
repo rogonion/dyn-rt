@@ -51,11 +51,6 @@ impl DefaultKernelManager {
         }
     }
 
-    /// The provisioner in use (spec listing).
-    pub fn provisioner(&self) -> &dyn KernelProvisioner {
-        self.provisioner.as_ref()
-    }
-
     /// Broadcasts a message to all channel listeners of a kernel.
     pub fn broadcast(&self, kernel_id: &str, msg: Message) {
         let mut kernels = self.kernels.lock().expect("kernels lock");
@@ -239,12 +234,12 @@ impl KernelManager for DefaultKernelManager {
             .insert(kernel_id.to_string(), active);
         result
     }
-}
 
-impl DefaultKernelManager {
-    /// Sends one client request into the kernel's inbox (the client->kernel
-    /// channel end, shared by all connections).
-    pub fn send_request(&self, kernel_id: &str, msg: Message) -> Result<(), ServerError> {
+    fn provisioner(&self) -> &dyn KernelProvisioner {
+        self.provisioner.as_ref()
+    }
+
+    fn send_request(&self, kernel_id: &str, msg: Message) -> Result<(), ServerError> {
         let kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels
             .get(kernel_id)
@@ -258,51 +253,7 @@ impl DefaultKernelManager {
             .map_err(|e| ServerError::Adapter(e.to_string().into()))
     }
 
-    /// The kernelspecs the provisioner offers.
-    pub fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
-        self.provisioner.list_specs()
-    }
-
-    /// Start-or-get: returns the id of the running kernel of spec `name`,
-    /// launching it first when needed.
-    pub fn kernel_id_for_name(&self, name: &str) -> Result<String, ServerError> {
-        if let Some(id) = self
-            .by_name
-            .lock()
-            .expect("by_name lock")
-            .get(name)
-            .cloned()
-        {
-            // The mapped kernel may be checked out of the registry right now
-            // (dispatch removes it for the duration of handle) — a middleware
-            // proxy hop re-entering the same spec name must NOT fail: start a
-            // fresh instance for it (the stamp chain is the loop guard).
-            let present = self.kernels.lock().expect("kernels lock").contains_key(&id);
-            if present {
-                return Ok(id);
-            }
-        }
-        let model = self.start_kernel(name, None)?;
-        Ok(model.id)
-    }
-
-    /// Routes one client message to the kernel of spec `name` (starting it if
-    /// needed) — the server-side half of md-router-kernel proxying: the downstream
-    /// kernel is a normal server kernel, dispatched exactly like a
-    /// session-bound one.
-    pub fn dispatch_by_name(
-        &self,
-        name: &str,
-        request: Message,
-        ctx: &ExecutionContext,
-    ) -> Result<KernelReply, ServerError> {
-        let id = self.kernel_id_for_name(name)?;
-        self.dispatch(&id, request, ctx)
-    }
-
-    /// Drains pending client requests from a kernel's inbox (the in-process
-    /// server loop: read requests here, dispatch each, deliver replies).
-    pub fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
+    fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
         let kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels
             .get(kernel_id)
@@ -315,5 +266,12 @@ impl DefaultKernelManager {
             out.push(msg);
         }
         Ok(out)
+    }
+}
+
+impl DefaultKernelManager {
+    /// The kernelspecs the provisioner offers.
+    pub fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        self.provisioner.list_specs()
     }
 }

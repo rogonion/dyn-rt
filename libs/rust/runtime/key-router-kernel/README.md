@@ -263,7 +263,7 @@ let kr_provisioner = KeyRouterProvisioner::new(lookups);
 register_on(&router_provisioner, &kr_provisioner);
 register_fn_on(&router_provisioner, Arc::new(fn_registry), FnContext::new());
 let server = compose_in_process_server(router_provisioner);
-wire_router(&server, &kr_provisioner);
+wire_router(&server.kernels, &kr_provisioner);
 
 let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
 client
@@ -671,7 +671,7 @@ router slot (`default.rs` holds the kernel itself).
 
 ### `register_on`, `wire_router`
 
-- represent: `register_on(&MdUriRouterKernelProvisioner, &KeyRouterProvisioner)` registers the spec so the `dynrt` router routes lookup directives here (and sessions can bind `key-router` directly); `wire_router(&DefaultJupyterServer, &KeyRouterProvisioner)` wires the server-side router into the shared slot after `compose_in_process_server`
+- represent: `register_on(&MdUriRouterKernelProvisioner, &KeyRouterProvisioner)` registers the spec so the `dynrt` router routes lookup directives here (and sessions can bind `key-router` directly); `wire_router(&server.kernels, &KeyRouterProvisioner)` wires the server-side router (over any `KernelManager`) into the shared slot after `compose_in_process_server`
 
 #### example(s)
 
@@ -741,7 +741,7 @@ step names the part, what it does, and the call:
    `MdUriRouterKernelProvisioner` (the spec's `uri_patterns` metadata seeds the
    router registry, so `dynrt://key-router-kernel/**` cells route here), then
    `let server = compose_in_process_server(router_provisioner);` and
-   `wire_router(&server, &kr_provisioner);`.
+   `wire_router(&server.kernels, &kr_provisioner);`.
 5. **Drive it** — `DefaultJupyterClient::new(InProcessTransport::new(server), session, user)`,
    `client.open_session("demo.ipynb", None)` boots `dynrt`, and
    `client.execute(kernel_id, code, cell_id, session_id)` runs a lookup cell:

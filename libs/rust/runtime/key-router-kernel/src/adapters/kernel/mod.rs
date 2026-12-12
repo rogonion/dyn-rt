@@ -21,8 +21,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
-use dyn_rt_jupyter_server::domain::server::{KernelBackend, KernelProvisioner, KernelSpec};
+use dyn_rt_jupyter_server::domain::server::{
+    KernelBackend, KernelManager, KernelProvisioner, KernelSpec,
+};
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, ServerKernelRouter,
@@ -141,9 +142,13 @@ pub fn register_on(
         .expect("key-router spec is valid");
 }
 
-/// Wires the server-side router (over the server's kernel manager) into every
-/// kernel the provisioner launches — call after
+/// Wires the server-side router (over any kernel manager — the composed
+/// server's `kernels` by default) into every kernel the provisioner launches —
+/// call after composing the server, e.g. after
 /// [`dyn_rt_md_uri_router_kernel::adapters::kernel::compose_in_process_server`].
-pub fn wire_router(server: &DefaultJupyterServer, provisioner: &KeyRouterProvisioner) {
-    provisioner.set_router(Arc::new(ServerKernelRouter::new(server.kernels.clone())));
+pub fn wire_router<M: KernelManager + Clone + 'static>(
+    manager: &M,
+    provisioner: &KeyRouterProvisioner,
+) {
+    provisioner.set_router(Arc::new(ServerKernelRouter::new(manager.clone())));
 }

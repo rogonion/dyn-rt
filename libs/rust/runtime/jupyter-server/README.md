@@ -526,7 +526,7 @@ The default in-process `KernelManager`: a registry of running kernels backed by 
 
 - represents: running kernels (`ActiveKernel`: model + backend + inbox channel + broadcast listeners) and the spec-name → kernel-id index
 - `Clone` shares the registry (Arc inside)
-- inherent helpers beyond the port: `provisioner()`, `broadcast`, `send_request` (client→kernel inbox), `list_specs`, `kernel_id_for_name` (start-or-get), `dispatch_by_name` (the server-side half of kernel proxying), `poll_inbox` (drain the inbox)
+- the `KernelManager` port carries the inbox + proxying ops: required `provisioner()`, `send_request` (client→kernel inbox), `poll_inbox` (drain the inbox); default methods `kernel_id_for_name` (start-or-get) and `dispatch_by_name` (the server-side half of kernel proxying); inherent extras beyond the port: `broadcast`, `list_specs`
 - `dispatch` wraps `execute_request` in `status:busy`/`status:idle` iopub broadcasts and answers `kernel_info_request` from static info without invoking the backend
 
 ### `ActiveKernel`

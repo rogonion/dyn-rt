@@ -2,6 +2,8 @@
 //! reaches a jupyter server. The in-process adapter drives `dyn-rt-jupyter-server`
 //! directly; a wire (WS/REST/ZMQ) adapter later implements the same port.
 
+use std::sync::Arc;
+
 use dyn_rt_jupyter_protocol::application::{execute_request, kernel_info_request};
 use dyn_rt_jupyter_protocol::domain::{Message, msg};
 use dyn_rt_jupyter_server::domain::server::{
@@ -143,5 +145,120 @@ pub trait Client: ClientTransport {
             outputs.push(msg);
         }
         Ok(ExecuteOutcome { reply, outputs })
+    }
+}
+
+// Forwarding impls over Arc: a shared `Arc<dyn Client>` (or
+// `Arc<dyn ClientTransport>`) is itself a full port, so composition roots
+// (the dyn-rt-stack, validator/converter drivers) can hold the client behind
+// one handle and still swap the transport or the whole client (ADR 0024).
+
+impl<T: ClientTransport + ?Sized> ClientTransport for Arc<T> {
+    fn create_session(&self, req: CreateSessionRequest) -> Result<SessionModel, ClientError> {
+        (**self).create_session(req)
+    }
+
+    fn get_session(&self, id: &str) -> Result<SessionModel, ClientError> {
+        (**self).get_session(id)
+    }
+
+    fn list_sessions(&self) -> Result<Vec<SessionModel>, ClientError> {
+        (**self).list_sessions()
+    }
+
+    fn update_session(
+        &self,
+        id: &str,
+        patch: PatchSessionRequest,
+    ) -> Result<SessionModel, ClientError> {
+        (**self).update_session(id, patch)
+    }
+
+    fn delete_session(&self, id: &str) -> Result<(), ClientError> {
+        (**self).delete_session(id)
+    }
+
+    fn get_contents(&self, path: &str, content: bool) -> Result<ContentModel, ClientError> {
+        (**self).get_contents(path, content)
+    }
+
+    fn save_contents(&self, path: &str, model: ContentModel) -> Result<ContentModel, ClientError> {
+        (**self).save_contents(path, model)
+    }
+
+    fn create_untitled(
+        &self,
+        path: &str,
+        ext: Option<&str>,
+        file_type: Option<&str>,
+    ) -> Result<ContentModel, ClientError> {
+        (**self).create_untitled(path, ext, file_type)
+    }
+
+    fn rename_contents(&self, old_path: &str, new_path: &str) -> Result<ContentModel, ClientError> {
+        (**self).rename_contents(old_path, new_path)
+    }
+
+    fn delete_contents(&self, path: &str) -> Result<(), ClientError> {
+        (**self).delete_contents(path)
+    }
+
+    fn create_checkpoint(&self, path: &str) -> Result<Checkpoint, ClientError> {
+        (**self).create_checkpoint(path)
+    }
+
+    fn list_kernel_specs(&self) -> Result<Vec<KernelSpec>, ClientError> {
+        (**self).list_kernel_specs()
+    }
+
+    fn start_kernel(&self, name: &str) -> Result<KernelModel, ClientError> {
+        (**self).start_kernel(name)
+    }
+
+    fn list_kernels(&self) -> Result<Vec<KernelModel>, ClientError> {
+        (**self).list_kernels()
+    }
+
+    fn interrupt_kernel(&self, id: &str) -> Result<(), ClientError> {
+        (**self).interrupt_kernel(id)
+    }
+
+    fn shutdown_kernel(&self, id: &str) -> Result<(), ClientError> {
+        (**self).shutdown_kernel(id)
+    }
+
+    fn connect(&self, kernel_id: &str) -> Result<KernelChannelBus, ClientError> {
+        (**self).connect(kernel_id)
+    }
+
+    fn send(&self, kernel_id: &str, msg: Message) -> Result<(), ClientError> {
+        (**self).send(kernel_id, msg)
+    }
+
+    fn dispatch(
+        &self,
+        kernel_id: &str,
+        msg: Message,
+        ctx: &ExecutionContext,
+    ) -> Result<Option<Message>, ClientError> {
+        (**self).dispatch(kernel_id, msg, ctx)
+    }
+
+    fn dispatch_pending(
+        &self,
+        kernel_id: &str,
+        ctx: &ExecutionContext,
+    ) -> Result<Option<Message>, ClientError> {
+        (**self).dispatch_pending(kernel_id, ctx)
+    }
+}
+
+impl<T: Client + ?Sized> Client for Arc<T> {
+    fn session(&self) -> &str {
+        (**self).session()
+    }
+
+    fn username(&self) -> &str {
+        (**self).username()
     }
 }
