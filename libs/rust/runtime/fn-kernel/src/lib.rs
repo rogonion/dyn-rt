@@ -29,6 +29,8 @@ pub mod adapters;
 pub mod domain;
 pub mod error;
 
+#[cfg(any(feature = "toml", feature = "yaml", feature = "json"))]
+pub use adapters::directives::*;
 pub use adapters::kernel::*;
 pub use adapters::registry::*;
 pub use domain::*;

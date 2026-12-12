@@ -7,5 +7,7 @@
 mod common;
 
 mod default;
+mod directives;
+mod fixtures;
 mod kernel;
 mod registry;

@@ -21,6 +21,7 @@ Features:
 - a shared **`FnContext`** session store whose methods are exactly the ctx directives — one implementation, two surfaces (cells via directives, code via fn args)
 - in-process `kernel.invoke(name, args)` returns the real native value; over the wire each op emits an `execute_result` (or in-band `error`) iopub broadcast unless `silent`
 - `FnKernelProvisioner` (kernelspec `fn`) + `register_on` to plug the spec into a `MdUriRouterKernelProvisioner` (its `uri_patterns` metadata seeds the router registry)
+- typed directive builders (`src/adapters/directives.rs`): `InvokePayload` / `CtxOp` + `CtxPayload` / `FnCell` construct and deconstruct directives without string concatenation, in toml/json/yaml; shared `.ipynb` fixtures in `libs/testdata/fn-kernel/` showcase the modes (invoke value/nested args, json/yaml formats, ctx ops, error cases)
 
 Use cases:
 
@@ -139,17 +140,22 @@ Each part, what it does, and where its full example lives:
   - [`src/adapters/registry.rs`](#srcadaptersregistryrs)
     - [`DefaultFnRegistry`](#defaultfnregistry)
       - [example(s)](#examples-3)
+  - [`src/adapters/directives.rs`](#srcadaptersdirectivesrs)
+    - [`InvokePayload`, `ArgumentPayload`](#invokepayload-argumentpayload)
+    - [`CtxOp`, `CtxPayload`](#ctxop-ctxpayload)
+    - [`FnCell`, `typed_directives`, `TypedDirective`](#fncell-typed_directives-typeddirective)
+      - [example(s)](#examples-4)
   - [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs)
     - [`FN_SPEC_NAME`, `FN_URI_PATTERN`](#fn_spec_name-fn_uri_pattern)
     - [`FnKernelProvisioner`](#fnkernelprovisioner)
     - [`register_on`](#register_on)
-      - [example(s)](#examples-4)
+      - [example(s)](#examples-5)
   - [`src/adapters/kernel/default.rs`](#srcadapterskerneldefaultrs)
     - [`DefaultFnKernel`](#defaultfnkernel)
-      - [example(s)](#examples-5)
+      - [example(s)](#examples-6)
   - [`src/error.rs`](#srcerrorrs)
     - [`FnKernelError`](#fnkernelerror)
-      - [example(s)](#examples-6)
+      - [example(s)](#examples-7)
   - [Setting up a fn kernel, step by step](#setting-up-a-fn-kernel-step-by-step)
 
 ## Directives in code cells (`dyn-rt-md-directive`)
@@ -571,6 +577,70 @@ assert!(matches!(outcome, Err(FnKernelError::UnknownFn { .. })));
 let shared_registry: Arc<dyn FnRegistry> = Arc::new(registry);
 assert!(shared_registry.contains("add"));
 ```
+
+## `src/adapters/directives.rs`
+
+Typed construction + deconstruction of fn-kernel directives (feature-gated
+`toml`/`yaml`/`json`; serde + serde_json imported ONLY here — ADR 0002/0003),
+on top of `dyn-rt-md-directive`'s `directive_serde` adapter. Build code cells
+from typed structs — no string concatenation — and read them back typed.
+
+### `InvokePayload`, `ArgumentPayload`
+
+- represent: the typed body of `dynrt://fn-kernel/invoke` — `fn_name` + a sorted `arguments` map; `ArgumentPayload` is the serde-tagged (`type = "value"` / `"invocation"`) enum with `value: PayloadValue` (a `serde_json::Value`) or `fn_name` + nested `arguments`
+- build: `InvokePayload::new("add").arg_value("a", &2i64)?.arg_invocation("b", "double", args)` → `to_directive(format)` / `to_fence(format)`; read: `from_directive(&d)` / `from_cell(code)`; bridge to execution: `to_invoke_spec()` → domain `resolve_invoke`
+- `invoke_uri()` — the parsed invoke URI
+
+### `CtxOp`, `CtxPayload`
+
+- `CtxOp` — the five ctx ops typed (`Get`/`Set`/`Delete`/`Keys`/`Reset`), with `as_str`/`from_op_name`/`uri()`/`to_directive(payload, format)` (None payload = pure-URI fence for keys/reset) / `from_directive(&d) -> (CtxOp, Option<CtxPayload>)`
+- `CtxPayload` — `{ key, value }` with constructors `get(key)` / `set(key, &value)` / `delete(key)`
+
+### `FnCell`, `typed_directives`, `TypedDirective`
+
+- `FnCell` — compose directives into one code-cell markdown: `.ctx(op, payload, format)` / `.invoke(&payload, format)` / `.directive(d)` → `to_markdown()`; the inverse is `Directives::from_code(cell)`
+- `typed_directives(&set)` — every fn-kernel directive of a parsed cell as `(Directive, TypedDirective::{Invoke(..), Ctx(..)})` in document order
+
+#### example(s)
+
+````rust
+use dyn_rt_md_directive::application::Directives;
+use dyn_rt_fn_kernel::adapters::directives::{
+    CtxOp, CtxPayload, FnCell, InvokePayload, TypedDirective, typed_directives,
+};
+
+// build a whole cell typed — no string concatenation
+let cell = FnCell::new()
+    .ctx(CtxOp::Set, Some(&CtxPayload::set("answer", &40i64).unwrap()), "toml")
+    .unwrap()
+    .invoke(
+        &InvokePayload::new("add")
+            .arg_value("a", &2i64)
+            .unwrap()
+            .arg_value("b", &3i64)
+            .unwrap(),
+        "toml",
+    )
+    .unwrap()
+    .ctx(CtxOp::Keys, None, "toml")
+    .unwrap()
+    .to_markdown();
+assert!(cell.contains("```toml dynrt://fn-kernel/ctx/set"));
+assert!(cell.contains("```toml dynrt://fn-kernel/invoke"));
+assert!(cell.contains("```toml dynrt://fn-kernel/ctx/keys"));
+
+// read the cell back typed
+let set = Directives::from_code(&cell).unwrap();
+let typed = typed_directives(&set).unwrap();
+assert_eq!(typed.len(), 3);
+assert!(matches!(&typed[1].1, TypedDirective::Invoke(p) if p.fn_name == "add" && p.arguments.len() == 2));
+
+// single-directive round-trip in another format (json)
+let payload = InvokePayload::new("add").arg_value("a", &2i64).unwrap();
+let directive = payload.to_directive("json").unwrap();
+assert_eq!(directive.format, "json");
+assert_eq!(InvokePayload::from_directive(&directive).unwrap(), payload);
+````
 
 ## `src/adapters/kernel/mod.rs`
 

@@ -20,6 +20,9 @@ pub enum FnKernelError {
     ArgError { message: String },
     /// A ctx directive failed (missing key/value, key not present, …).
     CtxError { message: String },
+    /// A directive body failed to (de)serialize as its declared format
+    /// (typed directive builders in `adapters/directives.rs`).
+    Payload { message: String },
     /// A registered function returned an error.
     FnFailed { name: String, message: String },
     /// An underlying adapter failed.
@@ -34,6 +37,7 @@ impl fmt::Display for FnKernelError {
             FnKernelError::UnknownFn { name } => write!(f, "unknown fn: {name}"),
             FnKernelError::ArgError { message } => write!(f, "argument error: {message}"),
             FnKernelError::CtxError { message } => write!(f, "ctx error: {message}"),
+            FnKernelError::Payload { message } => write!(f, "directive payload error: {message}"),
             FnKernelError::FnFailed { name, message } => write!(f, "fn '{name}' failed: {message}"),
             FnKernelError::Adapter(err) => write!(f, "fn-kernel adapter failed: {err}"),
         }
