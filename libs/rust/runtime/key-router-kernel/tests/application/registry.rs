@@ -158,7 +158,7 @@ fn registry_cases() {
                     .unwrap();
                 format!("{}|{}", best.unwrap().uri, wild.unwrap().uri)
             },
-            "dynrt://rust-fn-kernel/invoke|dynrt://x/wild",
+            "dynrt://fn-kernel/invoke|dynrt://x/wild",
             test_title = "jsonpath: exact pattern beats wildcard for '$.refs.add'; wildcard catches '$.refs.other'"
         ),
         case!(

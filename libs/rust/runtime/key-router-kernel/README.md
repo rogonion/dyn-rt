@@ -39,7 +39,7 @@ implement the server's `KernelBackend`):
   pattern); this crate is another (reference resolution by key).
 - **endpoint (leaf) kernels** execute the cell and produce the outputs:
   `execute_result` / `error` iopub broadcasts + the `execute_reply`. They never
-  route — see `dyn-rt-rust-fn-kernel`.
+  route — see `dyn-rt-fn-kernel`.
 
 ## Contents
 
@@ -172,10 +172,10 @@ use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, compose_in_process_server,
 };
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
-use dyn_rt_rust_fn_kernel::adapters::kernel::register_on as register_fn_on;
-use dyn_rt_rust_fn_kernel::application::kernel::{FnContext, FnRegistry};
+use dyn_rt_fn_kernel::adapters::kernel::register_on as register_fn_on;
+use dyn_rt_fn_kernel::application::kernel::{FnContext, FnRegistry};
 
-// the pointer table: '$.refs.add' -> the rust-fn invoke directive for add(20, 22)
+// the pointer table: '$.refs.add' -> the fn invoke directive for add(20, 22)
 let lookups = LookupRegistry::new();
 lookups
     .register_new(
@@ -184,7 +184,7 @@ lookups
         LookupKey::new("$.refs.add".to_string()),
         ResolvedDirective::new(
             "toml",
-            "dynrt://rust-fn-kernel/invoke",
+            "dynrt://fn-kernel/invoke",
             "fn_name = \"add\"\n\n[arguments.a]\ntype = \"value\"\nvalue = 20\n\n[arguments.b]\ntype = \"value\"\nvalue = 22\n",
         ),
     )
@@ -221,7 +221,7 @@ let session = client.open_session("demo.ipynb", None).unwrap();
 assert_eq!(session.kernel.name, "dynrt");
 
 // the lookup cell: dynrt router -> key-router (injects the resolved invoke)
-// -> dynrt router -> rust-fn leaf executes -> 42
+// -> dynrt router -> fn leaf executes -> 42
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let code = format!("{F}toml dynrt://key-router-kernel/lookup\ntype = \"jsonpath\"\nkey = \"$.refs.add\"\n{F}\n");
 let outcome = client
@@ -279,8 +279,8 @@ assert_eq!(LOOKUP_URI, "dynrt://key-router-kernel/lookup");
 assert_eq!(HASHMAP_PROCESSOR, "hashmap");
 assert_eq!(JSONPATH_PROCESSOR, "jsonpath");
 
-let d = ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", "fn_name = \"add\"\n");
-assert_eq!(d.info(), "toml dynrt://rust-fn-kernel/invoke");
+let d = ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n");
+assert_eq!(d.info(), "toml dynrt://fn-kernel/invoke");
 
 // keys follow the value's own Hash/Eq: 42i64 != "42"
 assert_ne!(LookupKey::new(42i64), LookupKey::new("42".to_string()));
@@ -325,7 +325,7 @@ registry
         JSONPATH_PROCESSOR,
         "add-ref",
         LookupKey::new("$.refs.add".to_string()),
-        ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", "fn_name = \"add\"\n"),
+        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
     )
     .unwrap();
 registry
@@ -333,7 +333,7 @@ registry
         HASHMAP_PROCESSOR,
         "answer",
         LookupKey::new(42i64),
-        ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", "fn_name = \"add\"\n"),
+        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
     )
     .unwrap();
 
@@ -343,7 +343,7 @@ assert_eq!(
         .unwrap()
         .unwrap()
         .uri,
-    "dynrt://rust-fn-kernel/invoke"
+    "dynrt://fn-kernel/invoke"
 );
 assert!(registry
     .lookup(HASHMAP_PROCESSOR, &LookupKey::new(42i64))
@@ -420,11 +420,11 @@ registry
         JSONPATH_PROCESSOR,
         "add-ref",
         LookupKey::new("$.refs.add".to_string()),
-        ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", "fn_name = \"add\"\n"),
+        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
     )
     .unwrap();
 let resolved = resolve_lookup(&lookup, &registry).unwrap();
-assert_eq!(resolved.uri, "dynrt://rust-fn-kernel/invoke");
+assert_eq!(resolved.uri, "dynrt://fn-kernel/invoke");
 
 // inject + re-render: the cell now carries both directives
 let parser = ComrakParser::new();
@@ -438,7 +438,7 @@ assert_eq!(
     uris,
     vec![
         "dynrt://key-router-kernel/lookup".to_string(),
-        "dynrt://rust-fn-kernel/invoke".to_string()
+        "dynrt://fn-kernel/invoke".to_string()
     ]
 );
 ```
@@ -485,7 +485,7 @@ impl KernelRouter for StubRouter {
             .unwrap();
         let code = content.get_str("code").unwrap().to_string();
         // the routed-back cell now contains the resolved directive
-        assert!(code.contains("dynrt://rust-fn-kernel/invoke"));
+        assert!(code.contains("dynrt://fn-kernel/invoke"));
         Ok(KernelReply {
             reply: Some(Message {
                 envelope: reply_envelope(
@@ -510,7 +510,7 @@ registry
         HASHMAP_PROCESSOR,
         "answer",
         LookupKey::new(42i64),
-        ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", "fn_name = \"add\"\n"),
+        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", "fn_name = \"add\"\n"),
     )
     .unwrap();
 let mut kernel = KeyRouterKernel::new(registry, Some(Arc::new(StubRouter)));
@@ -551,7 +551,7 @@ See the end-to-end example in [All directives this kernel understands (full
 reference)](#all-directives-this-kernel-understands-full-reference) — it wires
 `register_on` + `wire_router` + `compose_in_process_server` and executes a
 jsonpath lookup cell through the full chain (`dynrt` -> `key-router` -> `dynrt`
--> `rust-fn`) expecting `42`.
+-> `fn`) expecting `42`.
 
 ## `src/error.rs`
 

@@ -11,7 +11,7 @@
 //! directive — the directive's URI + code format ARE the kernel config:
 //!
 //! ````text
-//! ```toml dynrt://rust-fn-kernel/invoke
+//! ```toml dynrt://fn-kernel/invoke
 //! fn_name = "compute"
 //! ```
 //! ````

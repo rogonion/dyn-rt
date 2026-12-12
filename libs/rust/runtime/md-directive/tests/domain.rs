@@ -31,8 +31,8 @@ fn parse_code_info_cases() {
             "toml|dynrt://md-router-kernel/config?op=run",
         ),
         (
-            "toml dynrt://rust-fn-kernel/invoke/run",
-            "toml|dynrt://rust-fn-kernel/invoke/run",
+            "toml dynrt://fn-kernel/invoke/run",
+            "toml|dynrt://fn-kernel/invoke/run",
         ),
         // any scheme tags: https, mailto (opaque)
         (
@@ -42,8 +42,8 @@ fn parse_code_info_cases() {
         ("text mailto:ada@example.com", "text|mailto:ada@example.com"),
         // url-like form: the whole URI after the first '?'
         (
-            "toml?dynrt://rust-fn-kernel/invoke",
-            "toml|dynrt://rust-fn-kernel/invoke",
+            "toml?dynrt://fn-kernel/invoke",
+            "toml|dynrt://fn-kernel/invoke",
         ),
         (
             "toml?dynrt://reference-router-kernel/lookup?op=run&db=jsonpath",
@@ -83,9 +83,9 @@ fn directive_render_and_identity_cases() {
             "dynrt://md-router-kernel/config",
         ),
         (
-            "toml?dynrt://rust-fn-kernel/invoke",
-            "```toml?dynrt://rust-fn-kernel/invoke\nfn_name = \"f\"\n```\n",
-            "dynrt://rust-fn-kernel/invoke?x=1", // query is data, not identity
+            "toml?dynrt://fn-kernel/invoke",
+            "```toml?dynrt://fn-kernel/invoke\nfn_name = \"f\"\n```\n",
+            "dynrt://fn-kernel/invoke?x=1", // query is data, not identity
         ),
         (
             "text mailto:ada@example.com",
@@ -136,10 +136,7 @@ fn query_matches_cases() {
         "toml dynrt://md-router-kernel/config?op=run",
         Some("name = \"x\""),
     );
-    let d_invoke = mk(
-        "toml dynrt://rust-fn-kernel/invoke",
-        Some("fn_name = \"f\""),
-    );
+    let d_invoke = mk("toml dynrt://fn-kernel/invoke", Some("fn_name = \"f\""));
     let d_pure_lookup = mk(
         "text dynrt://reference-router-kernel/lookup?op=resolve",
         None,

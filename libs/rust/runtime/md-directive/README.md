@@ -18,7 +18,7 @@ Features:
 
 Use cases:
 
-- the shared vocabulary for every kernel's directives: md-uri-router-kernel's proxy stamps, rust-fn-kernel's `invoke` payloads, key-router-kernel's `lookup` payloads
+- the shared vocabulary for every kernel's directives: md-uri-router-kernel's proxy stamps, fn-kernel's `invoke` payloads, key-router-kernel's `lookup` payloads
 - any markdown code cell that carries URI-addressed instructions alongside ordinary markdown
 - constructing code cells programmatically (`DirectiveCell`) and reading them back (`extract`)
 
@@ -152,13 +152,13 @@ fn abs(input: &str) -> dyn_rt_uri::domain::Uri {
 }
 
 let cfg = KernelConfig {
-    name: "rust-fn".to_string(),
+    name: "fn".to_string(),
     tags: vec!["fn".to_string(), "local".to_string()],
 };
 
 // typed -> payload text -> directive -> fence markdown
 let payload = to_payload(&cfg, "toml").unwrap();
-assert!(payload.contains("rust-fn"));
+assert!(payload.contains("fn"));
 let d = Directive::from_typed(abs("dynrt://md-uri-router-kernel/config"), "toml", &cfg).unwrap();
 assert!(d.has_body());
 let fence = d.to_fence(); // spaced form: F + "toml dynrt://…" + body + F

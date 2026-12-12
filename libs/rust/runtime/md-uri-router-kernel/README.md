@@ -39,7 +39,7 @@ implement the server's `KernelBackend`):
   resolution).
 - **endpoint (leaf) kernels** execute the cell and produce the outputs:
   `execute_result` / `error` iopub broadcasts + the `execute_reply`. They never
-  route. `dyn-rt-rust-fn-kernel` is one.
+  route. `dyn-rt-fn-kernel` is one.
 
 Why the distinction matters: a middleware's contract is "return the same or an
 updated message onward" (it may also short-circuit with a reply), while an
@@ -157,7 +157,7 @@ The same cell as markdown, as it would be written in a notebook code cell:
 ````markdown
 # demo cell
 
-```toml dynrt://rust-fn-kernel/invoke
+```toml dynrt://fn-kernel/invoke
 fn_name = "add"
 
 [arguments.a]
@@ -176,7 +176,7 @@ use dyn_rt_md_uri_router_kernel::domain::directives::{first_unstamped, stamp_dir
 
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let cell = format!(
-    "# demo cell\n\n{F}toml dynrt://rust-fn-kernel/invoke\nfn_name = \"add\"\n{F}\n\n{F}text mailto:team@example.com\n{F}\n"
+    "# demo cell\n\n{F}toml dynrt://fn-kernel/invoke\nfn_name = \"add\"\n{F}\n\n{F}text mailto:team@example.com\n{F}\n"
 );
 
 let set = extract(&cell).unwrap();
@@ -188,7 +188,7 @@ let uris: Vec<String> = set
 assert_eq!(
     uris,
     vec![
-        "toml dynrt://rust-fn-kernel/invoke body=true".to_string(),
+        "toml dynrt://fn-kernel/invoke body=true".to_string(),
         "text mailto:team@example.com body=false".to_string(), // empty fence = pure-URI directive
     ]
 );
@@ -196,7 +196,7 @@ assert_eq!(
 // the routing cursor: first un-stamped directive; stamp directives never count
 assert_eq!(
     first_unstamped(&set).unwrap().uri.to_uri_string(),
-    "dynrt://rust-fn-kernel/invoke"
+    "dynrt://fn-kernel/invoke"
 );
 assert_eq!(unstamped(&set).count(), 2);
 assert_eq!(stamp_directives(&set).len(), 0); // nothing stamped yet
@@ -632,7 +632,7 @@ fn abs(input: &str) -> Uri {
 
 let registry = PatternUriKernelRegistry::new();
 registry.register(&["dynrt://echo/**"], &["toml"], "echo").unwrap();
-registry.register_uri("dynrt://fn-kernel/*", "rust-fn").unwrap();
+registry.register_uri("dynrt://fn-kernel/*", "fn").unwrap();
 registry.register_format("nuon", "nuon-kernel").unwrap();
 assert_eq!(registry.len(), 3);
 
@@ -645,7 +645,7 @@ assert_eq!(registry.find(&abs("dynrt://echo/run"), "json"), None); // format mis
 // pattern-only entry matches any format
 assert_eq!(
     registry.find(&abs("dynrt://fn-kernel/invoke"), "toml"),
-    Some("rust-fn".to_string())
+    Some("fn".to_string())
 );
 // format-only entry matches any uri
 assert_eq!(

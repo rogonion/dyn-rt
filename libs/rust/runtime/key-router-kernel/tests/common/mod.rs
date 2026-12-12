@@ -36,11 +36,11 @@ pub fn lookup_cell_typed(processor_type: &str, key_toml: &str) -> String {
     )
 }
 
-/// The rust-fn `add` invoke directive body (20 + 22).
+/// The fn `add` invoke directive body (20 + 22).
 pub const ADD_INVOKE_BODY: &str = "fn_name = \"add\"\n\n[arguments.a]\ntype = \"value\"\nvalue = 20\n\n[arguments.b]\ntype = \"value\"\nvalue = 22\n";
 
 /// A lookup registry with `$.refs.add` registered under the jsonpath
-/// processor, pointing at the rust-fn `add` invoke directive.
+/// processor, pointing at the fn `add` invoke directive.
 pub fn registry_with_jsonpath_ref() -> LookupRegistry {
     let registry = LookupRegistry::new();
     registry
@@ -48,14 +48,14 @@ pub fn registry_with_jsonpath_ref() -> LookupRegistry {
             JSONPATH_PROCESSOR,
             "add-ref",
             LookupKey::new("$.refs.add".to_string()),
-            ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", ADD_INVOKE_BODY),
+            ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", ADD_INVOKE_BODY),
         )
         .expect("register add-ref");
     registry
 }
 
 /// A lookup registry with a NUMBER key (42) under the default hashmap
-/// processor, pointing at the rust-fn `add` invoke directive.
+/// processor, pointing at the fn `add` invoke directive.
 pub fn registry_with_hashmap_key() -> LookupRegistry {
     let registry = LookupRegistry::new();
     registry
@@ -63,7 +63,7 @@ pub fn registry_with_hashmap_key() -> LookupRegistry {
             dyn_rt_key_router_kernel::domain::kernel::HASHMAP_PROCESSOR,
             "answer-ref",
             LookupKey::new(42i64),
-            ResolvedDirective::new("toml", "dynrt://rust-fn-kernel/invoke", ADD_INVOKE_BODY),
+            ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", ADD_INVOKE_BODY),
         )
         .expect("register answer-ref");
     registry
@@ -71,11 +71,13 @@ pub fn registry_with_hashmap_key() -> LookupRegistry {
 
 /// An FnRegistry with `add` (a+b) and `double` (2*x) — for the e2e tests the
 /// resolved directive invokes.
-pub fn registry_with_basics_fns() -> dyn_rt_rust_fn_kernel::application::kernel::FnRegistry {
-    use dyn_rt_rust_fn_kernel::application::kernel::{FnContext, FnRegistry};
+pub fn registry_with_basics_fns() -> dyn_rt_fn_kernel::adapters::registry::DefaultFnRegistry {
+    use dyn_rt_fn_kernel::adapters::registry::DefaultFnRegistry;
+    use dyn_rt_fn_kernel::domain::ctx::FnContext;
+    use dyn_rt_fn_kernel::domain::kernel::register_fn;
 
-    let registry = FnRegistry::new();
-    registry.register("add", |args: &EntityMap, _ctx: &FnContext| {
+    let registry = DefaultFnRegistry::new();
+    register_fn(&registry, "add", |args: &EntityMap, _ctx: &FnContext| {
         let a = args
             .get("a")
             .and_then(|v| v.reflect_scalar_i64())
@@ -86,7 +88,7 @@ pub fn registry_with_basics_fns() -> dyn_rt_rust_fn_kernel::application::kernel:
             .unwrap_or(0);
         Ok(box_reflect(a + b))
     });
-    registry.register("double", |args: &EntityMap, _ctx: &FnContext| {
+    register_fn(&registry, "double", |args: &EntityMap, _ctx: &FnContext| {
         let x = args
             .get("x")
             .and_then(|v| v.reflect_scalar_i64())

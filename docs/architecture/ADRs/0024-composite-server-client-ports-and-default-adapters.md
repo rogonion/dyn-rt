@@ -55,8 +55,16 @@ adapter".
      `route_cell` method); the proxy moves from `application/` to
      `adapters/kernel/default.rs` as **`DefaultMdUriRouterKernel`**, and the
      registry to `adapters/kernel/pattern_registry.rs`
-     (`PatternUriKernelRegistry`). `DefaultFnKernel`, etc. follow the same
-     pattern when their crates are refactored.
+     (`PatternUriKernelRegistry`).
+   - Second kernel done: `rust-fn-kernel` is renamed **`fn-kernel`**
+     (`dyn-rt-fn-kernel`, directive authority `dynrt://fn-kernel/*`, kernelspec
+     `fn` — language-neutral, shared testdata) and gains
+     `trait FnKernel: KernelBackend` (bundling the `FnRegistry` role port with
+     the session `FnContext`, execute flow as the default `execute_cell`
+     method); the proxy becomes `adapters/kernel/default.rs`
+     (**`DefaultFnKernel`**) and the in-memory closure registry
+     `adapters/registry.rs` (**`DefaultFnRegistry`**). `DefaultKeyRouterKernel`
+     etc. follow the same pattern when their crates are refactored.
 3. Tests drive the ports generically (`fn drive<S: Server>(…)`,
    `fn drive<C: Client>(…)`) to pin that the composites work for ANY impl.
 

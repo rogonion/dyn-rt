@@ -30,4 +30,4 @@ dyn-rt-test-support = { path = "../../test-support" }
 dyn-rt-md-directive = { path = "../md-directive", features = ["toml", "yaml", "json"] }
 dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
 dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", features = ["serde-json"] }
-dyn-rt-rust-fn-kernel = { path = "../rust-fn-kernel", features = ["toml"] }
+dyn-rt-fn-kernel = { path = "../fn-kernel", features = ["toml"] }

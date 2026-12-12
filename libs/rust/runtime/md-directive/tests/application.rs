@@ -44,9 +44,9 @@ fn extract_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || render_set(
-                "```toml dynrt://md-router-kernel/config?op=run\nname = \"rust-fn\"\n```\n\n```toml dynrt://rust-fn-kernel/invoke\nfn_name = \"compute\"\n```\n"
+                "```toml dynrt://md-router-kernel/config?op=run\nname = \"fn\"\n```\n\n```toml dynrt://fn-kernel/invoke\nfn_name = \"compute\"\n```\n"
             ),
-            "toml|dynrt://md-router-kernel/config?op=run|name = \"rust-fn\";toml|dynrt://rust-fn-kernel/invoke|fn_name = \"compute\"",
+            "toml|dynrt://md-router-kernel/config?op=run|name = \"fn\";toml|dynrt://fn-kernel/invoke|fn_name = \"compute\"",
             test_title = "spaced tags, document order, bodies kept"
         ),
         case!(
@@ -86,7 +86,7 @@ fn extract_cases() {
         ),
         case!(
             || render_set(&code_cell_of("mixed.ipynb").1),
-            "toml|dynrt://md-router-kernel/config?op=run|name = \"rust-fn\"\\ntags = [\"fn\", \"local\"];toml|dynrt://rust-fn-kernel/invoke|fn_name = \"compute\";toml|dynrt://reference-router-kernel/lookup|reference_db_type = \"jsonpath\";text|dynrt://reference-router-kernel/lookup?reference_db_type=jsonpath&op=resolve|<none>;text|mailto:ada@example.com|<none>;json|https://example.com/api/status|<none>",
+            "toml|dynrt://md-router-kernel/config?op=run|name = \"fn\"\\ntags = [\"fn\", \"local\"];toml|dynrt://fn-kernel/invoke|fn_name = \"compute\";toml|dynrt://reference-router-kernel/lookup|reference_db_type = \"jsonpath\";text|dynrt://reference-router-kernel/lookup?reference_db_type=jsonpath&op=resolve|<none>;text|mailto:ada@example.com|<none>;json|https://example.com/api/status|<none>",
             test_title = "fixture mixed.ipynb: 6 directives (bodies + pure-URI, url-like, non-dynrt); plain and no-format fences skipped"
         ),
         case!(
@@ -109,7 +109,7 @@ fn extract_cases() {
     report.finish();
 }
 
-const MIXED: &str = "```toml dynrt://md-router-kernel/config?op=run\nname = \"echo\"\n```\n\n```toml dynrt://rust-fn-kernel/invoke\nfn_name = \"compute\"\n```\n\n```toml?dynrt://reference-router-kernel/lookup\nreference_db_type = \"jsonpath\"\n```\n\n```text dynrt://reference-router-kernel/lookup?op=resolve\n```\n\n```text mailto:ada@example.com\n```\n";
+const MIXED: &str = "```toml dynrt://md-router-kernel/config?op=run\nname = \"echo\"\n```\n\n```toml dynrt://fn-kernel/invoke\nfn_name = \"compute\"\n```\n\n```toml?dynrt://reference-router-kernel/lookup\nreference_db_type = \"jsonpath\"\n```\n\n```text dynrt://reference-router-kernel/lookup?op=resolve\n```\n\n```text mailto:ada@example.com\n```\n";
 
 fn mixed() -> Directives {
     Directives::from_code(MIXED).expect("parse")
@@ -135,7 +135,7 @@ fn iterator_first_query_cases() {
         ),
         case!(
             || tags(mixed().iter()),
-            "toml|dynrt://md-router-kernel/config?op=run;toml|dynrt://rust-fn-kernel/invoke;toml|dynrt://reference-router-kernel/lookup;text|dynrt://reference-router-kernel/lookup?op=resolve;text|mailto:ada@example.com",
+            "toml|dynrt://md-router-kernel/config?op=run;toml|dynrt://fn-kernel/invoke;toml|dynrt://reference-router-kernel/lookup;text|dynrt://reference-router-kernel/lookup?op=resolve;text|mailto:ada@example.com",
             test_title = "iter() yields ALL directives in document order"
         ),
         case!(
@@ -156,7 +156,7 @@ fn iterator_first_query_cases() {
         ),
         case!(
             || tags(mixed().by_scheme("dynrt")),
-            "toml|dynrt://md-router-kernel/config?op=run;toml|dynrt://rust-fn-kernel/invoke;toml|dynrt://reference-router-kernel/lookup;text|dynrt://reference-router-kernel/lookup?op=resolve",
+            "toml|dynrt://md-router-kernel/config?op=run;toml|dynrt://fn-kernel/invoke;toml|dynrt://reference-router-kernel/lookup;text|dynrt://reference-router-kernel/lookup?op=resolve",
             test_title = "by_scheme filters by URI scheme"
         ),
         case!(
@@ -166,7 +166,7 @@ fn iterator_first_query_cases() {
         ),
         case!(
             || tags(mixed().by_path("invoke")),
-            "toml|dynrt://rust-fn-kernel/invoke",
+            "toml|dynrt://fn-kernel/invoke",
             test_title = "by_path matches single-segment path"
         ),
         case!(
@@ -222,7 +222,7 @@ fn iterator_first_query_cases() {
                     uris.join(",")
                 )
             },
-            "3|dynrt://md-router-kernel/config?op=run,dynrt://rust-fn-kernel/invoke,dynrt://reference-router-kernel/lookup,dynrt://reference-router-kernel/lookup?op=resolve,mailto:ada@example.com|mailto:ada@example.com|62|dynrt://reference-router-kernel/lookup?op=resolve",
+            "3|dynrt://md-router-kernel/config?op=run,dynrt://fn-kernel/invoke,dynrt://reference-router-kernel/lookup,dynrt://reference-router-kernel/lookup?op=resolve,mailto:ada@example.com|mailto:ada@example.com|62|dynrt://reference-router-kernel/lookup?op=resolve",
             test_title = "HOFs on query results: filter/count/map/find/reduce/next"
         ),
     ];

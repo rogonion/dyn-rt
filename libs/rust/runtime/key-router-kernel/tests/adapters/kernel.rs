@@ -1,12 +1,15 @@
 //! Data-driven suite for src/adapters/kernel.rs (ADR 0004/0009):
 //! KeyRouterProvisioner spec/launch + register_on + wire_router, and full
 //! end-to-end flows: DefaultJupyterClient -> DefaultJupyterServer -> md-uri-router (dynrt)
-//! -> key-router-kernel (middleware) -> back to dynrt -> rust-fn-kernel (leaf)
+//! -> key-router-kernel (middleware) -> back to dynrt -> fn-kernel (leaf)
 //! executing the resolved invoke directive — once with a jsonpath key, once
 //! with a plain hashmap key.
 
 use std::sync::Arc;
 
+use dyn_rt_fn_kernel::adapters::kernel::register_on as register_fn_on;
+use dyn_rt_fn_kernel::adapters::registry::DefaultFnRegistry;
+use dyn_rt_fn_kernel::domain::ctx::FnContext;
 use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
 use dyn_rt_jupyter_protocol::domain::msg;
@@ -21,8 +24,6 @@ use dyn_rt_key_router_kernel::domain::kernel::{
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, compose_in_process_server,
 };
-use dyn_rt_rust_fn_kernel::adapters::kernel::register_on as register_fn_on;
-use dyn_rt_rust_fn_kernel::application::kernel::{FnContext, FnRegistry};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
@@ -112,7 +113,7 @@ fn adapter_cases() {
         ),
         case!(
             || {
-                // register_on + wire_router: server lists dynrt + key-router + rust-fn
+                // register_on + wire_router: server lists dynrt + key-router + fn
                 let router_provisioner = MdUriRouterKernelProvisioner::new();
                 let lookups = LookupRegistry::new();
                 lookups
@@ -120,18 +121,14 @@ fn adapter_cases() {
                         JSONPATH_PROCESSOR,
                         "add-ref",
                         LookupKey::new("$.refs.add".to_string()),
-                        ResolvedDirective::new(
-                            "toml",
-                            "dynrt://rust-fn-kernel/invoke",
-                            ADD_INVOKE_BODY,
-                        ),
+                        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", ADD_INVOKE_BODY),
                     )
                     .unwrap();
                 let kr_provisioner = KeyRouterProvisioner::new(lookups);
                 register_on(&router_provisioner, &kr_provisioner);
                 register_fn_on(
                     &router_provisioner,
-                    Arc::new(FnRegistry::new()),
+                    Arc::new(DefaultFnRegistry::new()),
                     FnContext::new(),
                 );
                 let server = compose_in_process_server(router_provisioner.clone());
@@ -140,9 +137,8 @@ fn adapter_cases() {
                 let names: Vec<String> = specs.iter().map(|s| s.name.clone()).collect();
                 names.join(",")
             },
-            "dynrt,key-router,rust-fn",
-            test_title =
-                "register_on + wire_router: server lists dynrt + key-router + rust-fn specs"
+            "dynrt,key-router,fn",
+            test_title = "register_on + wire_router: server lists dynrt + key-router + fn specs"
         ),
         case!(
             || {
@@ -153,11 +149,7 @@ fn adapter_cases() {
                         JSONPATH_PROCESSOR,
                         "add-ref",
                         LookupKey::new("$.refs.add".to_string()),
-                        ResolvedDirective::new(
-                            "toml",
-                            "dynrt://rust-fn-kernel/invoke",
-                            ADD_INVOKE_BODY,
-                        ),
+                        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", ADD_INVOKE_BODY),
                     )
                     .unwrap();
                 let (client, session) = e2e_stack(lookups);
@@ -190,11 +182,7 @@ fn adapter_cases() {
                         HASHMAP_PROCESSOR,
                         "answer",
                         LookupKey::new(42i64),
-                        ResolvedDirective::new(
-                            "toml",
-                            "dynrt://rust-fn-kernel/invoke",
-                            ADD_INVOKE_BODY,
-                        ),
+                        ResolvedDirective::new("toml", "dynrt://fn-kernel/invoke", ADD_INVOKE_BODY),
                     )
                     .unwrap();
                 let (client, session) = e2e_stack(lookups);

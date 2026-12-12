@@ -18,7 +18,7 @@ Features:
 - signing port: `Signer` with `UnsignedSigner` default
 
 Use cases: the shared vocabulary between jupyter-server, jupyter-client, and
-every kernel (md-uri-router-kernel, rust-fn-kernel, …) — messages are built,
+every kernel (md-uri-router-kernel, fn-kernel, …) — messages are built,
 parsed, and routed through these types only.
 
 ## Contents

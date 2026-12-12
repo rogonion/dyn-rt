@@ -188,7 +188,7 @@ fn fence_and_cell_cases() {
                     )
                     .expect("add")
                     .add_raw(
-                        uri("dynrt", "rust-fn-kernel", &["invoke"]),
+                        uri("dynrt", "fn-kernel", &["invoke"]),
                         "toml",
                         "fn_name = \"compute\"\n",
                     )
@@ -212,7 +212,7 @@ fn fence_and_cell_cases() {
                     "{}|{}|{}|{}",
                     set.len(),
                     cfg.name,
-                    set.get("dynrt://rust-fn-kernel/invoke")
+                    set.get("dynrt://fn-kernel/invoke")
                         .expect("invoke")
                         .body
                         .as_deref()
@@ -245,7 +245,7 @@ fn fence_and_cell_cases() {
                     .unwrap_or_else(|| "no error".to_string());
                 format!("{}|{}", cfg.map(|c| c.name).unwrap_or_default(), pure_err)
             },
-            "rust-fn|pure-URI directive mailto:ada@example.com has no body to read",
+            "fn|pure-URI directive mailto:ada@example.com has no body to read",
             test_title = "fixture mixed.ipynb: extract_first casts a bodied directive; pure-URI target is a NoBody error"
         ),
         case!(
@@ -265,7 +265,7 @@ fn fence_and_cell_cases() {
                         .join(";")
                 )
             },
-            "6|dynrt://md-router-kernel/config?op=run;dynrt://rust-fn-kernel/invoke;dynrt://reference-router-kernel/lookup;dynrt://reference-router-kernel/lookup?reference_db_type=jsonpath&op=resolve;mailto:ada@example.com;https://example.com/api/status",
+            "6|dynrt://md-router-kernel/config?op=run;dynrt://fn-kernel/invoke;dynrt://reference-router-kernel/lookup;dynrt://reference-router-kernel/lookup?reference_db_type=jsonpath&op=resolve;mailto:ada@example.com;https://example.com/api/status",
             test_title = "fixture mixed.ipynb: extract -> re-render fences -> re-parse is stable"
         ),
     ];

@@ -67,7 +67,7 @@ fn kernel_cases() {
                     kernel.execution_count()
                 )
             },
-            "dynrt|ok|dynrt://jsonpath-router-kernel/lookup dynrt://rust-fn-kernel/invoke|1",
+            "dynrt|ok|dynrt://jsonpath-router-kernel/lookup dynrt://fn-kernel/invoke|1",
             test_title = "execute: lookup resolved, resolved directive injected, cell routed back to 'dynrt'"
         ),
         case!(
@@ -83,7 +83,7 @@ fn kernel_cases() {
                     .unwrap();
                 let routed = router.routed.lock().unwrap();
                 let (_, code) = routed.first().unwrap();
-                let contains = code.contains("dynrt://rust-fn-kernel/invoke");
+                let contains = code.contains("dynrt://fn-kernel/invoke");
                 format!("{}|{}", contains, !original_id.is_empty())
             },
             "true|true",
@@ -140,7 +140,7 @@ fn kernel_cases() {
                 let mut kernel =
                     JsonPathRouterKernel::new(registry_with_ref(), Some(router.clone()));
                 let request = execute_request_flags(
-                    "```toml dynrt://rust-fn-kernel/invoke\nfn_name = \"add\"\n```\n",
+                    "```toml dynrt://fn-kernel/invoke\nfn_name = \"add\"\n```\n",
                     "c1",
                     false,
                 );

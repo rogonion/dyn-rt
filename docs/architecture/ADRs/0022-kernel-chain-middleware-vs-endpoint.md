@@ -46,8 +46,8 @@ so proxied kernels and session-bound kernels are indistinguishable downstream.
    `kernel_id_for_name` therefore starts a FRESH kernel instance when the
    named one is currently checked out; the stamp chain remains the loop guard.
 5. **The first two non-router kernels**:
-   - `rust-fn-kernel` (`dyn-rt-rust-fn-kernel`, spec `rust-fn`) — endpoint.
-     Ops by URI path under `dynrt://rust-fn-kernel/`: `/invoke` (call a
+   - `fn-kernel` (`dyn-rt-fn-kernel`, spec `fn`) — endpoint.
+     Ops by URI path under `dynrt://fn-kernel/`: `/invoke` (call a
      registered fn; args are `value` literals or recursive `invocation`s) and
      `/ctx/{get,set,delete,keys,reset}` (shared read-write session context).
      State is a shareable `Arc<FnRegistry>` + `FnContext`; the kernel exposes
@@ -72,11 +72,11 @@ ResolvedDirective` using the named lookup processor (ADR 0023), the
 
 - A notebook bound to `dynrt` routes every directive hop by hop:
   `client → dynrt (stamp) → target kernel`; middleware chains compose
-  (`dynrt → key-router (inject) → dynrt → rust-fn (execute)`), all inside
+  (`dynrt → key-router (inject) → dynrt → fn (execute)`), all inside
   one code cell, with the stamp chain preventing loops.
 - Kernels written once work both proxied and direct — no proxy-aware code.
 - Middleware errors surface in-band (`error` broadcast + `status: "error"`
   execute_reply), same shape as leaf errors, so clients see one error model.
 - The superseded old-generation modules (`md-directive-old`,
-  `md-router-kernel-old`, `rust-fn-kernel-old`, `jsonpath-reference-provider`,
+  `md-router-kernel-old`, `fn-kernel-old`, `jsonpath-reference-provider`,
   `reference-router-kernel`) and their fixtures are deleted from the branch.

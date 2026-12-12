@@ -156,7 +156,7 @@ pub struct ResolvedDirective {
     /// The code-block format token (body content type), e.g. `toml`.
     pub format: String,
     /// The absolute-URI tag of the resolved directive, e.g.
-    /// `dynrt://rust-fn-kernel/invoke`.
+    /// `dynrt://fn-kernel/invoke`.
     pub uri: String,
     /// The fenced body (may be empty for a pure-URI directive).
     pub body: String,

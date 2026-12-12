@@ -14,7 +14,7 @@
 //!   (start-or-get by spec name, then the normal dispatch path).
 //! - [`MdUriRouterKernelProvisioner`] — launches `DefaultMdUriRouterKernel`
 //!   proxies for the `dynrt` spec and delegates any other registered spec
-//!   (rust-fn, …) to its factory. It owns the shared [`UriKernelRegistry`]:
+//!   (fn, …) to its factory. It owns the shared [`UriKernelRegistry`]:
 //!   `register_kernel` seeds it from the spec's `uri_patterns` / `formats`
 //!   metadata, and callers can also register entries directly via
 //!   [`MdUriRouterKernelProvisioner::registry`].
@@ -89,7 +89,7 @@ struct ProvisionerState {
 }
 
 /// Launches md-uri-router-kernel proxies under the `dynrt` spec; other
-/// registered specs (rust-fn, …) launch through their factories and are
+/// registered specs (fn, …) launch through their factories and are
 /// directly addressable by the server as normal kernels.
 #[derive(Clone)]
 pub struct MdUriRouterKernelProvisioner {
@@ -126,7 +126,7 @@ impl MdUriRouterKernelProvisioner {
         self.state.lock().expect("state lock").router = Some(router);
     }
 
-    /// Registers another kernelspec (e.g. `rust-fn`) with a factory — the server
+    /// Registers another kernelspec (e.g. `fn`) with a factory — the server
     /// can then launch it directly AND the router can route to it. The spec's
     /// `uri_patterns` / `formats` metadata seed the shared registry.
     pub fn register_kernel(

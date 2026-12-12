@@ -8,7 +8,7 @@ Accepted (implemented in `libs/rust/uri`, `libs/rust/uri-matcher`,
 ## Context
 
 ADR 0019's first `md-router-kernel` generation tagged directives with dot-tags
-(`dynrt.rust-fn-kernel.invoke`) in code-fence info strings and HTML comments
+(`dynrt.fn-kernel.invoke`) in code-fence info strings and HTML comments
 (`<!-- dynrt:... -->`). That syntax conflated "who handles this" with "what
 this is": the tag was a magic string, escaping was ad hoc, and there was no
 place to put structured addressing (query/fragment) or to match patterns
@@ -42,7 +42,7 @@ authority = handler domain, path = op, query/fragment = data.
    (`as<T>()`-style conversion on a directive). Payload formats are gated
    behind cargo features (`toml` default, `json`, `yaml`).
 5. Kernels declare the URIs they answer to. The dyn-rt vocabulary uses the
-   `dynrt://` scheme (`dynrt://rust-fn-kernel/invoke`,
+   `dynrt://` scheme (`dynrt://fn-kernel/invoke`,
    `dynrt://key-router-kernel/lookup`, …), but any absolute URI is a
    valid directive tag — routing decides what to do with it (ADR 0022).
 
@@ -51,7 +51,7 @@ authority = handler domain, path = op, query/fragment = data.
 - Directives are self-describing and greppable; escaping is URI-standard
   (percent-encoding), not bespoke.
 - The same markdown cell can carry directives for different handlers, and
-  pattern matching (`dynrt://rust-fn-kernel/**`) is done by the router against
+  pattern matching (`dynrt://fn-kernel/**`) is done by the router against
   the parsed URI, never by string munging.
 - The old dot-tag syntax (`md-directive-old`, `md-router-kernel-old`) is
   deleted; tests/fixtures for it are gone too.

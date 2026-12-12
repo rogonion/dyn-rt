@@ -48,11 +48,8 @@ fn lookup_cases() {
         ),
         case!(
             || {
-                let set = extract(&cell(
-                    "dynrt://rust-fn-kernel/invoke",
-                    "fn_name = \"add\"\n",
-                ))
-                .unwrap();
+                let set =
+                    extract(&cell("dynrt://fn-kernel/invoke", "fn_name = \"add\"\n")).unwrap();
                 let found = find_lookup_directive(&set);
                 let other = set.as_slice().first().unwrap();
                 format!("{}|{}", found.is_none(), is_lookup(other))
@@ -115,9 +112,8 @@ fn lookup_cases() {
                 let resolved = resolve_lookup(found, &registry_with_jsonpath_ref()).unwrap();
                 resolved.uri.clone()
             },
-            "dynrt://rust-fn-kernel/invoke",
-            test_title =
-                "resolve_lookup via jsonpath: '$.refs.add' -> the rust-fn invoke directive"
+            "dynrt://fn-kernel/invoke",
+            test_title = "resolve_lookup via jsonpath: '$.refs.add' -> the fn invoke directive"
         ),
         case!(
             || {
@@ -127,7 +123,7 @@ fn lookup_cases() {
                 let resolved = resolve_lookup(found, &registry_with_hashmap_key()).unwrap();
                 resolved.uri.clone()
             },
-            "dynrt://rust-fn-kernel/invoke",
+            "dynrt://fn-kernel/invoke",
             test_title = "resolve_lookup via default hashmap: key 42 -> the registered directive"
         ),
         case!(
@@ -176,7 +172,7 @@ fn lookup_cases() {
                     .collect();
                 format!("{}|{}", again.as_slice().len(), uris.join(" "))
             },
-            "2|toml:dynrt://key-router-kernel/lookup toml:dynrt://rust-fn-kernel/invoke",
+            "2|toml:dynrt://key-router-kernel/lookup toml:dynrt://fn-kernel/invoke",
             test_title =
                 "inject_directive adds the resolved directive as a new fence; re-extract sees both"
         ),

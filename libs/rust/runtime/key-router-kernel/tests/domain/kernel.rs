@@ -46,12 +46,12 @@ fn domain_kernel_cases() {
             || {
                 let d = ResolvedDirective::new(
                     "toml",
-                    "dynrt://rust-fn-kernel/invoke",
+                    "dynrt://fn-kernel/invoke",
                     "fn_name = \"add\"\n",
                 );
                 format!("{}|{}|{}|{}", d.format, d.uri, d.info(), d.body)
             },
-            "toml|dynrt://rust-fn-kernel/invoke|toml dynrt://rust-fn-kernel/invoke|fn_name = \"add\"\n",
+            "toml|dynrt://fn-kernel/invoke|toml dynrt://fn-kernel/invoke|fn_name = \"add\"\n",
             test_title = "ResolvedDirective::new keeps parts; info() is the fence info string"
         ),
         case!(

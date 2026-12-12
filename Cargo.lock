@@ -287,6 +287,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-fn-kernel"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-md-directive",
+ "dyn-rt-md-uri-router-kernel",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+]
+
+[[package]]
 name = "dyn-rt-jsonpath"
 version = "2.0.0"
 dependencies = [
@@ -329,6 +343,7 @@ name = "dyn-rt-key-router-kernel"
 version = "2.0.0"
 dependencies = [
  "dyn-rt-comrak-markdown",
+ "dyn-rt-fn-kernel",
  "dyn-rt-jsonpath",
  "dyn-rt-jupyter-client",
  "dyn-rt-jupyter-protocol",
@@ -336,7 +351,6 @@ dependencies = [
  "dyn-rt-md-directive",
  "dyn-rt-md-uri-router-kernel",
  "dyn-rt-reflect",
- "dyn-rt-rust-fn-kernel",
  "dyn-rt-test-support",
  "dyn-rt-uri",
 ]
@@ -402,20 +416,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "dyn-rt-rust-fn-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive",
- "dyn-rt-md-uri-router-kernel",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "dyn-rt-uri",
 ]
 
 [[package]]

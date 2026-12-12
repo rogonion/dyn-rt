@@ -338,15 +338,15 @@
       }
     },
     {
-      "input": "dynrt://rust-fn-kernel/invoke/run",
-      "render": "dynrt://rust-fn-kernel/invoke/run",
+      "input": "dynrt://fn-kernel/invoke/run",
+      "render": "dynrt://fn-kernel/invoke/run",
       "tree": {
         "Absolute": {
           "scheme": "dynrt",
           "authority": {
             "userinfo": null,
             "host": {
-              "RegName": "rust-fn-kernel"
+              "RegName": "fn-kernel"
             },
             "port": null
           },

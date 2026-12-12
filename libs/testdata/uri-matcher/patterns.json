@@ -85,7 +85,7 @@
       "title": "* inside the authority chunk",
       "pattern": "dynrt://*-kernel/config",
       "canonical": "dynrt://*-kernel/config",
-      "matches": ["dynrt://md-kernel/config", "dynrt://rust-fn-kernel/config"],
+      "matches": ["dynrt://md-kernel/config", "dynrt://fn-kernel/config"],
       "rejects": ["dynrt://kernel/config", "dynrt://md-kernel/invoke"]
     },
     {

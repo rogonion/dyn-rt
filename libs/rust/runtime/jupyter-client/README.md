@@ -17,7 +17,7 @@ Features:
 Use cases:
 
 - driving a dyn-rt notebook end-to-end from a program or test: save a `.ipynb`, open a session, execute cells, read the iopub outputs
-- the client half of every md-uri-router-kernel / rust-fn-kernel scenario (cells are markdown carrying URI-tagged directives)
+- the client half of every md-uri-router-kernel / fn-kernel scenario (cells are markdown carrying URI-tagged directives)
 - the same call pattern a real JupyterLab/VS Code client uses — only the transport differs
 
 ## What it means to be a JupyterClient

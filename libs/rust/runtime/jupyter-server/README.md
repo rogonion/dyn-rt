@@ -96,7 +96,7 @@ kernel_name)` (contents → session flow), `handle(kernel_id, msg, ctx)` (dispat
 
 - methods: `info()`, `handle(request, ctx) -> KernelReply { reply, broadcasts }`,
   `interrupt()`, `shutdown(restart)`
-- lives in the kernel crates (md-uri-router-kernel, rust-fn-kernel, key-router-kernel);
+- lives in the kernel crates (md-uri-router-kernel, fn-kernel, key-router-kernel);
   the provisioner launches it, the manager drives it. The `KernelReply.broadcasts`
   are the ordered iopub messages (status/outputs); `reply` is the shell/control one.
 
