@@ -20,8 +20,90 @@ Use cases:
 - the anchor for kernel proxying: `DefaultKernelManager::dispatch_by_name` routes to any registered kernel exactly like a session-bound one (used by the md-uri-router-kernel)
 - the base a ZMQ/WS adapter later wraps without touching the domain (ADR 0002)
 
+## What it means to be a JupyterServer
+
+A jupyter server is not one object — it is **five cooperating sub-systems** (the
+sync port roles of ADR 0019), bundled by **one composite port** (ADR 0024).
+The kernel itself is a sixth port (`KernelBackend`) that the provisioner
+launches and the manager drives:
+
+```
+Server  (composite port: what it means to BE a server)
+├── KernelProvisioner    /api/kernelspecs + POST /api/kernels
+├── KernelManager        /api/kernels + WS /api/kernels/{id}/channels
+├── SessionManager       /api/sessions
+└── ContentsService      /api/contents/*
+KernelBackend            the running kernel engine (launched BY the provisioner,
+                         driven BY the manager — lives in the kernel crates)
+```
+
+Each sub-system, what it does, and where its full example lives:
+
+### 1. `KernelProvisioner` — what kernels exist, and how to start one
+
+- backs `/api/kernelspecs` (`list_specs`) and `POST /api/kernels` (`launch`)
+- does: holds the kernelspec registry; `launch(name, notebook_metadata)` returns a
+  fresh `Box<dyn KernelBackend>`. `KernelSpec.metadata` carries extension
+  capabilities (e.g. the `uri_patterns` a router kernel declares).
+- full example: the `Server` composite port example below (a minimal `EchoProvisioner`).
+
+### 2. `KernelManager` — the running-kernel registry + channels + dispatch
+
+- backs `/api/kernels` and `WS /api/kernels/{id}/channels`
+- does: `start_kernel` / `get_kernel` / `list_kernels` / `interrupt_kernel` /
+  `restart_kernel` / `shutdown_kernel`; `connect_channels` hands out a
+  `KernelChannelBus` (client→kernel inbox + broadcast stream); `dispatch` runs one
+  message through a kernel with `status:busy` → outputs → `status:idle` wrapping,
+  and answers `kernel_info_request` from static info without invoking the backend.
+- behavior notes: the kernel is checked OUT of the registry while its backend runs,
+  so a proxying backend can re-enter the manager without deadlocking;
+  `kernel_id_for_name` is start-or-get (and starts a FRESH instance when the named
+  kernel is checked out — the middleware re-entrancy rule, ADR 0022);
+  `dispatch_by_name` is the server-side half of kernel proxying.
+- full example: [`src/adapters/server/kernel_manager.rs`](#srcadaptersserverkernel_managerrs)
+
+### 3. `SessionManager` — bind a notebook path to a running kernel
+
+- backs `/api/sessions`
+- does: `create_or_get` fetches the notebook via the contents service, resolves the
+  kernel name (explicit request arg → notebook kernelspec metadata →
+  `DEFAULT_KERNEL_NAME`), starts the kernel through the manager, and indexes the
+  session by path so the same path returns the same session; `update` / `delete`
+  (delete also shuts the kernel down).
+- full example: [`src/adapters/server/sessions.rs`](#srcadaptersserversessionsrs)
+
+### 4. `ContentsService` — the dumb content store
+
+- backs `/api/contents/*`
+- does: `get` / `save` / `create_untitled` / `rename` / `delete` /
+  `create_checkpoint` / `restore_checkpoint` over `ContentModel`. It stores and
+  passes notebooks OPAQUELY — it never interprets cells (ADR 0018).
+- full example: [`src/adapters/server/contents.rs`](#srcadaptersservercontentsrs)
+
+### 5. `Server` — the composite port that bundles 1–4
+
+- `trait Server: KernelProvisioner + KernelManager + SessionManager + ContentsService`
+- does: composed default methods over the parts — `open_notebook_session(path,
+kernel_name)` (contents → session flow), `handle(kernel_id, msg, ctx)` (dispatch),
+  `connect(kernel_id)` (channel). Any type implementing the five role ports gets
+  these free with `impl Server for X {}` — that is the whole point: a future ZMQ/WS
+  server implements the same ports and is a full server.
+- full example: the `Server` port example in
+  [`src/domain/server/ports.rs`](#srcdomainserverportsrs) (below), and the step-by-step
+  at the end of this README.
+
+### 6. `KernelBackend` — the kernel engine (not part of `Server`)
+
+- methods: `info()`, `handle(request, ctx) -> KernelReply { reply, broadcasts }`,
+  `interrupt()`, `shutdown(restart)`
+- lives in the kernel crates (md-uri-router-kernel, rust-fn-kernel, key-router-kernel);
+  the provisioner launches it, the manager drives it. The `KernelReply.broadcasts`
+  are the ordered iopub messages (status/outputs); `reply` is the shell/control one.
+
 ## Contents
 
+- [What it means to be a JupyterServer](#what-it-means-to-be-a-jupyterserver)
+- [Setting up a server, step by step](#setting-up-a-server-step-by-step)
 - **domain**
   - [`src/domain/server/models.rs`](#srcdomainservermodelsrs) — REST/WS model shapes
   - [`src/domain/server/ports.rs`](#srcdomainserverportsrs) — the five role ports + the composite `Server` port + `ExecutionContext` / `KernelReply` / `KernelChannelBus`
@@ -755,4 +837,168 @@ let err = ServerError::UnknownKernel {
     name: "nope".to_string(),
 };
 assert_eq!(err.to_string(), "unknown kernel: nope");
+```
+
+## Setting up a server, step by step
+
+To set up a jupyter server you provide the sub-systems in dependency order —
+each step names the sub-system, what it does, and the call:
+
+1. **KernelProvisioner** — knows the kernelspecs and launches backends.
+   Implement `list_specs()` + `launch(name, notebook_metadata)`. Kernel crates
+   ship their own (e.g. `MdUriRouterKernelProvisioner` for `dynrt`); `register_on`
+   helpers stack more specs onto it.
+2. **KernelManager** — the running-kernel registry + channels + dispatch.
+   Default: `DefaultKernelManager::new(Box::new(provisioner))`. Custom: implement
+   the `KernelManager` port.
+3. **ContentsService** — the dumb store for notebooks/files. Default:
+   `InMemoryContentsService::new()`.
+4. **SessionManager** — binds notebook paths to kernels. Default:
+   `DefaultSessionManager::new(contents.clone(), kernels.clone())`.
+5. **Compose the server** — `DefaultJupyterServer::new(Box::new(provisioner))`
+   builds steps 2–4 and implements all five role ports + the composite `Server`.
+   Writing your own server instead? Implement the five role ports on your struct and
+   add `impl Server for MyServer {}` — the composed flows come free.
+6. **Store a notebook**: `server.save("demo.ipynb", ContentModel { content:
+Content::Notebook(nb), .. })` (or `create_untitled(.., Some("ipynb"),
+Some("notebook"))` for `empty_notebook()`).
+7. **Open a session**: `server.open_notebook_session("demo.ipynb", None)` —
+   resolves the kernel from the notebook's kernelspec metadata (fallback
+   `DEFAULT_KERNEL_NAME`), starts it, returns the `SessionModel`.
+8. **Run code**: `server.connect(&kernel_id)` for the channel, then
+   `server.handle(&kernel_id, execute_request(code, cell_id, session, user), &ctx)`
+   — the flow is `status:busy` → kernel outputs → `status:idle` → `execute_reply`.
+   From a client process, `DefaultJupyterClient::new(InProcessTransport::new(server),
+session, user)` drives steps 6–8 for you.
+9. **Shut down**: `server.shutdown_kernel(&kernel_id)` (or session delete, which also
+   shuts the kernel down).
+
+Complete minimal example (executed):
+
+```rust
+use dyn_rt_jupyter_protocol::application::execute_request;
+use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
+use dyn_rt_jupyter_server::adapters::server::DefaultJupyterServer;
+use dyn_rt_jupyter_server::domain::server::{
+    Content, ContentModel, ContentsService, ExecutionContext, KernelBackend, KernelInfo,
+    KernelManager, KernelProvisioner, KernelReply, KernelSpec, LanguageInfo, Server,
+};
+use dyn_rt_jupyter_server::error::ServerError;
+use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
+
+// step 1: a provisioner offering one kernel spec, "echo"
+struct EchoProvisioner;
+impl KernelProvisioner for EchoProvisioner {
+    fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        Ok(vec![KernelSpec {
+            name: "echo".to_string(),
+            display_name: "echo".to_string(),
+            language: "echo".to_string(),
+            metadata: EntityMap::new(),
+        }])
+    }
+    fn launch(
+        &self,
+        name: &str,
+        _nb: Option<EntityMap>,
+    ) -> Result<Box<dyn KernelBackend>, ServerError> {
+        struct Echo;
+        impl KernelBackend for Echo {
+            fn info(&self) -> KernelInfo {
+                KernelInfo {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    implementation: "echo".to_string(),
+                    language_info: LanguageInfo {
+                        name: "echo".to_string(),
+                        version: "0".to_string(),
+                        mimetype: "text/plain".to_string(),
+                        file_extension: ".txt".to_string(),
+                    },
+                    banner: "echo".to_string(),
+                }
+            }
+            fn handle(
+                &mut self,
+                req: &Message,
+                _ctx: &ExecutionContext,
+            ) -> Result<KernelReply, ServerError> {
+                use dyn_rt_jupyter_protocol::application::reply_envelope;
+                use dyn_rt_reflect::box_reflect;
+                Ok(KernelReply {
+                    reply: Some(Message {
+                        envelope: reply_envelope(
+                            &req.envelope,
+                            msg::EXECUTE_REPLY,
+                            box_reflect(entity_map! { "status" => "ok".to_string() }),
+                        ),
+                        channel: Channel::Shell,
+                    }),
+                    broadcasts: Vec::new(),
+                })
+            }
+            fn interrupt(&mut self) -> Result<(), ServerError> {
+                Ok(())
+            }
+            fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
+                Ok(())
+            }
+        }
+        if name == "echo" {
+            Ok(Box::new(Echo))
+        } else {
+            Err(ServerError::UnknownKernel {
+                name: name.to_string(),
+            })
+        }
+    }
+}
+
+// steps 2-5: compose the default server (builds kernel manager + contents +
+// session manager around the provisioner and implements all ports + Server)
+let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
+
+// step 6: store a notebook
+server
+    .save(
+        "demo.ipynb",
+        ContentModel {
+            path: String::new(),
+            content: Content::Notebook(dyn_rt_jupyter_server::empty_notebook()),
+            created: String::new(),
+            last_modified: String::new(),
+        },
+    )
+    .unwrap();
+
+// step 7: open a session (kernel resolved from the request arg here)
+let session = server
+    .open_notebook_session("demo.ipynb", Some("echo".to_string()))
+    .unwrap();
+assert_eq!(session.kernel.name, "echo");
+
+// step 8: connect a channel and execute a cell through the composite port
+let bus = server.connect(&session.kernel.id).unwrap();
+let reply = server
+    .handle(
+        &session.kernel.id,
+        execute_request("hello", "cell-1", &session.id, "tester"),
+        &ExecutionContext {
+            session_id: session.id.clone(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+assert_eq!(
+    reply.reply.unwrap().envelope.header.msg_type,
+    msg::EXECUTE_REPLY
+);
+// the channel saw status:busy then status:idle around the execution
+let busy = bus.outgoing_rx.try_recv().unwrap();
+let idle = bus.outgoing_rx.try_recv().unwrap();
+assert_eq!(busy.envelope.header.msg_type, msg::STATUS);
+assert_eq!(idle.envelope.header.msg_type, msg::STATUS);
+
+// step 9: shut the kernel down
+server.shutdown_kernel(&session.kernel.id).unwrap();
+assert!(server.list_kernels().unwrap().is_empty());
 ```
