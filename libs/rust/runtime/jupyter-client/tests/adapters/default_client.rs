@@ -1,13 +1,13 @@
-//! Data-driven suite for src/application/client/mod.rs (ADR 0004/0009):
+//! Data-driven suite for src/adapters/client/default_client.rs (ADR 0004/0009):
 //! DefaultJupyterClient high-level calls over the in-process transport.
 
 use crate::common::{StubProvisioner, testdata};
+use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_client::domain::client::Client;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::{NotebookCodec, msg};
-use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
@@ -181,7 +181,7 @@ fn client_cases() {
     ];
     let mut report = TestReport::new(
         "client_cases",
-        "jupyter-client application client: DefaultJupyterClient over InProcessTransport (src/application/client/mod.rs)",
+        "jupyter-client application client: DefaultJupyterClient over InProcessTransport (src/adapters/client/default_client.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

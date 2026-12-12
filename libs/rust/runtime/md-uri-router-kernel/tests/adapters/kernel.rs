@@ -5,8 +5,8 @@
 //! proxied kernels are ordinary server kernels and that a uri-pattern-registered
 //! spec is routed by the first directive's URI alone.
 
+use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner, KernelSpec};

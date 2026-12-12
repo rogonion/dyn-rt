@@ -4,17 +4,15 @@
 //! interpretation happens inside kernels — today the `dyn-rt-md-uri-router-kernel`
 //! crate, which parses code-cell markdown directives.
 //!
-//! Layers, split by subdomain (`{domain|application|adapters}/server/`):
+//! Layers, split by subdomain (`{domain|adapters}/server/` — no application layer; the use cases are the composite `Server` port's default methods):
 //! - `domain/server/models.rs` — REST/WS model shapes; `domain/server/ports.rs`
 //!   — the five sync port roles + `ExecutionContext`/`KernelReply`/`KernelChannelBus`.
 //! - `adapters/server/` — the DEFAULT adapters: contents store, kernel manager
 //!   (registry + provisioner + channel listeners), session manager, the
 //!   busy→outputs→idle→reply dispatch, and the composed `DefaultJupyterServer`
-//!   (`inprocess.rs`). The application layer holds only the composite `Server`
-//!   port's default use-case methods (see `domain/server/ports.rs`).
+//!   (`default_server.rs`).
 
 pub mod adapters;
-pub mod application;
 pub mod domain;
 pub mod error;
 

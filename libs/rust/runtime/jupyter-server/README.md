@@ -108,12 +108,12 @@ kernel_name)` (contents → session flow), `handle(kernel_id, msg, ctx)` (dispat
   - [`src/domain/server/models.rs`](#srcdomainservermodelsrs) — REST/WS model shapes
   - [`src/domain/server/ports.rs`](#srcdomainserverportsrs) — the five role ports + the composite `Server` port + `ExecutionContext` / `KernelReply` / `KernelChannelBus`
 - **adapters** (the DEFAULT adapters, ADR 0024)
-  - [`src/adapters/server/inprocess.rs`](#srcadaptersserverinprocessrs) — the composed `DefaultJupyterServer` (implements all five role ports + the composite `Server`)
+  - [`src/adapters/server/default_server.rs`](#srcadaptersserverdefault_serverrs) — the composed `DefaultJupyterServer` (implements all five role ports + the composite `Server`)
   - [`src/adapters/server/contents.rs`](#srcadaptersservercontentsrs) — `InMemoryContentsService` + `empty_notebook`
   - [`src/adapters/server/kernel_manager.rs`](#srcadaptersserverkernel_managerrs) — `DefaultKernelManager` + `ActiveKernel`
   - [`src/adapters/server/sessions.rs`](#srcadaptersserversessionsrs) — `DefaultSessionManager` + `DEFAULT_KERNEL_NAME`
   - [`src/adapters/server/dispatch.rs`](#srcadaptersserverdispatchrs) — status/reply envelope builders + `execute_request_of`
-- **application** — the use cases are the composite `Server` port's default methods (in `src/domain/server/ports.rs`); no separate files
+- **application** — none: the use cases are the composite `Server` port's default methods (in `src/domain/server/ports.rs`)
 - [`src/error.rs`](#srcerrorrs) — `ServerError` (variant brief + example)
 
 ## `src/domain/server/models.rs`
@@ -333,7 +333,7 @@ assert!(reply.reply.is_none());
 assert!(reply.broadcasts.is_empty());
 ```
 
-## `src/adapters/server/inprocess.rs`
+## `src/adapters/server/default_server.rs`
 
 The composed default server: contents store + kernel manager + session manager wired together. Single-threaded by design (`Box<dyn Reflect>` is not `Send`, so shared stores use `Arc<Mutex<..>>` within one thread).
 
@@ -352,7 +352,7 @@ Save a notebook into `contents`, create a session (which starts the kernel via t
 ```rust
 use dyn_rt_jupyter_protocol::application::execute_request;
 use dyn_rt_jupyter_protocol::domain::msg;
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::{
     Content, ContentModel, ContentsService, CreateSessionRequest, ExecutionContext, KernelBackend,
     KernelInfo, KernelManager, KernelProvisioner, KernelReply, KernelSpec, LanguageInfo,

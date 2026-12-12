@@ -30,7 +30,7 @@ Client  (composite port, ADR 0024: what it means to BE a client)
 └── ClientTransport   the only inner seam — how the client reaches a server
     ├── InProcessTransport   default adapter: drives DefaultJupyterServer in-process
     └── (wire adapter later: WS/REST/ZMQ implementing the same port)
-DefaultJupyterClient<T: ClientTransport>   the default Client impl (application layer)
+DefaultJupyterClient<T: ClientTransport>   the default Client impl (default adapter, ADR 0024)
 ExecuteOutcome                              one execute_request's reply + iopub outputs
 ```
 
@@ -53,7 +53,7 @@ The sub-systems, what they do, and where the full example lives:
 4. **`DefaultJupyterClient<T>`** (default `Client` impl, application layer) —
    implements `ClientTransport` by delegating to its inner transport plus `Client`;
    adds the ergonomic pass-throughs (`save_contents`, `list_kernels`, …). Full
-   example: [`src/application/client/mod.rs`](#srcapplicationclientmodrs).
+   example: [`src/adapters/client/default_client.rs`](#srcadaptersclientdefault_clientrs).
 
 ## Contents
 
@@ -61,10 +61,9 @@ The sub-systems, what they do, and where the full example lives:
 - [Setting up a client, step by step](#setting-up-a-client-step-by-step)
 - **domain**
   - [`src/domain/client/ports.rs`](#srcdomainclientportsrs) — the `ClientTransport` port + the composite `Client` port + `ExecuteOutcome`
-- **adapters**
+- **adapters** (the DEFAULT adapters, ADR 0024 — no application layer remains; the use cases are the composite `Client` port's default methods in `src/domain/client/ports.rs`)
   - [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs) — `InProcessTransport`
-- **application**
-  - [`src/application/client/mod.rs`](#srcapplicationclientmodrs) — `DefaultJupyterClient` (the default `Client` impl)
+  - [`src/adapters/client/default_client.rs`](#srcadaptersclientdefault_clientrs) — `DefaultJupyterClient` (the default `Client` impl)
 - [`src/error.rs`](#srcerrorrs) — `ClientError` (variant brief + example)
 
 ## `src/domain/client/ports.rs`
@@ -238,7 +237,7 @@ server's contents / session / kernel managers.
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
 use dyn_rt_jupyter_client::domain::client::ClientTransport;
 use dyn_rt_jupyter_protocol::domain::{Message, PROTOCOL_VERSION};
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelInfo, KernelManager, KernelProvisioner, KernelReply,
     KernelSpec, LanguageInfo,
@@ -306,7 +305,7 @@ t.shutdown_kernel(&kernel.id).unwrap();
 assert!(t.list_kernels().unwrap().is_empty());
 ```
 
-## `src/application/client/mod.rs`
+## `src/adapters/client/default_client.rs`
 
 The high-level client. All protocol messages are built here; all transport is
 behind the port.
@@ -331,10 +330,10 @@ for dyn-rt that code is markdown carrying URI-tagged directives.
 
 ```rust
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
+use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::application::reply_envelope;
 use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Content, ContentModel, ExecutionContext, KernelBackend, KernelInfo, KernelProvisioner,
     KernelReply, KernelSpec, LanguageInfo,
@@ -512,7 +511,7 @@ Complete minimal example (executed):
 
 ```rust
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
+use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::application::reply_envelope;
 use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
 use dyn_rt_jupyter_server::adapters::server::DefaultJupyterServer;

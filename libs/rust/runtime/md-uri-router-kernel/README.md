@@ -313,7 +313,7 @@ downstream kernels, and the composition helper.
 
 ```rust
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
+use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::ServerError;
 use dyn_rt_jupyter_server::domain::server::{

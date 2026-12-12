@@ -1,4 +1,4 @@
-//! Data-driven suite for src/adapters/server/inprocess.rs (ADR 0004/0009):
+//! Data-driven suite for src/adapters/server/default_server.rs (ADR 0004/0009):
 //! the composed DefaultJupyterServer — full protocol flow: contents save -> session
 //! create -> channel connect -> execute_request -> busy/stream/idle on the
 //! channel + execute_reply.
@@ -6,7 +6,7 @@
 use crate::common::{StubProvisioner, execute_request, test_ctx, testdata};
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::{Channel, NotebookCodec, msg};
-use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Content, ContentModel, ContentsService, CreateSessionRequest, KernelManager, SessionManager,
 };
@@ -56,7 +56,7 @@ fn server_with_kitchen_sink() -> (DefaultJupyterServer, String) {
 }
 
 #[test]
-fn inprocess_server_cases() {
+fn default_server_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             || {
@@ -158,8 +158,8 @@ fn inprocess_server_cases() {
         ),
     ];
     let mut report = TestReport::new(
-        "inprocess_server_cases",
-        "jupyter-server adapter inprocess: composed DefaultJupyterServer full flow (src/adapters/server/inprocess.rs)",
+        "default_server_cases",
+        "jupyter-server adapter inprocess: composed DefaultJupyterServer full flow (src/adapters/server/default_server.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

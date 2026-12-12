@@ -5,7 +5,7 @@
 mod common;
 
 mod contents;
+mod default_server;
 mod dispatch;
 mod kernel_manager;
-mod server;
 mod sessions;

@@ -3,7 +3,7 @@
 //! `ClientTransport` port later.
 
 use dyn_rt_jupyter_protocol::domain::Message;
-use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Checkpoint, ContentModel, ContentsService, CreateSessionRequest, ExecutionContext,
     KernelChannelBus, KernelManager, KernelModel, KernelSpec, PatchSessionRequest, SessionManager,

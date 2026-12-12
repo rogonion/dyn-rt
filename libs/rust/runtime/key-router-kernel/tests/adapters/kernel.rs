@@ -7,8 +7,8 @@
 
 use std::sync::Arc;
 
+use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
-use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
 use dyn_rt_key_router_kernel::adapters::kernel::{

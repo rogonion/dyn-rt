@@ -4,4 +4,5 @@
 #[path = "../common/mod.rs"]
 mod common;
 
-mod client;
+mod default_client;
+mod inprocess;
