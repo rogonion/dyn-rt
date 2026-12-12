@@ -5,12 +5,12 @@
 
 pub mod contents;
 pub mod dispatch;
-pub mod inprocess;
+pub mod default;
 pub mod kernel_manager;
 pub mod sessions;
 
 pub use contents::*;
 pub use dispatch::*;
-pub use inprocess::*;
+pub use default::*;
 pub use kernel_manager::*;
 pub use sessions::*;

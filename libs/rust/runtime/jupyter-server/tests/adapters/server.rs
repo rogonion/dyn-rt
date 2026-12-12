@@ -6,7 +6,7 @@
 use crate::common::{StubProvisioner, execute_request, test_ctx, testdata};
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::{Channel, NotebookCodec, msg};
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Content, ContentModel, ContentsService, CreateSessionRequest, KernelManager, SessionManager,
 };

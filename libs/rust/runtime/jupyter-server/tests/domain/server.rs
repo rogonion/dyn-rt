@@ -3,7 +3,7 @@
 
 use dyn_rt_jupyter_protocol::application::execute_request;
 use dyn_rt_jupyter_protocol::domain::msg;
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     Checkpoint, Content, ContentModel, CreateSessionRequest, ExecutionContext, KernelChannelBus,
     KernelInfo, KernelModel, KernelReply, KernelSpec, LanguageInfo, PatchSessionRequest, Server,

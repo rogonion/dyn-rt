@@ -17,7 +17,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{KernelBackend, KernelProvisioner, KernelSpec};
 use dyn_rt_jupyter_server::error::ServerError;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{

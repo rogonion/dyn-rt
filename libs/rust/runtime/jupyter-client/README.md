@@ -20,8 +20,45 @@ Use cases:
 - the client half of every md-uri-router-kernel / rust-fn-kernel scenario (cells are markdown carrying URI-tagged directives)
 - the same call pattern a real JupyterLab/VS Code client uses — only the transport differs
 
+## What it means to be a JupyterClient
+
+A jupyter client is **one transport seam plus one composite port** — everything
+else is the default implementation on top:
+
+```
+Client  (composite port, ADR 0024: what it means to BE a client)
+└── ClientTransport   the only inner seam — how the client reaches a server
+    ├── InProcessTransport   default adapter: drives DefaultJupyterServer in-process
+    └── (wire adapter later: WS/REST/ZMQ implementing the same port)
+DefaultJupyterClient<T: ClientTransport>   the default Client impl (application layer)
+ExecuteOutcome                              one execute_request's reply + iopub outputs
+```
+
+The sub-systems, what they do, and where the full example lives:
+
+1. **`ClientTransport`** (port) — the server access the client talks to: REST-ish
+   ops (sessions / contents / kernelspecs / kernels) plus the channel ops
+   (`connect` → `KernelChannelBus`, `send` into the kernel inbox, `dispatch`,
+   `dispatch_pending`). Full example:
+   [`src/domain/client/ports.rs`](#srcdomainclientportsrs).
+2. **`Client`** (composite port) — `Client: ClientTransport` + the client identity
+   (`session()`, `username()` — stamped into every wire message header), with the
+   high-level ops as default methods: `ctx`, `open_session`, `kernel_info`,
+   `execute(...) -> ExecuteOutcome`. Any transport becomes a full client via
+   `impl Client for MyTransport { … }`. Full example:
+   [`src/domain/client/ports.rs`](#srcdomainclientportsrs).
+3. **`InProcessTransport`** (default adapter) — a `ClientTransport` over an owned
+   `DefaultJupyterServer`; every port method is a thin forward. Full example:
+   [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs).
+4. **`DefaultJupyterClient<T>`** (default `Client` impl, application layer) —
+   implements `ClientTransport` by delegating to its inner transport plus `Client`;
+   adds the ergonomic pass-throughs (`save_contents`, `list_kernels`, …). Full
+   example: [`src/application/client/mod.rs`](#srcapplicationclientmodrs).
+
 ## Contents
 
+- [What it means to be a JupyterClient](#what-it-means-to-be-a-jupyterclient)
+- [Setting up a client, step by step](#setting-up-a-client-step-by-step)
 - **domain**
   - [`src/domain/client/ports.rs`](#srcdomainclientportsrs) — the `ClientTransport` port + the composite `Client` port + `ExecuteOutcome`
 - **adapters**
@@ -440,4 +477,166 @@ let err = ClientError::NoReply {
     msg_type: "execute_reply".to_string(),
 };
 assert_eq!(err.to_string(), "no reply for execute_reply");
+```
+
+## Setting up a client, step by step
+
+To set up a jupyter client you pick a transport and wrap it — each step names
+the sub-system, what it does, and the call:
+
+1. **Have a server** — anything implementing the server ports; the default is
+   `DefaultJupyterServer` (see the jupyter-server README's step-by-step).
+2. **Create a transport** — `InProcessTransport::new(server)` for in-process;
+   later a wire adapter implementing `ClientTransport` (same port, remote server).
+3. **Wrap it in a client** — `DefaultJupyterClient::new(transport, "my-session",
+"tester")`; the session id + username go into every wire message header.
+   Writing your own client? Implement `ClientTransport` + `impl Client for
+MyTransport { fn session…; fn username… }` — the high-level ops come free.
+4. **Store a notebook**: `client.save_contents("demo.ipynb", ContentModel { content:
+Content::Notebook(nb), .. })` (or `create_untitled(.., Some("ipynb"),
+Some("notebook"))`).
+5. **Open a session**: `client.open_session("demo.ipynb", None)` — the server
+   resolves the kernel from the notebook's kernelspec metadata (fallback
+   `DEFAULT_KERNEL_NAME`) and starts it; you get back the `SessionModel`.
+6. **Inspect**: `client.kernel_specs()`, `client.list_kernels()`,
+   `client.kernel_info(&kernel_id)` (answered without a channel).
+7. **Execute cells**: `client.execute(&kernel_id, code, cell_id, &session_id) ->
+ExecuteOutcome { reply, outputs }` — connects a fresh channel, sends the
+   `execute_request`, and returns the shell `execute_reply` plus the ordered iopub
+   broadcasts (`status:busy`, kernel outputs, `status:idle`). For dyn-rt the code
+   is markdown carrying URI-tagged directives.
+8. **Clean up**: `client.close_session(&session.id)` (also shuts the kernel down),
+   or `client.shutdown(&kernel_id)`.
+
+Complete minimal example (executed):
+
+```rust
+use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::application::client::DefaultJupyterClient;
+use dyn_rt_jupyter_protocol::application::reply_envelope;
+use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
+use dyn_rt_jupyter_server::adapters::server::DefaultJupyterServer;
+use dyn_rt_jupyter_server::domain::server::{
+    Content, ContentModel, ExecutionContext, KernelBackend, KernelInfo, KernelProvisioner,
+    KernelReply, KernelSpec, LanguageInfo,
+};
+use dyn_rt_jupyter_server::{ServerError, empty_notebook};
+use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
+
+// step 1: a server with one kernel spec, "echo" (kernel echoes a stream output)
+struct EchoProvisioner;
+impl KernelProvisioner for EchoProvisioner {
+    fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
+        Ok(vec![KernelSpec {
+            name: "echo".to_string(),
+            display_name: "echo".to_string(),
+            language: "echo".to_string(),
+            metadata: EntityMap::new(),
+        }])
+    }
+    fn launch(
+        &self,
+        name: &str,
+        _md: Option<EntityMap>,
+    ) -> Result<Box<dyn KernelBackend>, ServerError> {
+        struct Echo;
+        impl KernelBackend for Echo {
+            fn info(&self) -> KernelInfo {
+                KernelInfo {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    implementation: "echo".to_string(),
+                    language_info: LanguageInfo {
+                        name: "echo".to_string(),
+                        version: "0".to_string(),
+                        mimetype: "text/plain".to_string(),
+                        file_extension: ".txt".to_string(),
+                    },
+                    banner: "echo".to_string(),
+                }
+            }
+            fn handle(
+                &mut self,
+                req: &Message,
+                _ctx: &ExecutionContext,
+            ) -> Result<KernelReply, ServerError> {
+                let stream = Message {
+                    envelope: reply_envelope(
+                        &req.envelope,
+                        msg::STREAM,
+                        box_reflect(entity_map! {
+                            "name" => "stdout".to_string(),
+                            "text" => "echo!\n".to_string(),
+                        }),
+                    ),
+                    channel: Channel::Iopub,
+                };
+                Ok(KernelReply {
+                    reply: Some(Message {
+                        envelope: reply_envelope(
+                            &req.envelope,
+                            msg::EXECUTE_REPLY,
+                            box_reflect(entity_map! { "status" => "ok".to_string() }),
+                        ),
+                        channel: Channel::Shell,
+                    }),
+                    broadcasts: vec![stream],
+                })
+            }
+            fn interrupt(&mut self) -> Result<(), ServerError> {
+                Ok(())
+            }
+            fn shutdown(&mut self, _r: bool) -> Result<(), ServerError> {
+                Ok(())
+            }
+        }
+        if name == "echo" {
+            Ok(Box::new(Echo))
+        } else {
+            Err(ServerError::UnknownKernel {
+                name: name.to_string(),
+            })
+        }
+    }
+}
+
+let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
+
+// steps 2-3: transport + client
+let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+
+// step 4: store a notebook
+client
+    .save_contents(
+        "demo.ipynb",
+        ContentModel {
+            path: String::new(),
+            content: Content::Notebook(empty_notebook()),
+            created: String::new(),
+            last_modified: String::new(),
+        },
+    )
+    .unwrap();
+
+// step 5: open a session
+let session = client
+    .open_session("demo.ipynb", Some("echo".to_string()))
+    .unwrap();
+assert_eq!(session.kernel.name, "echo");
+
+// step 7: execute a cell — reply + ordered iopub outputs
+let outcome = client
+    .execute(&session.kernel.id, "hello", "cell-1", &session.id)
+    .unwrap();
+assert_eq!(outcome.reply.envelope.header.msg_type, msg::EXECUTE_REPLY);
+let types: Vec<&str> = outcome
+    .outputs
+    .iter()
+    .map(|m| m.envelope.header.msg_type.as_str())
+    .collect();
+assert_eq!(types, vec![msg::STATUS, msg::STREAM, msg::STATUS]);
+
+// step 8: clean up
+client.close_session(&session.id).unwrap();
+assert!(client.list_sessions().unwrap().is_empty());
+assert!(client.list_kernels().unwrap().is_empty());
 ```

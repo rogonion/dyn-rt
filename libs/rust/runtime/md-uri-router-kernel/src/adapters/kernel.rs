@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::adapters::server::DefaultKernelManager;
-use dyn_rt_jupyter_server::adapters::server::inprocess::DefaultJupyterServer;
+use dyn_rt_jupyter_server::adapters::server::default::DefaultJupyterServer;
 use dyn_rt_jupyter_server::domain::server::{
     ExecutionContext, KernelBackend, KernelProvisioner, KernelReply, KernelSpec,
 };
