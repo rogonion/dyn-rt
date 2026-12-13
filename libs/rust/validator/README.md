@@ -13,6 +13,7 @@ Features:
 
 - one **`Validator` port** (`domain.rs`): `validate(doc, config) -> ValidationReport`; the default adapter is **`DefaultValidator`** over a `Stack` (`src/adapters/stack.rs`)
 - **walk** (`application.rs`): enumerate jsonpaths of the document — `root`, explicit `paths`, `leaves_only` (default), all configurable via `WalkConfig`
+- **source modes** (`WalkConfig.source`): the document under validation does not have to cross the wire — `Source::Wire` (default, JSON literal in `doc.set`), `Source::Fn(name)` (`doc.set` value = `type = "invocation"` of a registered fn — its native return value becomes the doc), `Source::CtxKey(key)` (value the program stored in the shared ctx via `Stack::fn_context()`, pulled in by the default `validator.ctx_source` fn). Note the split: the `doc` argument is what the walk enumerates paths over; `source` only controls how that document enters the kernel's ctx (the e2e tests pass a different walked doc vs sourced doc and the verdicts follow the sourced one)
 - **rule resolution per path**: jsonpath processor first (`$..price` style patterns), then the key-router's **`type` processor** (typeid key via `type_key_of`: scalar type name, `map`/`sequence` for containers) when `use_type_rules` (default) — paths with no rule are skipped, not violations
 - **verdict contract**: validator fns return a **bool** over the wire (`true` = pass); an error broadcast is a violation carrying the error text; a non-bool result is a `BadVerdict`
 - **default validator fns** (`application::register_default_validators`): `validator.type` (args: `expect` — the value at the current path must have that type key) and `validator.present` (path exists); fns read the current path from `ctx["validator.current_path"]` and the document from `ctx["manipulation.doc"]`
@@ -55,7 +56,8 @@ Validator (port, domain.rs): validate(doc, config) -> ValidationReport
 
 ## `src/domain.rs`
 
-- `WalkConfig` — `root`, `paths`, `leaves_only` (default true), `use_type_rules` (default true); `WalkConfig::default()` = whole document
+- `Source` — `Wire` (default) / `Fn(name)` / `CtxKey(key)`: where the document comes from
+- `WalkConfig` — `root`, `paths`, `leaves_only` (default true), `use_type_rules` (default true), `source` (default `Wire`); `WalkConfig::default()` = whole document
 - `Violation { path, message }`, `ValidationReport { valid, checked, violations }`
 - `CURRENT_PATH_CTX_KEY` — the ctx key carrying the path under validation
 - `Validator` (port) — `validate(&self, doc: &dyn Reflect, config: &WalkConfig)`
@@ -66,7 +68,7 @@ Pure, protocol-free logic:
 
 - `walk_paths(doc, config) -> Vec<String>` — the path enumeration (maps by key, sequences by index; bracket form `$["k"]` for non-simple keys)
 - `verdict_of(path, &OutcomeSummary) -> Result<Verdict, ValidatorError>` — bool result → Pass/Fail, error broadcast → Fail, otherwise `BadVerdict`
-- `register_default_validators(&dyn FnRegistry)` — `validator.type` / `validator.present`
+- `register_default_validators(&dyn FnRegistry)` — `validator.type` / `validator.present` / `validator.ctx_source` (the `Source::CtxKey` fn)
 - `validator_args(path, extra)` — test/driver helper for fn args
 
 ## `src/adapters/stack.rs`

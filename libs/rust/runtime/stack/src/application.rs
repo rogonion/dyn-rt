@@ -139,10 +139,11 @@ impl StackBuilder {
 
         // Default kernel registration — only on the default provisioner, so a
         // custom provisioner is served exactly as the caller configured it.
+        let fn_context = FnContext::new();
         let key_provisioner = if custom_provisioner {
             None
         } else {
-            register_fn_on(&provisioner, fn_registry.clone(), FnContext::new());
+            register_fn_on(&provisioner, fn_registry.clone(), fn_context.clone());
             // the manipulation.* actions live in the shared fn registry — no
             // separate spec; cells invoke them via dynrt://fn-kernel/invoke
             register_manipulation(fn_registry.as_ref());
@@ -176,6 +177,11 @@ impl StackBuilder {
             client,
             Some(provisioner),
             Some(fn_registry),
+            if custom_provisioner {
+                None
+            } else {
+                Some(fn_context)
+            },
             Some(key_registry),
         )
     }

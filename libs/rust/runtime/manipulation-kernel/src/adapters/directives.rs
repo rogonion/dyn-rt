@@ -84,9 +84,23 @@ impl ManipCell {
         Ok(self)
     }
 
-    /// `manipulation.doc.set { value }`.
+    /// `manipulation.doc.set { value }` with a literal value.
     pub fn doc_set<V: Serialize>(mut self, value: &V, format: &str) -> Result<Self, FnKernelError> {
         let payload = InvokePayload::new(FN_DOC_SET).arg_value("value", value)?;
+        self.inner = self.inner.invoke(&payload, format)?;
+        Ok(self)
+    }
+
+    /// `manipulation.doc.set` where `value` is produced by calling the
+    /// registered fn `fn_name` with `arguments` (`type = "invocation"`) — how a
+    /// native source (never stringified) becomes the current document.
+    pub fn doc_set_invocation(
+        mut self,
+        fn_name: &str,
+        arguments: BTreeMap<String, ArgumentPayload>,
+        format: &str,
+    ) -> Result<Self, FnKernelError> {
+        let payload = InvokePayload::new(FN_DOC_SET).arg_invocation("value", fn_name, arguments);
         self.inner = self.inner.invoke(&payload, format)?;
         Ok(self)
     }

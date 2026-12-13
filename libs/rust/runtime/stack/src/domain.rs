@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use dyn_rt_fn_kernel::domain::ctx::FnContext;
 use dyn_rt_fn_kernel::domain::kernel::FnRegistry;
 use dyn_rt_jupyter_client::domain::client::Client;
 use dyn_rt_jupyter_server::domain::server::Server;
@@ -23,6 +24,7 @@ pub struct Stack {
     client: Arc<dyn Client>,
     router_provisioner: Option<MdUriRouterKernelProvisioner>,
     fn_registry: Option<Arc<dyn FnRegistry>>,
+    fn_context: Option<FnContext>,
     key_registry: Option<Arc<dyn LookupRegistry>>,
 }
 
@@ -32,6 +34,7 @@ impl Stack {
         client: Arc<dyn Client>,
         router_provisioner: Option<MdUriRouterKernelProvisioner>,
         fn_registry: Option<Arc<dyn FnRegistry>>,
+        fn_context: Option<FnContext>,
         key_registry: Option<Arc<dyn LookupRegistry>>,
     ) -> Self {
         Stack {
@@ -39,6 +42,7 @@ impl Stack {
             client,
             router_provisioner,
             fn_registry,
+            fn_context,
             key_registry,
         }
     }
@@ -66,6 +70,13 @@ impl Stack {
     /// functions here (`dyn_rt_fn_kernel::domain::kernel::register_fn`).
     pub fn fn_registry(&self) -> Option<Arc<dyn FnRegistry>> {
         self.fn_registry.clone()
+    }
+
+    /// The session `FnContext` shared by every launched fn-kernel (present when
+    /// the default wiring was used) — set ctx values in-program here; kernels
+    /// see them (e.g. a validator/converter source stored under a key).
+    pub fn fn_context(&self) -> Option<FnContext> {
+        self.fn_context.clone()
     }
 
     /// The lookup registry shared by every launched key-router-kernel —

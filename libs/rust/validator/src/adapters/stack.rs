@@ -4,7 +4,9 @@
 //!
 //! serde_json is imported ONLY in this file (ADR 0002/0003).
 
-use dyn_rt_fn_kernel::adapters::directives::{CtxOp, CtxPayload, FnCell};
+use std::collections::BTreeMap;
+
+use dyn_rt_fn_kernel::adapters::directives::{ArgumentPayload, CtxOp, CtxPayload, FnCell};
 use dyn_rt_jupyter_client::domain::client::Client;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
@@ -18,9 +20,18 @@ use dyn_rt_manipulation_kernel::adapters::directives::ManipCell;
 use dyn_rt_reflect::{Reflect, ReflectRef};
 use dyn_rt_stack::{Stack, compose_default_stack};
 
-use crate::application::{OutcomeSummary, Verdict, verdict_of, walk_paths};
-use crate::domain::{CURRENT_PATH_CTX_KEY, ValidationReport, Validator, Violation, WalkConfig};
+use crate::application::{FN_CTX_SOURCE, OutcomeSummary, Verdict, verdict_of, walk_paths};
+use crate::domain::{
+    CURRENT_PATH_CTX_KEY, Source, ValidationReport, Validator, Violation, WalkConfig,
+};
 use crate::error::ValidatorError;
+
+/// Maps a cell-build error into [`ValidatorError::CellBuild`].
+fn cell_build(e: dyn_rt_fn_kernel::error::FnKernelError) -> ValidatorError {
+    ValidatorError::CellBuild {
+        message: e.to_string(),
+    }
+}
 
 /// The default [`Validator`] implementation: a dyn-rt [`Stack`] driven through
 /// its client. Build with [`Self::new`] (your own stack — every piece
@@ -155,13 +166,32 @@ impl Validator for DefaultValidator {
         let kernel_id = session.kernel.id.clone();
         let session_id = session.id.clone();
 
-        // 1. doc.set: the source document enters the fn-kernel session ctx
-        let setup = ManipCell::new()
-            .doc_set(&reflect_to_json(doc), "toml")
-            .map_err(|e| ValidatorError::CellBuild {
-                message: e.to_string(),
-            })?
-            .to_markdown();
+        // 1. doc.set: the source document enters the fn-kernel session ctx —
+        //    as a wire literal (Source::Wire) or as a native value produced by
+        //    an invocation (Source::Fn / Source::CtxKey)
+        let setup = match &config.source {
+            Source::Wire => ManipCell::new()
+                .doc_set(&reflect_to_json(doc), "toml")
+                .map_err(cell_build)?
+                .to_markdown(),
+            Source::Fn(name) => ManipCell::new()
+                .doc_set_invocation(name, BTreeMap::new(), "toml")
+                .map_err(cell_build)?
+                .to_markdown(),
+            Source::CtxKey(key) => {
+                let mut args = BTreeMap::new();
+                args.insert(
+                    "key".to_string(),
+                    ArgumentPayload::Value {
+                        value: serde_json::Value::String(key.clone()),
+                    },
+                );
+                ManipCell::new()
+                    .doc_set_invocation(FN_CTX_SOURCE, args, "toml")
+                    .map_err(cell_build)?
+                    .to_markdown()
+            }
+        };
         client.execute(&kernel_id, &setup, "cell-setup", &session_id)?;
 
         // 2-4. per path: resolve a rule, execute the walk cell, collect verdicts

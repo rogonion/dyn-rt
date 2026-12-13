@@ -193,6 +193,27 @@ fn default_stack_cases() {
         ),
         case!(
             || {
+                // fn_context(): the default stack exposes the shared session ctx;
+                // a custom provisioner wires its own (None here)
+                let stack = compose_default_stack();
+                let shared = stack.fn_context().map(|c| {
+                    c.set("k", dyn_rt_reflect::box_reflect(1i64));
+                    c.get("k").is_some()
+                });
+                let custom = StackBuilder::new()
+                    .with_provisioner(MdUriRouterKernelProvisioner::new())
+                    .build();
+                format!(
+                    "{}|{}",
+                    shared.unwrap_or(false),
+                    custom.fn_context().is_some()
+                )
+            },
+            "true|false",
+            test_title = "fn_context(): default stack shares the session ctx (set in-program, readable); custom provisioner -> None"
+        ),
+        case!(
+            || {
                 // with_provisioner: take over the kernel set — only fn registered
                 let provisioner = MdUriRouterKernelProvisioner::new();
                 register_fn_on(

@@ -21,6 +21,12 @@ pub const FN_VALIDATOR_TYPE: &str = "validator.type";
 /// Returns a bool.
 pub const FN_VALIDATOR_PRESENT: &str = "validator.present";
 
+/// The default source fn: returns the ctx value stored under the `key` arg —
+/// used as the invocation behind `Source::CtxKey` so a document the program
+/// already stored in the shared `FnContext` becomes the document under
+/// validation.
+pub const FN_CTX_SOURCE: &str = "validator.ctx_source";
+
 /// Registers the default validator fns on `registry` (replacing same-named
 /// entries). Validator fns read the path under validation from
 /// `ctx["validator.current_path"]` and the document from the manipulation doc
@@ -59,6 +65,18 @@ pub fn register_default_validators(registry: &dyn FnRegistry) {
             message: err.to_string(),
         })?;
         Ok(box_reflect(!matches.is_empty()))
+    });
+    register_fn(registry, FN_CTX_SOURCE, |args, ctx| {
+        let key = args
+            .get("key")
+            .and_then(|v| v.reflect_scalar_string())
+            .ok_or_else(|| FnKernelError::ArgError {
+                message: "argument 'key' is required and must be a string".to_string(),
+            })?;
+        ctx.get(&key).ok_or_else(|| FnKernelError::FnFailed {
+            name: FN_CTX_SOURCE.to_string(),
+            message: format!("no ctx value under key '{key}'"),
+        })
     });
 }
 

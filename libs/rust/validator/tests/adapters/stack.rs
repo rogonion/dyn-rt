@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use dyn_rt_fn_kernel::adapters::directives::InvokePayload;
-use dyn_rt_fn_kernel::domain::kernel::{FnRegistry, INVOKE_URI};
+use dyn_rt_fn_kernel::domain::kernel::{FnRegistry, INVOKE_URI, register_fn};
 use dyn_rt_key_router_kernel::domain::kernel::{
     JSONPATH_PROCESSOR, LookupKey, ResolvedDirective, TYPE_PROCESSOR,
 };
@@ -210,6 +210,55 @@ fn stack_validator_cases() {
             },
             "true|1|",
             test_title = "e2e: override seam — StackBuilder::with_fn_registry, custom registry drives the walk"
+        ),
+        case!(
+            || {
+                // Source::Fn: the doc comes from a registered fn's NATIVE return
+                // value (doc.set value = invocation), not a wire literal
+                let stack = stack_with_price_rule();
+                let registry: Arc<dyn FnRegistry> = stack.fn_registry().unwrap();
+                register_fn(registry.as_ref(), "source_doc", |_args, _ctx| {
+                    Ok(dyn_rt_reflect::box_reflect(crate::common::prices_doc(&[
+                        5, -1,
+                    ])))
+                });
+                let config = WalkConfig {
+                    source: dyn_rt_validator::domain::Source::Fn("source_doc".to_string()),
+                    ..WalkConfig::default()
+                };
+                let validator = DefaultValidator::new(stack);
+                // walked doc is all-valid; the sourced doc (from source_doc) has
+                // the -1, so the violation proves the ctx doc came from the fn
+                let doc = crate::common::prices_doc(&[5, 7]);
+                let report = validator.validate(&doc, &config).unwrap();
+                report_string(&report)
+            },
+            "false|2|$.items[1].price:validator returned false",
+            test_title = "e2e: Source::Fn — doc.set via invocation of source_doc (native value, different from the walked doc); the violation proves the fn-sourced doc was validated"
+        ),
+        case!(
+            || {
+                // Source::CtxKey: the doc is a value the program stored in the
+                // shared ctx (Stack::fn_context), pulled in via validator.ctx_source
+                let stack = stack_with_price_rule();
+                let registry: Arc<dyn FnRegistry> = stack.fn_registry().unwrap();
+                register_default_validators(registry.as_ref());
+                stack.fn_context().unwrap().set(
+                    "doc",
+                    dyn_rt_reflect::box_reflect(crate::common::prices_doc(&[5, -1])),
+                );
+                let config = WalkConfig {
+                    source: dyn_rt_validator::domain::Source::CtxKey("doc".to_string()),
+                    ..WalkConfig::default()
+                };
+                let validator = DefaultValidator::new(stack);
+                // walked doc is all-valid; the ctx-sourced doc has the -1
+                let doc = crate::common::prices_doc(&[5, 7]);
+                let report = validator.validate(&doc, &config).unwrap();
+                report_string(&report)
+            },
+            "false|2|$.items[1].price:validator returned false",
+            test_title = "e2e: Source::CtxKey — doc set in-program via stack.fn_context() (different from the walked doc); the violation proves the ctx-sourced doc was validated"
         ),
     ];
     let mut report = TestReport::new(

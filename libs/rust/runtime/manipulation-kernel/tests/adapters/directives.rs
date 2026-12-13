@@ -130,6 +130,15 @@ fn directives_cases() {
             "ok|1,true,{}|",
             test_title = "equivalence: typed doc_reset cell == doc-reset.ipynb outcome"
         ),
+        case!(
+            || run_built(|| {
+                ManipCell::new()
+                    .doc_set_invocation("answer", std::collections::BTreeMap::new(), "toml")
+                    .and_then(|c| c.doc_get("toml"))
+            }),
+            "ok|1,42|",
+            test_title = "doc_set_invocation: doc.set with value=invocation(answer) sets the native 42, doc.get returns it"
+        ),
     ];
     let mut report = TestReport::new(
         "directives_cases",

@@ -8,6 +8,24 @@ use crate::error::ValidatorError;
 /// validated, so validator fns can read it from the shared `FnContext`.
 pub const CURRENT_PATH_CTX_KEY: &str = "validator.current_path";
 
+/// How the document under validation is sourced — it does not have to cross
+/// the wire as a literal.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Source {
+    /// The doc crosses as a JSON payload in a literal `manipulation.doc.set`
+    /// value (default).
+    #[default]
+    Wire,
+    /// `doc.set`'s value is `type = "invocation"` of the registered fn `name` —
+    /// the native value that fn returns becomes the document (never
+    /// stringified).
+    Fn(String),
+    /// `doc.set`'s value is an invocation of the default `validator.ctx_source`
+    /// fn with `key` — the value the program stored under `key` in the shared
+    /// `FnContext` (see `Stack::fn_context`) becomes the document.
+    CtxKey(String),
+}
+
 /// How the walk enumerates the paths to validate.
 #[derive(Debug, Clone)]
 pub struct WalkConfig {
@@ -20,16 +38,20 @@ pub struct WalkConfig {
     /// Fall back to `type`-processor (typeid) rules when no jsonpath rule
     /// matches a path — default true.
     pub use_type_rules: bool,
+    /// Where the document comes from — default `Source::Wire`.
+    pub source: Source,
 }
 
 impl Default for WalkConfig {
-    /// Walk the whole document, leaves only, with type-rule fallback.
+    /// Walk the whole document, leaves only, with type-rule fallback, doc over
+    /// the wire.
     fn default() -> Self {
         WalkConfig {
             root: None,
             paths: None,
             leaves_only: true,
             use_type_rules: true,
+            source: Source::Wire,
         }
     }
 }

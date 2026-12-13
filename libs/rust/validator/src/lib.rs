@@ -36,5 +36,7 @@ pub mod domain;
 pub mod error;
 
 pub use application::register_default_validators;
-pub use domain::{CURRENT_PATH_CTX_KEY, ValidationReport, Validator, Violation, WalkConfig};
+pub use domain::{
+    CURRENT_PATH_CTX_KEY, Source, ValidationReport, Validator, Violation, WalkConfig,
+};
 pub use error::ValidatorError;
