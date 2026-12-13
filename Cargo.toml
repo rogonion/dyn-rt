@@ -13,6 +13,7 @@ members = [
     "libs/rust/test-support",
     "libs/rust/uri",
     "libs/rust/uri-matcher",
+    "libs/rust/validator",
     "libs/rust/runtime/*",
 ]
 resolver = "3"

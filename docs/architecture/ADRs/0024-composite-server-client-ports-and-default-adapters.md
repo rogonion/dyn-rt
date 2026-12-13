@@ -109,6 +109,16 @@ adapter".
    ordinary `dynrt://fn-kernel/invoke` directives — no `KernelBackend`, no
    kernelspec, no router pattern. The stack's default wiring calls
    `register_manipulation` on the default fn registry.
+8. **Program modules drive a stack instead of re-implementing wiring**:
+   `dyn-rt-validator` (`libs/rust/validator`) defines a `Validator` port whose
+   default adapter `DefaultValidator` holds a `Stack` and validates documents
+   entirely through the client (doc/set, per-path ctx/set + key-router lookup
+   cells); its walks resolve rules via the key-router registry — jsonpath
+   patterns first, then the built-in `"type"` processor (typeid keys via
+   `type_key_of`) as fallback. The key-router gained that third built-in
+   processor, and `FnRegistry` / `LookupRegistry` gained `Arc<T>` forwarding
+   impls so shared handles are themselves full ports. Converter follows the
+   same shape.
 
 ## Consequences
 

@@ -484,6 +484,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-validator"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-fn-kernel",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-key-router-kernel",
+ "dyn-rt-manipulation",
+ "dyn-rt-manipulation-kernel",
+ "dyn-rt-reflect",
+ "dyn-rt-stack",
+ "dyn-rt-test-support",
+ "serde_json",
+]
+
+[[package]]
 name = "entities"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
