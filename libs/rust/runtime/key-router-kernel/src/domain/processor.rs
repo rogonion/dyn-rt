@@ -5,6 +5,7 @@
 //! change hooks so it can build and maintain its own index.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::error::KeyRouterError;
 
@@ -119,4 +120,53 @@ pub trait LookupProcessor {
     /// `entries` is the central map (the default hashmap processor reads it
     /// directly; indexed processors use their own index built via the hooks).
     fn lookup(&self, query: &LookupKey, entries: &RegistryEntries) -> Vec<LookupKey>;
+}
+
+// Forwarding impl over Arc: a shared `Arc<dyn LookupRegistry>` is itself a
+// full registry (composition roots hold it behind one handle — ADR 0024).
+
+impl<T: LookupRegistry + ?Sized> LookupRegistry for Arc<T> {
+    fn register(
+        &self,
+        processor_type: &str,
+        name: &str,
+        key: crate::domain::kernel::LookupKey,
+        directive: crate::domain::kernel::ResolvedDirective,
+        mode: crate::domain::processor::RegisterMode,
+    ) -> Result<(), crate::error::KeyRouterError> {
+        (**self).register(processor_type, name, key, directive, mode)
+    }
+
+    fn remove(&self, name: &str) -> bool {
+        (**self).remove(name)
+    }
+
+    fn names(&self) -> Vec<String> {
+        (**self).names()
+    }
+
+    fn len(&self) -> usize {
+        (**self).len()
+    }
+
+    fn processor_types(&self) -> Vec<String> {
+        (**self).processor_types()
+    }
+
+    fn has_processor(&self, processor_type: &str) -> bool {
+        (**self).has_processor(processor_type)
+    }
+
+    fn register_processor(&self, processor: Box<dyn LookupProcessor>) {
+        (**self).register_processor(processor)
+    }
+
+    fn lookup(
+        &self,
+        processor_type: &str,
+        query: &crate::domain::kernel::LookupKey,
+    ) -> Result<Option<crate::domain::kernel::ResolvedDirective>, crate::error::KeyRouterError>
+    {
+        (**self).lookup(processor_type, query)
+    }
 }

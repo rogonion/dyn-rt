@@ -80,8 +80,8 @@ fn registry_cases() {
                     registry.is_empty()
                 )
             },
-            "hashmap,jsonpath|true",
-            test_title = "new registry ships the hashmap (default) + jsonpath processors"
+            "hashmap,jsonpath,type|true",
+            test_title = "new registry ships the hashmap (default) + jsonpath + type processors"
         ),
         case!(
             || {

@@ -17,7 +17,7 @@ Features:
 - a composite domain port `KeyRouterKernel` (ADR 0024) defining what it means to BE a key-router-kernel, with the whole resolve flow as its default `resolve_cell` method
 - a standalone, `Arc`-shareable **`LookupRegistry` port** = one central `HashMap<LookupKey, ResolvedDirective>` + pluggable **lookup processors** (`register` / `remove` / `names` / `lookup` / `register_processor`); the default adapter is `DefaultLookupRegistry`
 - keys follow the value's own native `Hash`/`Eq` via the object-safe `ReflectKey` trait (`42i64 != "42"`); registration **canonicalizes** through the named processor first, so duplicate detection sees canonical keys (`$['a']` ≡ `$.a` under jsonpath)
-- built-in processors (`adapters/processors.rs`): `"hashmap"` (default exact full-comparison lookup) and `"jsonpath"` (canonical path patterns, hook-fed `JsonPathRegistry` index, lineage/score matching: exact < wildcard < descent < root); processors get `on_registered`/`on_removed` hooks to maintain their indexes, so one registry holds many key kinds side by side
+- built-in processors (`adapters/processors.rs`): `"hashmap"` (default exact full-comparison lookup), `"jsonpath"` (canonical path patterns, hook-fed `JsonPathRegistry` index, lineage/score matching: exact < wildcard < descent < root), and `"type"` (typeid keys via `type_key_of` — scalar type name, `map`/`sequence` for containers; exact string match); processors get `on_registered`/`on_removed` hooks to maintain their indexes, so one registry holds many key kinds side by side
 - typed directive builders (`src/adapters/directives.rs`): `LookupPayload` constructs/deconstructs lookup directives in toml/json/yaml without string concatenation; shared `.ipynb` fixtures in `libs/testdata/key-router-kernel/`
 - `KeyRouterProvisioner` (kernelspec `key-router`) + `register_on` to plug the spec into a `MdUriRouterKernelProvisioner` (its `uri_patterns` metadata seeds the router registry) + `wire_router` to wire the server-side router after composing
 
@@ -376,7 +376,7 @@ The DEFAULT [`LookupRegistry`](#lookupregistry-port) implementation: `KeyRegistr
 
 ### `KeyRegistry`, `DefaultLookupRegistry`
 
-- `KeyRegistry::new()` ships the `hashmap` + `jsonpath` processors; `add_processor` registers more
+- `KeyRegistry::new()` ships the `hashmap` + `jsonpath` + `type` processors; `add_processor` registers more
 - port methods (on `DefaultLookupRegistry`): `register(processor_type, name, key, directive, mode)`, `register_new` (FailIfExists), `register_processor`, `remove(name)`, `names()` (insertion order), `len`, `is_empty`, `processor_types`, `has_processor`, `lookup(processor_type, query) -> Result<Option<ResolvedDirective>, _>`
 
 #### example(s)

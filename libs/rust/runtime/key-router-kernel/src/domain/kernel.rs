@@ -47,6 +47,23 @@ pub const HASHMAP_PROCESSOR: &str = "hashmap";
 /// lineage/score matching.
 pub const JSONPATH_PROCESSOR: &str = "jsonpath";
 
+/// The type (typeid) lookup processor type: keys are canonical type keys (see
+/// [`type_key_of`]); exact match. Lets rules key on the TYPE of the value at a
+/// path instead of the path itself.
+pub const TYPE_PROCESSOR: &str = "type";
+
+/// The canonical type key of a reflect value: the exact type name for scalars,
+/// structs, enums and indirections (e.g. `"i64"`, `"string"`, a struct's
+/// type name), and the kind name `"map"` / `"sequence"` for dynamic
+/// containers (so rules can target "any map" / "any sequence").
+pub fn type_key_of(value: &dyn Reflect) -> String {
+    match value.reflect_ref().kind() {
+        dyn_rt_reflect::ReflectKind::Map => "map".to_string(),
+        dyn_rt_reflect::ReflectKind::Sequence => "sequence".to_string(),
+        _ => value.reflect_type_name().to_string(),
+    }
+}
+
 /// Object-safe key trait: a reflect value that is also natively `Hash + Eq`.
 /// `Hash`/`PartialEq` are not dyn-compatible, so the trait carries object-safe
 /// `key_hash`/`key_eq` shims (forwarding to the value's own impls) plus

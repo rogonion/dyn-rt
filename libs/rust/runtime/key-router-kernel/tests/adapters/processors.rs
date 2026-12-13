@@ -6,10 +6,11 @@
 use std::collections::HashMap;
 
 use dyn_rt_key_router_kernel::adapters::processors::{
-    HashmapLookupProcessor, JsonpathLookupProcessor,
+    HashmapLookupProcessor, JsonpathLookupProcessor, TypeLookupProcessor,
 };
-use dyn_rt_key_router_kernel::domain::kernel::{LookupKey, ResolvedDirective};
+use dyn_rt_key_router_kernel::domain::kernel::{LookupKey, ResolvedDirective, type_key_of};
 use dyn_rt_key_router_kernel::domain::processor::{LookupProcessor, RegistryEntries};
+use dyn_rt_reflect::{box_reflect, entity_map};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
@@ -120,6 +121,42 @@ fn processor_cases() {
             },
             "true",
             test_title = "jsonpath canonicalize rejects invalid paths"
+        ),
+        case!(
+            || {
+                let p = TypeLookupProcessor::new();
+                let key = LookupKey::new("i64".to_string());
+                let canon = p.canonicalize(&key).unwrap();
+                let entries = entries_with(canon.clone(), "i64-rule");
+                let hits = p.lookup(&LookupKey::new("i64".to_string()), &entries);
+                let misses = p.lookup(&LookupKey::new("string".to_string()), &entries);
+                let num_rejected = p.canonicalize(&LookupKey::new(1i64)).is_err();
+                format!(
+                    "{}|{}|{}|{}|{}",
+                    p.processor_type(),
+                    canon == key,
+                    hits.len(),
+                    misses.len(),
+                    num_rejected
+                )
+            },
+            "type|true|1|0|true",
+            test_title = "type: identity canonicalize of string type keys; exact lookup; non-string keys rejected"
+        ),
+        case!(
+            || {
+                // type_key_of: scalars by type name, containers by kind
+                let map = entity_map! { "a" => 1i64 };
+                format!(
+                    "{}|{}|{}|{}",
+                    type_key_of(&box_reflect(42i64)),
+                    type_key_of(&box_reflect("s".to_string())),
+                    type_key_of(&box_reflect(vec![box_reflect(1i64)])),
+                    type_key_of(&map)
+                )
+            },
+            "i64|string|sequence|map",
+            test_title = "type_key_of: scalar type name; containers by kind (sequence/map)"
         ),
     ];
     let mut report = TestReport::new(

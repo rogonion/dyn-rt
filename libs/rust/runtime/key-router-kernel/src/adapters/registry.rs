@@ -14,7 +14,9 @@ use crate::domain::kernel::{LookupKey, ResolvedDirective};
 use crate::domain::processor::{LookupProcessor, LookupRegistry, RegisterMode, RegistryEntries};
 use crate::error::KeyRouterError;
 
-use crate::adapters::processors::{HashmapLookupProcessor, JsonpathLookupProcessor};
+use crate::adapters::processors::{
+    HashmapLookupProcessor, JsonpathLookupProcessor, TypeLookupProcessor,
+};
 
 /// The central registry: entries + processors. All mutations canonicalize
 /// through the named processor first, then insert, then fire the change hooks
@@ -34,8 +36,8 @@ impl Default for KeyRegistry {
 }
 
 impl KeyRegistry {
-    /// A registry with the two built-in processors registered:
-    /// `"hashmap"` (default) and `"jsonpath"`.
+    /// A registry with the three built-in processors registered:
+    /// `"hashmap"` (default), `"jsonpath"`, and `"type"` (typeid keys).
     pub fn new() -> Self {
         let mut registry = KeyRegistry {
             entries: HashMap::new(),
@@ -45,6 +47,7 @@ impl KeyRegistry {
         };
         registry.add_processor(Box::new(HashmapLookupProcessor::new()));
         registry.add_processor(Box::new(JsonpathLookupProcessor::new()));
+        registry.add_processor(Box::new(TypeLookupProcessor::new()));
         registry
     }
 

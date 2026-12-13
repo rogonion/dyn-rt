@@ -357,3 +357,41 @@ pub trait FnKernel: KernelBackend {
         })
     }
 }
+
+// Forwarding impl over Arc: a shared `Arc<dyn FnRegistry>` is itself a full
+// registry (composition roots hold it behind one handle — ADR 0024).
+
+impl<T: FnRegistry + ?Sized> FnRegistry for Arc<T> {
+    fn register(&self, name: &str, f: RegisteredFn) -> bool {
+        (**self).register(name, f)
+    }
+
+    fn remove(&self, name: &str) -> bool {
+        (**self).remove(name)
+    }
+
+    fn snapshot(&self) -> Vec<(String, RegisteredFn)> {
+        (**self).snapshot()
+    }
+
+    fn call(
+        &self,
+        name: &str,
+        args: &EntityMap,
+        ctx: &FnContext,
+    ) -> Result<Box<dyn Reflect>, FnKernelError> {
+        (**self).call(name, args, ctx)
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        (**self).contains(name)
+    }
+
+    fn names(&self) -> Vec<String> {
+        (**self).names()
+    }
+
+    fn len(&self) -> usize {
+        (**self).len()
+    }
+}

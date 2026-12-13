@@ -7,12 +7,15 @@
 //!   to the pattern's canonical form at registration, matched at lookup time
 //!   by lineage/score (exact < wildcard < descent < root-level) against a
 //!   `JsonPathRegistry` index fed by the change hooks.
+//! - [`TypeLookupProcessor`] — keys are canonical type keys
+//!   ([`crate::domain::kernel::type_key_of`], e.g. `"i64"`, `"map"`): exact
+//!   string match, so rules can key on the TYPE of a value instead of a path.
 
 use dyn_rt_jsonpath::{
     JsonPathRegistry, PathPattern, PathRegistry, RegexPathTokenizer, SetMode, parse_path,
 };
 
-use crate::domain::kernel::{HASHMAP_PROCESSOR, JSONPATH_PROCESSOR, LookupKey};
+use crate::domain::kernel::{HASHMAP_PROCESSOR, JSONPATH_PROCESSOR, LookupKey, TYPE_PROCESSOR};
 use crate::domain::processor::{LookupProcessor, RegistryEntries};
 use crate::error::KeyRouterError;
 
@@ -150,5 +153,66 @@ impl LookupProcessor for JsonpathLookupProcessor {
             .into_iter()
             .filter_map(|hit| self.index.get(&hit.name).map(|entry| entry.value.clone()))
             .collect()
+    }
+}
+
+/// The type (typeid) processor: keys are canonical type-key strings
+/// ([`crate::domain::kernel::type_key_of`]); identity canonicalization
+/// (string keys only) and exact match in the central map — like the hashmap
+/// processor, but restricted to string type keys so the two never collide.
+pub struct TypeLookupProcessor;
+
+impl TypeLookupProcessor {
+    pub fn new() -> Self {
+        TypeLookupProcessor
+    }
+
+    /// Whether `key` is a genuine string (same wire-enum check as the
+    /// jsonpath processor).
+    fn is_string_key(key: &LookupKey) -> bool {
+        key.0.reflect_scalar_string().is_some()
+            && key.0.reflect_scalar_i64().is_none()
+            && key.0.reflect_scalar_bool().is_none()
+            && key.0.reflect_scalar_f64().is_none()
+    }
+}
+
+impl Default for TypeLookupProcessor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LookupProcessor for TypeLookupProcessor {
+    fn processor_type(&self) -> &str {
+        TYPE_PROCESSOR
+    }
+
+    fn canonicalize(&self, key: &LookupKey) -> Result<LookupKey, KeyRouterError> {
+        if !Self::is_string_key(key) {
+            return Err(KeyRouterError::Registry {
+                message: format!(
+                    "type processor keys must be type-key strings, got '{}'",
+                    key.stable_string()
+                ),
+            });
+        }
+        Ok(key.clone())
+    }
+
+    fn on_registered(&mut self, _name: &str, _key: &LookupKey) -> Result<(), KeyRouterError> {
+        Ok(())
+    }
+
+    fn on_removed(&mut self, _name: &str, _key: &LookupKey) {}
+
+    fn lookup(&self, query: &LookupKey, entries: &RegistryEntries) -> Vec<LookupKey> {
+        if !Self::is_string_key(query) {
+            return Vec::new();
+        }
+        match entries.get(query) {
+            Some(_) => vec![query.clone()],
+            None => Vec::new(),
+        }
     }
 }
