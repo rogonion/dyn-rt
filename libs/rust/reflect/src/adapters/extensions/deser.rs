@@ -84,8 +84,10 @@ pub fn from_toml_str(text: &str, native: bool) -> Result<Box<dyn Reflect>, Refle
 pub fn from_str_by_format(
     format: &str,
     text: &str,
-    native: bool,
+    #[cfg(any(feature = "serde-yaml", feature = "serde-toml"))] native: bool,
 ) -> Result<Box<dyn Reflect>, ReflectError> {
+    #[cfg(not(any(feature = "serde-yaml", feature = "serde-toml")))]
+    let _ = native;
     match format {
         #[cfg(feature = "serde-json")]
         "json" => from_json_str(text),
