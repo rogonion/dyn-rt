@@ -27,7 +27,7 @@ use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, compose_in_process_server,
 };
 
-use crate::domain::stack::Stack;
+use crate::domain::Stack;
 
 /// The full default stack: `compose_default_stack()`.
 pub fn compose_default_stack() -> Stack {

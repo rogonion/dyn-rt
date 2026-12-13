@@ -28,7 +28,7 @@ A stack is not a new port — it is the composition of the existing ports, held
 behind `Arc` so the pieces stay swappable:
 
 ```
-Stack  (composition root — domain/stack.rs)
+Stack  (composition root — domain.rs)
 ├── Arc<dyn Server>                  jupyter-server composite port (ADR 0024)
 │     └── DefaultJupyterServer<C, K>  default adapter, sub-ports overridable via with_parts
 ├── Arc<dyn Client>                  jupyter-client composite port (ADR 0024)
@@ -62,16 +62,16 @@ Stack  (composition root — domain/stack.rs)
 - [What it means to be a dyn-rt stack](#what-it-means-to-be-a-dyn-rt-stack)
 - [dyn-rt-stack](#dyn-rt-stack)
   - [Contents](#contents)
-  - [`src/domain/stack.rs`](#srcdomainstackrs)
+  - [`src/domain.rs`](#srcdomainrs)
     - [`Stack`](#stack)
       - [example(s)](#examples)
-  - [`src/adapters/default.rs`](#srcadaptersdefaultrs)
+  - [`src/application.rs`](#srcapplicationrs)
     - [`compose_default_stack`](#compose_default_stack)
     - [`StackBuilder`](#stackbuilder)
       - [example(s)](#examples-1)
   - [Setting up a stack, step by step](#setting-up-a-stack-step-by-step)
 
-## `src/domain/stack.rs`
+## `src/domain.rs`
 
 The domain of the crate: the `Stack` type and its accessors. The crate has no
 `application/` layer and no new ports of its own (the runtime-kernel rule: each
@@ -84,7 +84,7 @@ composes them.
   `Arc`-cloned port handles; `router_provisioner()` / `fn_registry()` /
   `key_registry()` expose the kernel wiring and the shared registries
 - purpose: the one object a program holds to drive the whole runtime; built by
-  `compose_default_stack()` or `StackBuilder` (see `src/adapters/default.rs`)
+  `compose_default_stack()` or `StackBuilder` (see `src/application.rs`)
 
 #### example(s)
 
@@ -106,7 +106,7 @@ assert!(stack.fn_registry().is_some());
 assert!(stack.key_registry().is_some());
 ```
 
-## `src/adapters/default.rs`
+## `src/application.rs`
 
 The default composition: `compose_default_stack()` (full defaults) and
 `StackBuilder` (every piece overridable).

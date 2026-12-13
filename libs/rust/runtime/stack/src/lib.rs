@@ -6,14 +6,16 @@
 //! validator, converter — does not wire servers/clients/kernels by hand: it
 //! takes a [`Stack`] and overrides any piece at initialization.
 //!
-//! - [`domain::stack::Stack`] — the composed runtime: one `Arc<dyn Server>`,
+//! - [`domain::Stack`] — the composed runtime: one `Arc<dyn Server>`,
 //!   one `Arc<dyn Client>`, plus handles to the router provisioner and the fn /
 //!   key-router registries (register functions and lookups through them).
-//! - [`adapters::default::StackBuilder`] / [`adapters::default::compose_default_stack`]
+//! - [`application::StackBuilder`] / [`application::compose_default_stack`]
 //!   — the default wiring (in-process server; `dynrt` router with `fn` and
 //!   `key-router` registered; in-process client) and the override seams:
 //!   `with_provisioner` (take over the kernel set), `with_server`,
-//!   `with_client`, `with_fn_registry`, `with_key_registry`.
+//!   `with_client`, `with_fn_registry`, `with_key_registry`. The stack
+//!   implements no port itself, so this composition lives in `application.rs`,
+//!   not `adapters/` (ADR 0024).
 //!
 //! ```rust
 //! use dyn_rt_stack::compose_default_stack;
@@ -31,8 +33,8 @@
 //! assert!(specs.contains(&"key-router".to_string()));
 //! ```
 
-pub mod adapters;
+pub mod application;
 pub mod domain;
 
-pub use adapters::default::{StackBuilder, compose_default_stack};
-pub use domain::stack::Stack;
+pub use application::{StackBuilder, compose_default_stack};
+pub use domain::Stack;

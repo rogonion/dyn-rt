@@ -75,10 +75,13 @@ adapter".
      fn-kernel).
 3. Tests drive the ports generically (`fn drive<S: Server>(…)`,
    `fn drive<C: Client>(…)`) to pin that the composites work for ANY impl.
-4. **The `application/` removal is scoped to the runtime kernels** — it is NOT
-   a universal rule. It exists so each runtime piece is a single "what it
-   means to be X" port with fine-grained override; shape modules (validator,
-   converter, manipulation, …) keep their `domain/application/adapters` layers.
+4. **The `application/` removal is scoped to the runtime pieces that ARE ports**
+   (server, client, each kernel) — it is NOT a universal rule. It exists so
+   each such piece is a single "what it means to be X" port with fine-grained
+   override; shape modules (validator, converter, manipulation, …) keep their
+   `domain/application/adapters` layers. The stack is NOT a port (it implements
+   nothing — it composes ports), so its wiring lives in `application/`, not
+   `adapters/`.
 5. **Swappable seams are opened one level down**: the `Default*` adapters are
    generic over their inner ports with the defaults as type-parameter defaults
    (`InProcessTransport<S: Server = DefaultJupyterServer>`,
@@ -89,12 +92,14 @@ adapter".
    and `Arc<T>` forwarding impls make `Arc<dyn Server>` / `Arc<dyn Client>`
    themselves full ports.
 6. **Composition root `dyn-rt-stack`** (`libs/rust/runtime/stack`): a `Stack`
-   holds `Arc<dyn Server>` + `Arc<dyn Client>` + the router provisioner and the
-   fn / key-router registry handles. `compose_default_stack()` wires the full
-   default runtime (in-process server; `dynrt` router with `fn` + `key-router`
-   registered and `wire_router`-ed; in-process client); `StackBuilder`
-   overrides any piece (`with_provisioner` / `with_server` / `with_client` /
-   `with_fn_registry` / `with_key_registry` / `with_identity`). Programs such as
+   (domain) holds `Arc<dyn Server>` + `Arc<dyn Client>` + the router
+   provisioner and the fn / key-router registry handles. The wiring is
+   application-layer (`application.rs`, since the stack implements no
+   port): `compose_default_stack()` builds the full default runtime (in-process
+   server; `dynrt` router with `fn` + `key-router` registered and
+   `wire_router`-ed; in-process client); `StackBuilder` overrides any piece
+   (`with_provisioner` / `with_server` / `with_client` / `with_fn_registry` /
+   `with_key_registry` / `with_identity`). Programs such as
    manipulation-kernel, validator and converter initialize a stack — defaults
    or overridden — and drive it through the client.
 

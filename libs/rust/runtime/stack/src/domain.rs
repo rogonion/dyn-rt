@@ -1,3 +1,5 @@
+//! dyn-rt-stack domain: the composed runtime as a set of port handles.
+
 //! The `Stack`: what it means to be a composed dyn-rt runtime — one jupyter
 //! server + one jupyter client + the kernel provisioner and kernel registries,
 //! every piece behind `Arc` so any of them can be swapped at initialization
@@ -12,8 +14,8 @@ use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::MdUriRouterKernelProvisioner;
 
 /// A composed dyn-rt runtime. Built by
-/// [`crate::adapters::default::compose_default_stack`] (full defaults) or
-/// [`crate::adapters::default::StackBuilder`] (override any piece); the parts
+/// [`crate::application::compose_default_stack`] (full defaults) or
+/// [`crate::application::StackBuilder`] (override any piece); the parts
 /// are ports behind `Arc`, so holding a `Stack` is enough to drive the whole
 /// runtime from a program.
 pub struct Stack {

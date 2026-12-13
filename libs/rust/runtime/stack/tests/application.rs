@@ -1,9 +1,18 @@
-//! Data-driven suite for src/adapters/default.rs (ADR 0004/0009):
+// Reflect values are not Send/Sync — fine for the single-threaded in-process server.
+#![allow(clippy::arc_with_non_send_sync)]
+
+//! Test suite for the application layer (ADR 0009): tests/application.rs
+//! mirrors src/application.rs.
+//!
+//! Data-driven suite for src/application.rs (ADR 0004/0009):
 //! compose_default_stack / StackBuilder — the default kernel set (dynrt +
 //! fn + key-router), end-to-end execution through the stack's client (fn
 //! directive from a shared .ipynb fixture, and a key-router lookup cell),
 //! and each override seam (with_provisioner / with_server / with_client /
 //! with_fn_registry / with_key_registry).
+
+#[path = "common/mod.rs"]
+mod common;
 
 use std::sync::Arc;
 
@@ -263,7 +272,7 @@ fn default_stack_cases() {
     ];
     let mut report = TestReport::new(
         "default_stack_cases",
-        "dyn-rt-stack adapters/default: compose_default_stack + StackBuilder overrides (src/adapters/default.rs)",
+        "dyn-rt-stack application.rs: compose_default_stack + StackBuilder overrides (src/application.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
