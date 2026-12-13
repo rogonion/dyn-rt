@@ -4,7 +4,7 @@
 
 import { test } from "vitest";
 import { TestReport, newTestTitle, fixtures } from "@dyn-rt/test-support";
-import { className, isClassInstance, isPlainObject, jsonTypeName, kindOf, reflectRef, reflectTypeName, typeIdentityOf, typeInfoOf, typeKeyOf } from "../src/index.js";
+import { className, isClassInstance, isPlainObject, jsonTypeName, kindOf, reflectRef, reflectTypeName, typeIdentityOf, typeInfoOf, typeKeyOf } from "../src/index.ts";
 
 interface DomainCase {
   testTitle?: string;

@@ -5,8 +5,8 @@
 
 import { test } from "vitest";
 import { TestReport, newTestTitle, fixtures } from "@dyn-rt/test-support";
-import { areEqual, asClass, asMap, asSequence, children, classFieldNames, mapKeys, reflectApply, reflectClone, reflectZero, seqLength, stableString, typeKeyOf } from "../src/index.js";
-import { ReflectError } from "../src/index.js";
+import { areEqual, asClass, asMap, asSequence, children, classFieldNames, mapKeys, reflectApply, reflectClone, reflectZero, seqLength, stableString, typeKeyOf } from "../src/index.ts";
+import { ReflectError } from "../src/index.ts";
 
 interface AppCase {
   testTitle?: string;

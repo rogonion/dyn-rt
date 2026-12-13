@@ -4,16 +4,16 @@
 // `undefined` on a kind mismatch instead of throwing (mirrors Rust's
 // Option-returning trait methods).
 
-import { reflectRef, reflectTypeName } from "./domain.js";
-import { ReflectError } from "./error.js";
-import { scalar, sequence, map, struct, unknown as unknownAdapter } from "./adapters/built_in/index.js";
+import { reflectRef, reflectTypeName } from "./domain.ts";
+import { ReflectError } from "./error.ts";
+import { scalar, sequence, map, struct, unknown as unknownAdapter } from "./adapters/built_in/index.ts";
 
 // re-export the per-kind accessors so callers have one entrypoint
 export { scalar, sequence, map, struct };
-export { asSequence, seqLength, seqGet, seqSet, seqPush, seqDeleteIndex } from "./adapters/built_in/sequence.js";
-export { asMap, mapGet, mapSet, mapDelete, mapContainsKey, mapKeys, mapLength } from "./adapters/built_in/map.js";
-export { asClass, classFieldNames, classGet, classSet } from "./adapters/built_in/struct.js";
-export { scalarNumber, scalarBigint, scalarBool, scalarString } from "./adapters/built_in/scalar.js";
+export { asSequence, seqLength, seqGet, seqSet, seqPush, seqDeleteIndex } from "./adapters/built_in/sequence.ts";
+export { asMap, mapGet, mapSet, mapDelete, mapContainsKey, mapKeys, mapLength } from "./adapters/built_in/map.ts";
+export { asClass, classFieldNames, classGet, classSet } from "./adapters/built_in/struct.ts";
+export { scalarNumber, scalarBigint, scalarBool, scalarString } from "./adapters/built_in/scalar.ts";
 
 // ---------------------------------------------------------------------------
 // whole-value operations

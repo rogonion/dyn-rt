@@ -5,8 +5,8 @@
 // semantics): a `Vec<Box<dyn Reflect>>` clones each element's concrete type,
 // it does not re-box the trait object.
 
-import { reflectClone } from "../../application.js";
-import { stableString } from "../../application.js";
+import { reflectClone } from "../../application.ts";
+import { stableString } from "../../application.ts";
 
 export function asSequence(value: unknown): unknown[] | undefined {
   return Array.isArray(value) ? value : undefined;

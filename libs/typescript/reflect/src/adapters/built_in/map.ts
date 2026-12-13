@@ -5,8 +5,8 @@
 // role): string keys, insertion order preserved, values are already
 // reflect-able references (no boxing needed).
 
-import { isPlainObject } from "../../domain.js";
-import { reflectClone, stableString } from "../../application.js";
+import { isPlainObject } from "../../domain.ts";
+import { reflectClone, stableString } from "../../application.ts";
 
 export function asMap(value: unknown): Record<string, unknown> | undefined {
   return isPlainObject(value) ? value : undefined;

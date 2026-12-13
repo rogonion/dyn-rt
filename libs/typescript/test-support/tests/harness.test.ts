@@ -2,7 +2,7 @@
 // tests src/harness.ts (TestReport, newTestTitle).
 
 import { test } from "vitest";
-import { TestReport, newTestTitle } from "../src/index.js";
+import { TestReport, newTestTitle } from "../src/index.ts";
 
 interface TitleCase {
   testTitle?: string;

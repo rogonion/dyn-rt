@@ -1,7 +1,7 @@
 // Built-in adapter: unknowns (opaque leaves: Date, Map, Set, RegExp,
 // functions, ...) — port of libs/rust/reflect/src/adapters/built_in/unknown/*.rs.
 
-import { reflectTypeName } from "../../domain.js";
+import { reflectTypeName } from "../../domain.ts";
 
 /** Deep clone where the leaf knows how: Date/Map/Set/RegExp clone, the rest are returned as-is. */
 export function cloneUnknown(value: unknown): unknown {

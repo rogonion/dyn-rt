@@ -12,6 +12,15 @@ execute when the document runs, so data and behavior travel together.
 Rust first, with a TypeScript mirror of the same ideas. The repo is a set of
 small library crates/packages; each one is documented by its own README.
 
+## TypeScript conventions
+
+The TypeScript sources are **erasable-syntax only** (enforced by
+`"erasableSyntaxOnly": true` in `tsconfig.base.json`): no `enum`, no
+`namespace`, no constructor parameter properties — only syntax Node's type
+stripping can erase, so `node file.ts` executes any source file directly.
+Relative imports use `.ts` extensions (`"rewriteRelativeImportExtensions"`
+rewrites them to `.js` in the emitted `dist` for publishing).
+
 ## Status: WIP
 
 Actively under construction — the runtime is currently being pivoted around a

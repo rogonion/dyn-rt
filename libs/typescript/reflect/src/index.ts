@@ -4,7 +4,7 @@
 // libs/rust/reflect; TS needs no trait machinery, runtime introspection does
 // the routing.
 
-export * from "./domain.js";
-export * from "./error.js";
-export * from "./application.js";
-export * as adapters from "./adapters/index.js";
+export * from "./domain.ts";
+export * from "./error.ts";
+export * from "./application.ts";
+export * as adapters from "./adapters/index.ts";

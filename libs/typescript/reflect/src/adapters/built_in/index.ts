@@ -2,10 +2,10 @@
 // libs/rust/reflect/src/adapters/built_in/*). One file per type category;
 // the application layer dispatches on `reflectRef`.
 
-export * as scalar from "./scalar.js";
-export * as sequence from "./sequence.js";
-export * as map from "./map.js";
-export * as struct from "./struct.js";
-export * as enumAdapter from "./enum.js";
-export * as indirection from "./indirection.js";
-export * as unknown from "./unknown.js";
+export * as scalar from "./scalar.ts";
+export * as sequence from "./sequence.ts";
+export * as map from "./map.ts";
+export * as struct from "./struct.ts";
+export * as enumAdapter from "./enum.ts";
+export * as indirection from "./indirection.ts";
+export * as unknown from "./unknown.ts";

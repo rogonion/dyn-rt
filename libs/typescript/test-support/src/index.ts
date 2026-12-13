@@ -4,6 +4,6 @@
 // libs/testdata fixtures consumed by both language ports. Must only ever be
 // referenced from devDependencies — never from shipped code.
 
-export { TestReport, newTestTitle } from "./harness.js";
-export * as fixtures from "./fixtures.js";
-export { repoRoot, testdataPath, readTestdata, readTestdataJson } from "./testdata.js";
+export { TestReport, newTestTitle } from "./harness.ts";
+export * as fixtures from "./fixtures.ts";
+export { repoRoot, testdataPath, readTestdata, readTestdataJson } from "./testdata.ts";

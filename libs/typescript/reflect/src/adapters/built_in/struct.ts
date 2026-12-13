@@ -4,8 +4,8 @@
 // A class instance's fields are its own enumerable string keys; the
 // prototype (the TS analogue of the struct type) is kept on clone.
 
-import { className, reflectRef } from "../../domain.js";
-import { reflectClone, reflectZero, stableString } from "../../application.js";
+import { className, reflectRef } from "../../domain.ts";
+import { reflectClone, reflectZero, stableString } from "../../application.ts";
 
 export function asClass(value: unknown): Record<string, unknown> | undefined {
   if (reflectRef(value) !== "Class") return undefined;

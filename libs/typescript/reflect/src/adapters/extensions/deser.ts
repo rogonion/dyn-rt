@@ -11,7 +11,7 @@
 
 import { parse as parseYaml } from "yaml";
 import { parse as parseToml } from "smol-toml";
-import { ReflectError } from "../../error.js";
+import { ReflectError } from "../../error.ts";
 
 /** Normalize a parsed value into the JSON-shaped tree (drops undefined, Dates -> ISO strings). */
 function toJsonTree(value: unknown): unknown {

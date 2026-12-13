@@ -4,8 +4,8 @@
 
 import { test } from "vitest";
 import { TestReport, newTestTitle } from "@dyn-rt/test-support";
-import { adapters } from "../src/index.js";
-import { ReflectError } from "../src/index.js";
+import { adapters } from "../src/index.ts";
+import { ReflectError } from "../src/index.ts";
 
 interface AdapterCase {
   testTitle?: string;
@@ -58,10 +58,9 @@ const adapterCases: AdapterCase[] = [
   {
     testTitle: "enum adapter detects compiled TS enum objects",
     run: () => {
-      enum Color {
-        Red,
-        Green,
-      }
+      // the erasable form of a compiled numeric TS enum (no `enum` keyword —
+      // Node must run these sources directly, type stripping only)
+      const Color = { 0: "Red", 1: "Green", Red: 0, Green: 1 } as const;
       return `${adapters.builtIn.enumAdapter.isTsEnumObject(Color)}:${adapters.builtIn.enumAdapter.isTsEnumObject({ a: 1 })}`;
     },
     expected: "true:false",

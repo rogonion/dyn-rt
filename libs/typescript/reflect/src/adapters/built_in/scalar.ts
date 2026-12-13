@@ -1,7 +1,7 @@
 // Built-in adapter: scalars (primitives, null/undefined) — port of
 // libs/rust/reflect/src/adapters/built_in/scalar/*.rs as plain functions.
 
-import { kindOf, reflectRef } from "../../domain.js";
+import { kindOf, reflectRef } from "../../domain.ts";
 
 /** The value itself when it is a scalar, `undefined` on a kind mismatch. */
 export function asScalar(value: unknown): unknown {

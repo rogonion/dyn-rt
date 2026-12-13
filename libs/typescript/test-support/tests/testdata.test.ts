@@ -4,8 +4,8 @@
 
 import { existsSync } from "node:fs";
 import { test } from "vitest";
-import { TestReport, newTestTitle } from "../src/index.js";
-import { repoRoot, testdataPath, readTestdata, readTestdataJson } from "../src/testdata.js";
+import { TestReport, newTestTitle } from "../src/index.ts";
+import { repoRoot, testdataPath, readTestdata, readTestdataJson } from "../src/testdata.ts";
 
 interface TestdataCase {
   testTitle?: string;
