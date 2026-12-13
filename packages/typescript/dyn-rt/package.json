@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/dyn-rt",
   "version": "1.0.0",
-  "description": "dyn-rt dynamic runtime — single publishable TypeScript package facading libs/typescript modules via subpath exports (ADR 0003).",
+  "description": "dyn-rt dynamic runtime \u2014 single publishable TypeScript package facading libs/typescript modules via subpath exports (ADR 0003).",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -17,16 +17,8 @@
     "test": "vitest run",
     "lint": "tsc --noEmit -p tsconfig.json"
   },
-  "dependencies": {
-    "@dyn-rt/manipulation": "workspace:*",
-    "@dyn-rt/metadatamodel": "workspace:*",
-    "@dyn-rt/path": "workspace:*",
-    "@dyn-rt/reflect": "workspace:*",
-    "@dyn-rt/schema": "workspace:*",
-    "@dyn-rt/shared": "workspace:*"
-  },
+  "dependencies": {},
   "devDependencies": {
-    "@dyn-rt/test-support": "workspace:*",
     "@types/node": "^25.3.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.1",

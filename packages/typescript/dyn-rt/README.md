@@ -19,7 +19,7 @@ metadatamodel.core.dataPath("$['group:fields'][*].ID[*]", [], "array"); // "$.ID
 mixed single/array cardinality):**
 <https://github.com/rogonion/dyn-rt/tree/main/docs/examples/typescript> —
 [shared](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/shared.md) ·
-[path](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/path.md) ·
+[path](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/jsonpath.md) ·
 [reflect](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/reflect.md) ·
 [schema](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/schema.md) ·
 [manipulation](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/manipulation.md) ·
