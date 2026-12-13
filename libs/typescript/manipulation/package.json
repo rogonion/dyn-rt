@@ -1,0 +1,59 @@
+{
+  "name": "@dyn-rt/manipulation",
+  "version": "2.0.0",
+  "description": "dyn-rt manipulation module (ADR 0010): get/set/delete/forEach over reflected data at a JSONPath, DynObject entrypoint. Schema-free — no conversion (that lives in the runtime kernel stack). Port of libs/rust/manipulation. Hexagon inside: domain, application, adapters (string paths).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dyn-rt/jsonpath": "workspace:*",
+    "@dyn-rt/reflect": "workspace:*"
+  },
+  "devDependencies": {
+    "@dyn-rt/test-support": "workspace:*",
+    "@types/node": "^25.3.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^4.0.18"
+  },
+  "license": "MIT",
+  "author": "Declan Joseph <declan.obu@outlook.com>",
+  "keywords": [
+    "dyn-rt",
+    "jsonpath",
+    "manipulation",
+    "get-set-delete"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rogonion/dyn-rt.git",
+    "directory": "libs/typescript/manipulation"
+  },
+  "bugs": {
+    "url": "https://github.com/rogonion/dyn-rt/issues"
+  },
+  "homepage": "https://github.com/rogonion/dyn-rt",
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts",
+    "main": "./dist/index.js"
+  }
+}
