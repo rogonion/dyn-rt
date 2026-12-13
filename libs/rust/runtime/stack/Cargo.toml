@@ -16,6 +16,7 @@ dyn-rt-jupyter-client = { path = "../jupyter-client", version = "2.0.0" }
 dyn-rt-md-uri-router-kernel = { path = "../md-uri-router-kernel", version = "2.0.0" }
 dyn-rt-fn-kernel = { path = "../fn-kernel", version = "2.0.0" }
 dyn-rt-key-router-kernel = { path = "../key-router-kernel", version = "2.0.0" }
+dyn-rt-manipulation-kernel = { path = "../manipulation-kernel", version = "2.0.0" }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../../test-support" }

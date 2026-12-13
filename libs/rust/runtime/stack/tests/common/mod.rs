@@ -18,22 +18,40 @@ pub fn fn_kernel_fixture(name: &str) -> String {
 /// Loads an `.ipynb` fixture and returns its first code cell as
 /// `(cell_id, source)` — `source` joins the nbformat line-array form.
 pub fn code_cell_of(fixture: &str) -> (String, String) {
+    code_cell_of_text(&fn_kernel_fixture(fixture), fixture)
+}
+
+/// Reads a shared manipulation-kernel fixture from
+/// `libs/testdata/manipulation-kernel/` (ADR 0004 tier 2).
+pub fn manip_fixture(name: &str) -> String {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../testdata/manipulation-kernel/"
+    );
+    std::fs::read_to_string(format!("{path}{name}")).expect("testdata file")
+}
+
+/// Loads a manipulation-kernel `.ipynb` fixture's first code cell as
+/// `(cell_id, source)`.
+pub fn manip_code_cell_of(fixture: &str) -> (String, String) {
+    code_cell_of_text(&manip_fixture(fixture), fixture)
+}
+
+/// Shared nbformat code-cell extraction over a fixture JSON string.
+pub fn code_cell_of_text(text: &str, fixture: &str) -> (String, String) {
     use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
     use dyn_rt_jupyter_protocol::domain::NotebookCodec;
     use dyn_rt_jupyter_protocol::domain::nb;
     use dyn_rt_reflect::as_sequence;
 
     let codec = SerdeJsonNotebookCodec;
-    let notebook = codec
-        .from_json(&fn_kernel_fixture(fixture))
-        .expect("valid ipynb");
+    let notebook = codec.from_json(text).expect("valid ipynb");
     for cell in notebook.cells().expect("cells") {
         if cell.get_str(nb::CELL_TYPE) != Some(nb::CODE) {
             continue;
         }
         let id = cell.get_str(nb::CELL_ID).unwrap_or_default().to_string();
         let source_value = cell.get(nb::SOURCE).expect("source");
-        // nbformat source is either one string or an array of line strings
         let source = match source_value.reflect_scalar_string() {
             Some(text) => text,
             None => as_sequence(source_value)

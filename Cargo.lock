@@ -370,6 +370,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-manipulation-kernel"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-fn-kernel",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-manipulation",
+ "dyn-rt-md-directive",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dyn-rt-md-directive"
 version = "2.0.0"
 dependencies = [
@@ -431,6 +446,7 @@ dependencies = [
  "dyn-rt-jupyter-protocol",
  "dyn-rt-jupyter-server",
  "dyn-rt-key-router-kernel",
+ "dyn-rt-manipulation-kernel",
  "dyn-rt-md-uri-router-kernel",
  "dyn-rt-reflect",
  "dyn-rt-test-support",

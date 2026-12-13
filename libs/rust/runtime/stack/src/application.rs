@@ -23,6 +23,7 @@ use dyn_rt_key_router_kernel::adapters::kernel::{
 };
 use dyn_rt_key_router_kernel::adapters::registry::DefaultLookupRegistry;
 use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
+use dyn_rt_manipulation_kernel::register_manipulation;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
     MdUriRouterKernelProvisioner, compose_in_process_server,
 };
@@ -142,6 +143,9 @@ impl StackBuilder {
             None
         } else {
             register_fn_on(&provisioner, fn_registry.clone(), FnContext::new());
+            // the manipulation.* actions live in the shared fn registry — no
+            // separate spec; cells invoke them via dynrt://fn-kernel/invoke
+            register_manipulation(fn_registry.as_ref());
             let key_provisioner = KeyRouterProvisioner::new(key_registry.clone());
             register_key_router_on(&provisioner, &key_provisioner);
             Some(key_provisioner)

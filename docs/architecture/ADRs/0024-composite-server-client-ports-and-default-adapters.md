@@ -99,9 +99,16 @@ adapter".
    server; `dynrt` router with `fn` + `key-router` registered and
    `wire_router`-ed; in-process client); `StackBuilder` overrides any piece
    (`with_provisioner` / `with_server` / `with_client` / `with_fn_registry` /
-   `with_key_registry` / `with_identity`). Programs such as
-   manipulation-kernel, validator and converter initialize a stack — defaults
-   or overridden — and drive it through the client.
+   `with_key_registry` / `with_identity`). Programs such as validator and
+   converter initialize a stack — defaults or overridden — and drive it
+   through the client.
+7. **manipulation-kernel is NOT a kernel port** (`libs/rust/runtime/manipulation-kernel`):
+   it registers the `manipulation.*` fns (get/set/delete at a JSONPath over a
+   current document stored in the fn-kernel's `FnContext` under
+   `manipulation.doc`) into the shared `FnRegistry`, so manipulation cells are
+   ordinary `dynrt://fn-kernel/invoke` directives — no `KernelBackend`, no
+   kernelspec, no router pattern. The stack's default wiring calls
+   `register_manipulation` on the default fn registry.
 
 ## Consequences
 

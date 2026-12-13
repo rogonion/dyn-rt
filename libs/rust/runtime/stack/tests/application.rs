@@ -32,8 +32,8 @@ use dyn_rt_stack::{StackBuilder, compose_default_stack};
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::{
-    code_cell_of, error_text, lookup_cell, register_basics, registry_with_basics, reply_status,
-    result_text,
+    code_cell_of, error_text, lookup_cell, manip_code_cell_of, register_basics,
+    registry_with_basics, reply_status, result_text,
 };
 
 struct Case {
@@ -179,6 +179,17 @@ fn default_stack_cases() {
             },
             "dynrt|ok|42|",
             test_title = "e2e: key_registry handle registers lookup 42; lookup cell routes dynrt -> key-router -> dynrt -> fn -> 42"
+        ),
+        case!(
+            || {
+                // default stack registers the manipulation.* fns on the shared
+                // fn registry — a manipulation fixture cell runs end-to-end
+                let stack = compose_default_stack();
+                let (_id, code) = manip_code_cell_of("doc-set-get.ipynb");
+                run_cell(&stack, &code)
+            },
+            "dynrt|ok|1,{a:1,b:{c:2}}|",
+            test_title = "e2e: default stack runs a manipulation-kernel fixture cell (doc.set + doc.get via fn-kernel invoke) -> dynrt|ok|1,{a:1,b:{c:2}}"
         ),
         case!(
             || {

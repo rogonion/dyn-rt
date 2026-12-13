@@ -11,7 +11,7 @@ initialization.
 Features:
 
 - one **`Stack`** object = one `Arc<dyn Server>` + one `Arc<dyn Client>` + handles to the router provisioner and the fn / key-router registries — every part a port behind `Arc`, so any of them can be swapped
-- **`compose_default_stack()`** — the full default wiring: in-process `DefaultJupyterServer` with the `dynrt` md-uri-router-kernel plus the `fn` and `key-router` specs registered and the router wired, and a `DefaultJupyterClient` over an `InProcessTransport` on that server
+- **`compose_default_stack()`** — the full default wiring: in-process `DefaultJupyterServer` with the `dynrt` md-uri-router-kernel plus the `fn` and `key-router` specs registered and the router wired, the `manipulation.*` fns registered on the shared fn registry (dyn-rt-manipulation-kernel — no own spec), and a `DefaultJupyterClient` over an `InProcessTransport` on that server
 - **`StackBuilder`** with an override seam per piece: `with_provisioner` (take over the kernel set), `with_server`, `with_client`, `with_fn_registry`, `with_key_registry`, `with_identity`
 - registry handles on the stack (`fn_registry()`, `key_registry()`) so programs register functions and lookups on the SAME registries the launched kernels share
 - shared `.ipynb` fixtures (`libs/testdata/fn-kernel/`, `libs/testdata/key-router-kernel/`) drive the end-to-end tests through the stack's client
@@ -47,7 +47,8 @@ Stack  (composition root — domain.rs)
    Override: `with_client(...)` for a wire transport, or only the transport by
    building `DefaultJupyterClient::new(my_transport, session, user)`.
 3. **Kernels** — enter through the `KernelProvisioner`. Default: a
-   `MdUriRouterKernelProvisioner` with `fn` and `key-router` registered
+   `MdUriRouterKernelProvisioner` with `fn` and `key-router` registered, plus
+   `register_manipulation` on the shared fn registry
    (`register_on`) and the router wired (`wire_router`). Override:
    `with_provisioner(p)` serves your provisioner as-is — register kernels on it
    yourself with the kernel crates' `register_on` helpers or
