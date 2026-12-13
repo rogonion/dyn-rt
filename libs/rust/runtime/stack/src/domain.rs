@@ -74,7 +74,7 @@ impl Stack {
 
     /// The session `FnContext` shared by every launched fn-kernel (present when
     /// the default wiring was used) — set ctx values in-program here; kernels
-    /// see them (e.g. a validator/converter source stored under a key).
+    /// see them (e.g. a program-stored source value under a key).
     pub fn fn_context(&self) -> Option<FnContext> {
         self.fn_context.clone()
     }

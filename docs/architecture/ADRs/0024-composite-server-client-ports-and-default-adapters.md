@@ -109,16 +109,18 @@ adapter".
    ordinary `dynrt://fn-kernel/invoke` directives — no `KernelBackend`, no
    kernelspec, no router pattern. The stack's default wiring calls
    `register_manipulation` on the default fn registry.
-8. **Program modules drive a stack instead of re-implementing wiring**:
-   `dyn-rt-validator` (`libs/rust/validator`) defines a `Validator` port whose
-   default adapter `DefaultValidator` holds a `Stack` and validates documents
-   entirely through the client (doc/set, per-path ctx/set + key-router lookup
-   cells); its walks resolve rules via the key-router registry — jsonpath
-   patterns first, then the built-in `"type"` processor (typeid keys via
-   `type_key_of`) as fallback. The key-router gained that third built-in
-   processor, and `FnRegistry` / `LookupRegistry` gained `Arc<T>` forwarding
-   impls so shared handles are themselves full ports. Converter follows the
-   same shape.
+8. **Program modules drive a stack instead of re-implementing wiring** — and
+   stay thin on purpose. `dyn-rt-validator` / `dyn-rt-converter`
+   (`libs/rust/validator`, `libs/rust/converter`) were built as such drivers
+   (validate/convert = doc/set + per-path ctx/set + key-router lookup cells,
+   rules resolved jsonpath-first with the built-in `"type"` processor as
+   fallback) and then REMOVED again: the key-router-kernel + fn-kernel +
+   manipulation-kernel + stack already compose the whole capability, so the
+   drivers were redundant wrappers. The key-router keeps the third built-in
+   `"type"` processor (typeid keys via `type_key_of`), and `FnRegistry` /
+   `LookupRegistry` keep their `Arc<T>` forwarding impls — shared handles are
+   full ports. A future schema-style program re-derives the walk loop over a
+   stack (the removed crates remain in git history).
 
 ## Consequences
 

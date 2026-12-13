@@ -1,9 +1,9 @@
 //! dyn-rt-stack — the composition root of the dyn-rt runtime (ADR 0024).
 //!
 //! Every runtime piece (jupyter-server, jupyter-client, md-uri-router-kernel,
-//! fn-kernel, key-router-kernel) is a single composite port with a `Default*`
-//! adapter, so a program that needs the whole runtime — manipulation-kernel,
-//! validator, converter — does not wire servers/clients/kernels by hand: it
+//! fn-kernel, key-router-kernel, manipulation-kernel) is a single composite port
+//! or registry of fns with a `Default*` adapter, so a program that needs the
+//! whole runtime does not wire servers/clients/kernels by hand: it
 //! takes a [`Stack`] and overrides any piece at initialization.
 //!
 //! - [`domain::Stack`] — the composed runtime: one `Arc<dyn Server>`,

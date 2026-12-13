@@ -8,8 +8,8 @@
 //! `doc.get` / `doc.set` / `doc.reset` for the document itself. A notebook
 //! cell is an ordinary `dynrt://fn-kernel/invoke` directive with
 //! `fn_name = "manipulation.set"` etc. — routed by the md-uri-router-kernel to
-//! the fn-kernel like any other fn, so validator/converter walks are pure
-//! key-router lookups + fn invocations.
+//! the fn-kernel like any other fn, so program-level walks (validate/convert
+//! style loops written over a stack) are pure key-router lookups + fn invocations.
 //!
 //! - [`domain`] — the fn names, the ctx doc key, and the current-doc helper.
 //! - [`application::register_manipulation`] — registers all `manipulation.*`

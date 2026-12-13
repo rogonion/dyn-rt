@@ -26,7 +26,7 @@ Features:
 Use cases:
 
 - exposing in-program functions to notebook cells as a leaf kernel behind the router (in Rust: Rust fns; in TS: JS fns — same directives)
-- converters/validators: a converter fn stashes native values in ctx keyed by path, validator fns read them — the schema layer composes invoke/ctx directives through the router
+- schema-style programs: a converter fn stashes native values in ctx keyed by path, validator fns read them — such programs compose invoke/ctx directives through the router
 - in-process execution where the caller wants the real native result, not a string
 
 ## Kernel classification: middleware vs endpoint

@@ -4,7 +4,7 @@ The **composition root** of the dyn-rt runtime (ADR 0024). Every runtime piece �
 `dyn-rt-jupyter-server`, `dyn-rt-jupyter-client`, `dyn-rt-md-uri-router-kernel`,
 `dyn-rt-fn-kernel`, `dyn-rt-key-router-kernel` — is a single composite port with
 a `Default*` adapter, so a program that needs the whole runtime
-(manipulation-kernel, validator, converter, …) does not wire servers, clients
+(manipulation-kernel and any program module, …) does not wire servers, clients
 and kernels by hand: it takes a [`Stack`] and overrides any piece at
 initialization.
 
@@ -18,7 +18,7 @@ Features:
 
 Use cases:
 
-- the entry point for every "program" module: manipulation-kernel, validator, converter initialize a stack (defaults or overridden) and drive it through the jupyter client
+- the entry point for every "program" module: a program initializes a stack (defaults or overridden) and drives it through the jupyter client
 - tests and examples: a full in-process dyn-rt runtime in three lines
 - swapping one layer without rebuilding the rest: a wire client instead of in-process, a disk-backed contents service via `DefaultJupyterServer::with_parts`, a custom kernel instead of `fn`
 

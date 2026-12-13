@@ -14,12 +14,12 @@ Features:
 - the current document lives in the shared `FnContext` (`manipulation.doc` key, default empty object) — one store, two surfaces: the fns and the `dynrt://fn-kernel/ctx/*` directives see the same state
 - `set`'s `value` argument is resolved by the fn-kernel before the fn runs: `type = "value"` literals are normalized to native reflect values; `type = "invocation"` calls another registered fn — that is how native Rust types (structs, ctx-stashed values) reach the document
 - `set` applies values as-is (no conversion — a structural mismatch fails with the reflect `ReflectApply` error); setting a _missing_ key of a plain map fails ("no default for the value type") — set existing keys, or maps with typed values
-- typed cell builders (`src/adapters/directives.rs`): `ManipCell` constructs/deconstructs these invoke cells without string concatenation (toml/json/yaml, feature-gated), including `doc_set_invocation` / `set_invocation` for `type = "invocation"` values (native values from registered fns — e.g. a validator/converter source fn)
+- typed cell builders (`src/adapters/directives.rs`): `ManipCell` constructs/deconstructs these invoke cells without string concatenation (toml/json/yaml, feature-gated), including `doc_set_invocation` / `set_invocation` for `type = "invocation"` values (native values from registered fns — e.g. a program source fn)
 - shared `.ipynb` fixtures in `libs/testdata/manipulation-kernel/` (plain fn-kernel invoke cells — shared verbatim with other languages' ports); the dyn-rt-stack registers the fns on its default fn registry automatically
 
 Use cases:
 
-- the get/set/delete building blocks for validator/converter walk loops (each walk step is a key-router lookup resolving to a manipulation or fn invoke cell, executed through the jupyter client/server pathway)
+- the get/set/delete building blocks for program-level walk loops (each step is a key-router lookup resolving to a manipulation or fn invoke cell, executed through the jupyter client/server pathway)
 - notebook-driven data shaping: `doc/set` the data, `get`/`set`/`delete` at paths, `doc/get` the result
 
 ## What it means to be the manipulation-kernel

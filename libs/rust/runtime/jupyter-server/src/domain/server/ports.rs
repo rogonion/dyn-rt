@@ -216,7 +216,7 @@ pub struct KernelChannelBus {
 
 // Forwarding impls over Arc: a shared `Arc<dyn Server>` (or `Arc<dyn
 // KernelManager>`, …) is itself a full port, so composition roots (the
-// dyn-rt-stack, validator/converter drivers) can hold servers and sub-ports
+// dyn-rt-stack and other composition roots) can hold servers and sub-ports
 // behind one handle and still swap any piece (ADR 0024).
 
 impl<T: KernelProvisioner + ?Sized> KernelProvisioner for Arc<T> {

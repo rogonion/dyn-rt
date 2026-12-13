@@ -150,7 +150,7 @@ pub trait Client: ClientTransport {
 
 // Forwarding impls over Arc: a shared `Arc<dyn Client>` (or
 // `Arc<dyn ClientTransport>`) is itself a full port, so composition roots
-// (the dyn-rt-stack, validator/converter drivers) can hold the client behind
+// (the dyn-rt-stack and other composition roots) can hold the client behind
 // one handle and still swap the transport or the whole client (ADR 0024).
 
 impl<T: ClientTransport + ?Sized> ClientTransport for Arc<T> {
