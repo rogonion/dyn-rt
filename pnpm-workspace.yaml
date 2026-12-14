@@ -1,6 +1,7 @@
 packages:
   - "packages/typescript/*"
   - "libs/typescript/*"
+  - "libs/typescript/runtime/*"
 
 engineStrict: true
 allowBuilds:
