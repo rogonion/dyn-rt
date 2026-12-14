@@ -547,7 +547,59 @@ importers:
         version: 4.1.12(@types/node@25.9.9)(vite@7.3.8(@types/node@25.9.9)(yaml@2.9.1))
 
   packages/typescript/dyn-rt:
+    dependencies:
+      '@dyn-rt/fn-kernel':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/fn-kernel
+      '@dyn-rt/jsonpath':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/jsonpath
+      '@dyn-rt/jupyter-client':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/jupyter-client
+      '@dyn-rt/jupyter-protocol':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/jupyter-protocol
+      '@dyn-rt/jupyter-server':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/jupyter-server
+      '@dyn-rt/key-router-kernel':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/key-router-kernel
+      '@dyn-rt/manipulation':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/manipulation
+      '@dyn-rt/manipulation-kernel':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/manipulation-kernel
+      '@dyn-rt/markdown':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/markdown
+      '@dyn-rt/md-directive':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/md-directive
+      '@dyn-rt/md-uri-router-kernel':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/md-uri-router-kernel
+      '@dyn-rt/metadatamodel':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/metadatamodel
+      '@dyn-rt/reflect':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/reflect
+      '@dyn-rt/stack':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/stack
+      '@dyn-rt/uri':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/uri
+      '@dyn-rt/uri-matcher':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/uri-matcher
     devDependencies:
+      '@dyn-rt/test-support':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/test-support
       '@types/node':
         specifier: ^25.3.0
         version: 25.9.9

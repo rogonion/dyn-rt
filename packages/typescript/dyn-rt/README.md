@@ -1,34 +1,48 @@
 # @dyn-rt/dyn-rt
 
-dyn-rt dynamic runtime — single publishable TypeScript package facading libs/typescript modules via subpath exports (ADR 0003).
+dyn-rt dynamic runtime — the single publishable TypeScript package facading the
+modules under `libs/typescript/` via **subpath exports** (ADR 0003), so
+consumers only bundle what they use. The facade is thin (re-exports only);
+each module lives in its own workspace package under `@dyn-rt/<module>` with
+its own README, tests, and shared conformance fixtures in `libs/testdata/`.
 
-The publishable dyn-rt facade: one package re-exporting every module as a namespace (shared, path, reflect, schema, manipulation, metadatamodel) of pure ESM, so bundlers tree-shake what you do not use.
+Modules (subpath `@dyn-rt/dyn-rt/<module>` = namespace on the root):
+
+- **data-shape**: `reflect` (runtime reflection over native values), `jsonpath`
+  (JSONPath parse/render/registries), `manipulation` (get/set/delete at a
+  JSONPath), `metadatamodel` (the metadata-model layer), `markdown` (markdown
+  as a mutable mdast tree, micromark + GFM), `uri` / `uri-matcher` (RFC 3986
+  parsing + zenoh-style pattern matching)
+- **runtime** (`libs/typescript/runtime/`): `md-directive` (URI-tagged fenced
+  directives in code cells), `jupyter-protocol` (nbformat v4 + wire protocol
+  5.4), `jupyter-server` / `jupyter-client` (the five role ports + composite
+  `Server` / `Client` ports with in-process `Default*` adapters),
+  `md-uri-router-kernel` (middleware proxy kernel), `fn-kernel` (endpoint fn
+  invocation + session ctx), `key-router-kernel` (lookup resolution),
+  `manipulation-kernel` (the `manipulation.*` fns), `stack` (the composed
+  runtime, every piece a swappable handle)
 
 ```ts
-import { manipulation, metadatamodel } from "@dyn-rt/dyn-rt";
+// root namespaces:
+import { reflect, jsonpath, manipulation, stack } from "@dyn-rt/dyn-rt";
 
-const user = { ID: [101], Name: ["Alice"], Address: [{ City: ["Nairobi"] }] };
-const obj = manipulation.DynObject.new(user);
-obj.get("$.Address[*].City[*]"); // => ["Nairobi"]
-obj.set("$.Name[0]", "Alicia"); // => 1
+// or per-module subpaths (tree-shakeable):
+import { DynObject } from "@dyn-rt/dyn-rt/manipulation";
+import { parsePath, RegexPathTokenizer } from "@dyn-rt/dyn-rt/jsonpath";
+import { composeDefaultStack } from "@dyn-rt/dyn-rt/stack";
 
-metadatamodel.core.dataPath("$['group:fields'][*].ID[*]", [], "array"); // "$.ID[0]"
+const obj = DynObject.new({ ID: [101], Name: ["Alice"] });
+obj.get("$.Name[*]"); // ["Alice"]
+obj.set("$.Name[0]", "Alicia"); // 1
+
+parsePath(new RegexPathTokenizer(), "$.store.book[0].title");
+
+const rt = composeDefaultStack(); // in-process server + client + kernels
+rt.client().session(); // "dyn-rt-stack"
 ```
 
-**Full per-module examples (verified, incl. complex nested class shapes and
-mixed single/array cardinality):**
-<https://github.com/rogonion/dyn-rt/tree/main/docs/examples/typescript> —
-[shared](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/shared.md) ·
-[path](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/jsonpath.md) ·
-[reflect](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/reflect.md) ·
-[schema](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/schema.md) ·
-[manipulation](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/manipulation.md) ·
-[metadatamodel](https://github.com/rogonion/dyn-rt/blob/main/docs/examples/typescript/metadatamodel.md)
+Each module's README documents its domain/application/adapters layout with
+verified examples; the shared conformance fixtures live in `libs/testdata/`
+and are consumed by both the Rust and TypeScript ports.
 
-Part of [dyn-rt](https://github.com/rogonion/dyn-rt) — a dynamic runtime layer
-over a language's own data types: JSONPath-style paths, reflection, schemas,
-get/set/delete manipulation, and a metadata-model layer on top. See the repo
-README and `docs/architecture/` (ADRs + descriptions, incl. the metadata
-model and filter query conditions) for the full picture.
-
-License: MIT (see LICENSE).
+Part of [dyn-rt](https://github.com/rogonion/dyn-rt). License: MIT (see LICENSE).

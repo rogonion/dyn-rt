@@ -1,10 +1,26 @@
 {
   "name": "@dyn-rt/dyn-rt",
   "version": "1.0.0",
-  "description": "dyn-rt dynamic runtime \u2014 single publishable TypeScript package facading libs/typescript modules via subpath exports (ADR 0003).",
+  "description": "dyn-rt dynamic runtime \u2014 single publishable TypeScript package facading the libs/typescript modules via subpath exports (ADR 0003): reflect, jsonpath, manipulation, metadatamodel, markdown, uri, uri-matcher, md-directive, jupyter-protocol, jupyter-server, jupyter-client, md-uri-router-kernel, fn-kernel, key-router-kernel, manipulation-kernel, stack.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./reflect": "./src/reflect.ts",
+    "./jsonpath": "./src/jsonpath.ts",
+    "./manipulation": "./src/manipulation.ts",
+    "./metadatamodel": "./src/metadatamodel.ts",
+    "./markdown": "./src/markdown.ts",
+    "./uri": "./src/uri.ts",
+    "./uri-matcher": "./src/uri-matcher.ts",
+    "./md-directive": "./src/md-directive.ts",
+    "./jupyter-protocol": "./src/jupyter-protocol.ts",
+    "./jupyter-server": "./src/jupyter-server.ts",
+    "./jupyter-client": "./src/jupyter-client.ts",
+    "./md-uri-router-kernel": "./src/md-uri-router-kernel.ts",
+    "./fn-kernel": "./src/fn-kernel.ts",
+    "./key-router-kernel": "./src/key-router-kernel.ts",
+    "./manipulation-kernel": "./src/manipulation-kernel.ts",
+    "./stack": "./src/stack.ts"
   },
   "types": "./src/index.ts",
   "files": [
@@ -17,12 +33,30 @@
     "test": "vitest run",
     "lint": "tsc --noEmit -p tsconfig.json"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@dyn-rt/reflect": "workspace:*",
+    "@dyn-rt/jsonpath": "workspace:*",
+    "@dyn-rt/manipulation": "workspace:*",
+    "@dyn-rt/metadatamodel": "workspace:*",
+    "@dyn-rt/markdown": "workspace:*",
+    "@dyn-rt/uri": "workspace:*",
+    "@dyn-rt/uri-matcher": "workspace:*",
+    "@dyn-rt/md-directive": "workspace:*",
+    "@dyn-rt/jupyter-protocol": "workspace:*",
+    "@dyn-rt/jupyter-server": "workspace:*",
+    "@dyn-rt/jupyter-client": "workspace:*",
+    "@dyn-rt/md-uri-router-kernel": "workspace:*",
+    "@dyn-rt/fn-kernel": "workspace:*",
+    "@dyn-rt/key-router-kernel": "workspace:*",
+    "@dyn-rt/manipulation-kernel": "workspace:*",
+    "@dyn-rt/stack": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^25.3.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.1",
-    "vitest": "^4.0.18"
+    "vitest": "^4.0.18",
+    "@dyn-rt/test-support": "workspace:*"
   },
   "license": "MIT",
   "author": "Declan Joseph <declan.obu@outlook.com>",
@@ -49,9 +83,125 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./reflect": {
+        "types": "./dist/reflect.d.ts",
+        "default": "./dist/reflect.js"
+      },
+      "./jsonpath": {
+        "types": "./dist/jsonpath.d.ts",
+        "default": "./dist/jsonpath.js"
+      },
+      "./manipulation": {
+        "types": "./dist/manipulation.d.ts",
+        "default": "./dist/manipulation.js"
+      },
+      "./metadatamodel": {
+        "types": "./dist/metadatamodel.d.ts",
+        "default": "./dist/metadatamodel.js"
+      },
+      "./markdown": {
+        "types": "./dist/markdown.d.ts",
+        "default": "./dist/markdown.js"
+      },
+      "./uri": {
+        "types": "./dist/uri.d.ts",
+        "default": "./dist/uri.js"
+      },
+      "./uri-matcher": {
+        "types": "./dist/uri-matcher.d.ts",
+        "default": "./dist/uri-matcher.js"
+      },
+      "./md-directive": {
+        "types": "./dist/md-directive.d.ts",
+        "default": "./dist/md-directive.js"
+      },
+      "./jupyter-protocol": {
+        "types": "./dist/jupyter-protocol.d.ts",
+        "default": "./dist/jupyter-protocol.js"
+      },
+      "./jupyter-server": {
+        "types": "./dist/jupyter-server.d.ts",
+        "default": "./dist/jupyter-server.js"
+      },
+      "./jupyter-client": {
+        "types": "./dist/jupyter-client.d.ts",
+        "default": "./dist/jupyter-client.js"
+      },
+      "./md-uri-router-kernel": {
+        "types": "./dist/md-uri-router-kernel.d.ts",
+        "default": "./dist/md-uri-router-kernel.js"
+      },
+      "./fn-kernel": {
+        "types": "./dist/fn-kernel.d.ts",
+        "default": "./dist/fn-kernel.js"
+      },
+      "./key-router-kernel": {
+        "types": "./dist/key-router-kernel.d.ts",
+        "default": "./dist/key-router-kernel.js"
+      },
+      "./manipulation-kernel": {
+        "types": "./dist/manipulation-kernel.d.ts",
+        "default": "./dist/manipulation-kernel.js"
+      },
+      "./stack": {
+        "types": "./dist/stack.d.ts",
+        "default": "./dist/stack.js"
       }
     },
     "types": "./dist/index.d.ts",
-    "main": "./dist/index.js"
+    "main": "./dist/index.js",
+    "typesVersions": {
+      "*": {
+        "reflect": [
+          "./dist/reflect.d.ts"
+        ],
+        "jsonpath": [
+          "./dist/jsonpath.d.ts"
+        ],
+        "manipulation": [
+          "./dist/manipulation.d.ts"
+        ],
+        "metadatamodel": [
+          "./dist/metadatamodel.d.ts"
+        ],
+        "markdown": [
+          "./dist/markdown.d.ts"
+        ],
+        "uri": [
+          "./dist/uri.d.ts"
+        ],
+        "uri-matcher": [
+          "./dist/uri-matcher.d.ts"
+        ],
+        "md-directive": [
+          "./dist/md-directive.d.ts"
+        ],
+        "jupyter-protocol": [
+          "./dist/jupyter-protocol.d.ts"
+        ],
+        "jupyter-server": [
+          "./dist/jupyter-server.d.ts"
+        ],
+        "jupyter-client": [
+          "./dist/jupyter-client.d.ts"
+        ],
+        "md-uri-router-kernel": [
+          "./dist/md-uri-router-kernel.d.ts"
+        ],
+        "fn-kernel": [
+          "./dist/fn-kernel.d.ts"
+        ],
+        "key-router-kernel": [
+          "./dist/key-router-kernel.d.ts"
+        ],
+        "manipulation-kernel": [
+          "./dist/manipulation-kernel.d.ts"
+        ],
+        "stack": [
+          "./dist/stack.d.ts"
+        ]
+      }
+    }
   }
 }
