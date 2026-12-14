@@ -1,27 +1,29 @@
 # Description — the metadata model (`metadatamodel` module)
 
 The metadata model describes the shape of source data (fields, groups, their
-properties) so the dynamic layer (`path`, `manipulation`, `schema`) can work
-with that data without knowing concrete types. It answers questions like
+properties) so the dynamic layer (`jsonpath`, `manipulation`, the runtime
+kernels) can work with that data without knowing concrete types. It answers
+questions like
 "which fields exist, in what order, with which column in which database
 table, and how do I get/set the value of field X in this data".
 
-Module: `libs/rust/metadatamodel` (crate `dyn-rt-metadatamodel`, facade
-`dyn_rt::metadatamodel`) and `libs/typescript/metadatamodel` (npm
-`@dyn-rt/metadatamodel`, re-exported as the `metadatamodel` namespace of the
-`@dyn-rt/dyn-rt` façade — the TS port still predates the 2.x changes below;
-Rust is the reference). One subdomain per directory, each with
-`domain.ts` / `application.ts` / `index.ts` (Rust: `domain.rs` /
-`application.rs`).
+Module: `libs/rust/metadatamodel` (crate `dyn-rt-metadatamodel`) and
+`libs/typescript/metadatamodel` (npm `@dyn-rt/metadatamodel`, re-exported as
+the `metadatamodel` namespace of the `@dyn-rt/dyn-rt` façade) — the two
+ports mirror each other module for module and share the same conformance
+tables. One subdomain per directory, each with domain / application / index
+(Rust: `src/<sub>/domain.rs` + `application.rs`; TS: `src/<sub>/domain.ts` +
+`application.ts` + `index.ts`). The model is **schema-free**: the former
+`schema` module (validation/conversion against a `Schema` object) was removed
+— conversion and validation are now driven by the runtime kernels (see
+`descriptions/runtime.md`), not by a central schema.
 
 ## The model is an entity-map tree, not a concrete struct
 
-In Rust the model is an `EntityMap` tree (ADR 0015; `shared::Value` is gone,
-ADR 0016) — extensible by construction: unknown properties are carried along
-untouched, and props may hold ANY reflected value (hook references with real
-functions included), so the model can grow new `<section>:<key>` property
-vocabularies without code changes. (The TS port still uses plain JS values;
-the EntityMap port is part of the planned 2.x TS mirror.)
+The model is an entity-map tree (Rust: `EntityMap` per ADR 0015/0016 —
+`shared::Value` is gone; TS: plain `Record<string, unknown>`) — extensible by
+construction: unknown properties are carried along untouched, so the model can
+grow new `<section>:<key>` property vocabularies without code changes.
 
 Structural rules:
 
@@ -200,9 +202,9 @@ exactly that):
 }
 ```
 
-Because the model is itself a reflected tree (`EntityMap`), it can be
-traversed with `path`/`manipulation` — e.g. `$.['group:fields'][0].Profile[0]`
-reaches the Profile group's props inside the model.
+Because the model is itself a plain tree, it can be traversed with
+`jsonpath`/`manipulation` — e.g. `$.['group:fields'][0].Profile[0]` reaches the
+Profile group's props inside the model.
 
 ## Path templates: `group:path_key`
 
@@ -438,9 +440,8 @@ get one column per value index (`'1.Skills'@0`, `'1.Skills'@1`, or
 to/from the positional `FlattenedTable` form (e.g. CSV).
 
 `unflattener.Unflattener` stages FROM a `RowTable`, reading cells by RowKey,
-and converts it back into a nested collection in a destination (attach a
-schema runtime to the destination's `DynObject` to guide creation/coercion),
-merging rows that share a primary-key signature into one instance
+and converts it back into a nested collection in a destination, merging rows
+that share a primary-key signature into one instance
 (`groupindex::Signature::generate_signature` over the row map).
 Flatten → unflatten round-trips the original collection (covered by a test in
 `tests/unflattener/main.rs`).

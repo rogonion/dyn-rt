@@ -10,3 +10,5 @@ dist/
 
 # Node
 node_modules/
+# pinned nushell binary downloaded by ./taskw / .\taskw.ps1
+.nushell/

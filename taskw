@@ -1,0 +1,79 @@
+#!/bin/sh
+# dyn-rt task wrapper (linux/macos, gradlew-style): ensures a nushell binary is
+# available and runs the repo-root tasks.nu with the given task arguments.
+#
+#   ./taskw <task>        e.g. ./taskw check   ./taskw rs test   ./taskw ts fmt-check
+#
+# Binary resolution order:
+#   1. $NU_BIN          — explicit override
+#   2. .nushell/nu     — previously downloaded pinned binary (gitignored)
+#   3. nu on PATH      — system install, if any
+#   4. download         — pinned NU_VERSION from GitHub releases into .nushell/
+#
+# Set TASKW_SKIP_EXEC=1 to only resolve/prepare the binary and print the command
+# without executing it.
+
+set -eu
+
+NU_VERSION="0.114.1"
+REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+NU_DIR="$REPO_ROOT/.nushell"
+TASKS="$REPO_ROOT/tasks.nu"
+
+resolve_nu() {
+  if [ -n "${NU_BIN:-}" ] && [ -x "$NU_BIN" ]; then
+    printf '%s' "$NU_BIN"
+    return 0
+  fi
+  if [ -x "$NU_DIR/nu" ]; then
+    printf '%s' "$NU_DIR/nu"
+    return 0
+  fi
+  if command -v nu >/dev/null 2>&1; then
+    command -v nu
+    return 0
+  fi
+  download_nu
+}
+
+download_nu() {
+  os="$(uname -s)"
+  arch="$(uname -m)"
+  case "$os" in
+    Darwin) target_os="apple-darwin" ;;
+    Linux)  target_os="unknown-linux-gnu" ;;
+    *) echo "taskw: unsupported OS: $os" >&2; exit 1 ;;
+  esac
+  case "$arch" in
+    x86_64|amd64) target_arch="x86_64" ;;
+    aarch64|arm64) target_arch="aarch64" ;;
+    *) echo "taskw: unsupported arch: $arch" >&2; exit 1 ;;
+  esac
+  target="${target_arch}-${target_os}"
+  asset="nu-${NU_VERSION}-${target}.tar.gz"
+  url="https://github.com/nushell/nushell/releases/download/${NU_VERSION}/${asset}"
+
+  echo "taskw: downloading nushell ${NU_VERSION} (${target}) -> ${NU_DIR}/" >&2
+  mkdir -p "$NU_DIR"
+  archive="$NU_DIR/$asset"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --retry 3 -o "$archive" "$url"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "$archive" "$url"
+  else
+    echo "taskw: need curl or wget to download nushell" >&2; exit 1
+  fi
+  tar -xzf "$archive" -C "$NU_DIR"
+  mv "$NU_DIR/nu-${NU_VERSION}-${target}/nu" "$NU_DIR/nu"
+  rm -rf "$archive" "$NU_DIR/nu-${NU_VERSION}-${target}"
+  chmod +x "$NU_DIR/nu"
+  printf '%s' "$NU_DIR/nu"
+}
+
+NU="$(resolve_nu)"
+CMD="$NU $TASKS $*"
+if [ "${TASKW_SKIP_EXEC:-0}" = "1" ]; then
+  echo "taskw: $CMD"
+  exit 0
+fi
+exec $NU "$TASKS" "$@"

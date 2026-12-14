@@ -47,10 +47,13 @@ misc/                     scratch notes, drawio MCP notes
 - Rust: cargo workspace at the repo root. `cargo test --workspace`,
   `cargo clippy --workspace --all-targets`, `cargo fmt --all`.
 - TypeScript: pnpm workspace. `pnpm -r test`, `pnpm -r build`.
-- No task runner ships in this repo (the former uv + poe setup was removed;
-  a nushell-based task setup is planned later): run cargo / pnpm commands
-  directly. Commit `Cargo.lock` and `pnpm-lock.yaml`.
-- Host needs only: cargo, node + pnpm.
+- Tasks run through nushell: `./taskw <task>` (linux/macos) or
+  `.\taskw.ps1 <task>` (windows) from the repo root — the wrapper auto-downloads
+  the pinned nushell binary into the gitignored `.nushell/` folder on first run,
+  then executes `tasks.nu`. Tasks: `rs test|lint|build|fmt|fmt-check`,
+  `ts test|lint|build|fmt|fmt-check`, `check` (full sweep). cargo runs with
+  `--offline` by convention. Commit `Cargo.lock` and `pnpm-lock.yaml`.
+- Host needs only: cargo, node + pnpm (nushell is fetched by the wrapper).
 
 ## Testing (ADR 0004)
 

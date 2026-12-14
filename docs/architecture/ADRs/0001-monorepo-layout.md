@@ -25,10 +25,11 @@ One repo, dual toolchains, four top-level code directories:
 
 Root tooling: cargo workspace (`apps/rust/*`, `libs/rust/*`, `packages/rust/*`)
 
-- pnpm workspace (`libs/typescript/*`, `packages/typescript/*`). No task
-  runner ships in the repo (the former uv + poe setup was removed; a
-  nushell-based task setup is planned later) — run cargo / pnpm directly.
-  `docs/architecture/` holds ADRs.
+- pnpm workspace (`libs/typescript/*`, `packages/typescript/*`,
+  `libs/typescript/runtime/*`). Tasks run through nushell via the root
+  `./taskw` / `.\taskw.ps1` wrappers (they auto-download the pinned nushell
+  into the gitignored `.nushell/` folder) executing `tasks.nu`; the former
+  uv + poe setup is gone. `docs/architecture/` holds ADRs.
 
 ## Consequences
 
