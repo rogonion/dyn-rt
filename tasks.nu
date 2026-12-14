@@ -33,6 +33,35 @@ def assert-clean-tree [] {
   }
 }
 
+# publish one crate, skipping it when that version is already on the registry
+# (makes `rs publish` resumable after a partial run)
+def rs-publish-one [c: string] {
+  let res = (do -i { cargo publish -p $c } | complete)
+  if $res.exit_code == 0 {
+    print $"published ($c)"
+  } else if ($res.stderr | str contains "already exists on crates.io index") {
+    print $"skip ($c) — version already published"
+  } else {
+    print $res.stderr
+    exit $res.exit_code
+  }
+}
+
+# publish one npm package (build first so dist/ is packed), skipping versions
+# already on the registry (resumable after a partial run)
+def ts-publish-one [p: string] {
+  pnpm --filter $p build
+  let res = (do -i { pnpm --filter $p publish --no-git-checks --access public } | complete)
+  if $res.exit_code == 0 {
+    print $"published ($p)"
+  } else if ($res.stderr | str contains "Cannot publish over previously published version") {
+    print $"skip ($p) — version already published"
+  } else {
+    print $res.stderr
+    exit $res.exit_code
+  }
+}
+
 # cargo publish / pnpm publish hit the network (no --offline here); order is
 # topological over the modules' dyn-rt deps so each registry dep exists by the
 # time its dependent is published; the facade goes last.
@@ -93,17 +122,17 @@ export def main [...args: string] {
     "ts fmt" => { pnpm exec prettier --write . }
     "ts fmt-check" => { pnpm exec prettier --check . }
     "rs publish-dry-run" => { for c in (rs-publish-order) { cargo publish -p $c --dry-run } }
-    "rs publish" => { assert-clean-tree; for c in (rs-publish-order) { cargo publish -p $c } }
+    "rs publish" => { assert-clean-tree; for c in (rs-publish-order) { rs-publish-one $c } }
     "ts publish-dry-run" => { for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public } }
-    "ts publish" => { assert-clean-tree; for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --no-git-checks --access public } }
+    "ts publish" => { assert-clean-tree; for p in (ts-publish-order) { ts-publish-one $p } }
     "publish-dry-run" => {
       for c in (rs-publish-order) { cargo publish -p $c --dry-run }
       for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public }
     }
     "publish" => {
       assert-clean-tree
-      for c in (rs-publish-order) { cargo publish -p $c }
-      for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --no-git-checks --access public }
+      for c in (rs-publish-order) { rs-publish-one $c }
+      for p in (ts-publish-order) { ts-publish-one $p }
     }
     _ => { print-usage }
   }
