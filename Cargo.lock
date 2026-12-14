@@ -279,6 +279,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
 
 [[package]]
+name = "dyn-rt"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-fn-kernel",
+ "dyn-rt-jsonpath",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-key-router-kernel",
+ "dyn-rt-manipulation",
+ "dyn-rt-manipulation-kernel",
+ "dyn-rt-md-directive",
+ "dyn-rt-md-uri-router-kernel",
+ "dyn-rt-metadatamodel",
+ "dyn-rt-reflect",
+ "dyn-rt-reflect-derive",
+ "dyn-rt-stack",
+ "dyn-rt-uri",
+ "dyn-rt-uri-matcher",
+]
+
+[[package]]
 name = "dyn-rt-comrak-markdown"
 version = "2.0.0"
 dependencies = [

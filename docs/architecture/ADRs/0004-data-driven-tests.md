@@ -49,8 +49,12 @@ expected ... ; got ...`). All cases are evaluated, then `finish()` panics
   3. Inline tests — only when the test is not data at all, and only with an
      explicit reason in a comment directly above the test.
 - Cross-language parity is achieved by mirroring the same case tables in each
-  language (same cases, same titles), not by sharing JSON files.
-  `tests/shared/` has been removed.
+  language (same cases, same titles); the old `tests/shared/` JSON vectors
+  were removed. Fixtures that must be byte-identical across languages (URI
+  parse trees, markdown documents, `.ipynb` notebooks, uri-matcher patterns)
+  live in the shared `libs/testdata/<area>/` directory and are loaded by both
+  ports (Rust `tests/common`, TS `@dyn-rt/test-support`), while in-code case
+  tables stay per-language.
 - When a runtime error is reported, FIRST add a case reproducing the scenario
   to the relevant table, then fix the code — the suite then pins both the old
   and the new behavior.
@@ -66,5 +70,6 @@ expected ... ; got ...`). All cases are evaluated, then `finish()` panics
   outputs directly in the language of the library.
 - Suites stay thin loops over tables; the harness lives once in
   `dyn-rt-test-support` (plus per-language equivalents).
-- Rust and TypeScript mirror the same tables case-for-case; parity is a
-  review-time check of the tables, not a shared file format.
+- Rust and TypeScript mirror the same case tables case-for-case; byte-level
+  fixtures come from the shared `libs/testdata/` directory, so parity is
+  checked against the same files, not by review.

@@ -1,0 +1,58 @@
+[package]
+name = "dyn-rt"
+description = "dyn-rt dynamic runtime (Rust facade): one crate, one cargo feature per module (ADR 0003/0007). Data-shape modules (reflect, jsonpath, manipulation, metadatamodel, uri, uri-matcher, markdown) plus the jupyter runtime (protocol, server, client, md-directive, md-uri-router-kernel, fn-kernel, key-router-kernel, manipulation-kernel, stack) under libs/rust/runtime (ADR 0018)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/dyn-rt"
+keywords = ["dynamic-runtime", "jsonpath", "reflection", "jupyter", "uri"]
+categories = ["data-structures", "parsing", "encoding"]
+
+[features]
+default = ["reflect", "jsonpath", "manipulation", "metadatamodel", "uri", "uri-matcher", "markdown"]
+# data-shape modules (libs/rust/<module>)
+reflect = ["dep:dyn-rt-reflect"]
+reflect-derive = ["dep:dyn-rt-reflect-derive"]
+jsonpath = ["dep:dyn-rt-jsonpath", "reflect"]
+manipulation = ["dep:dyn-rt-manipulation", "reflect", "jsonpath"]
+metadatamodel = ["dep:dyn-rt-metadatamodel", "manipulation"]
+uri = ["dep:dyn-rt-uri"]
+uri-matcher = ["dep:dyn-rt-uri-matcher", "uri"]
+markdown = ["dep:dyn-rt-comrak-markdown"]
+# jupyter runtime modules (libs/rust/runtime/<module>, ADR 0018)
+jupyter-protocol = ["dep:dyn-rt-jupyter-protocol", "reflect"]
+jupyter-server = ["dep:dyn-rt-jupyter-server", "jupyter-protocol"]
+jupyter-client = ["dep:dyn-rt-jupyter-client", "jupyter-server"]
+md-directive = ["dep:dyn-rt-md-directive", "markdown", "uri"]
+md-uri-router-kernel = ["dep:dyn-rt-md-uri-router-kernel", "md-directive", "uri-matcher", "jupyter-server"]
+fn-kernel = ["dep:dyn-rt-fn-kernel", "md-directive", "md-uri-router-kernel", "jupyter-server", "uri"]
+key-router-kernel = ["dep:dyn-rt-key-router-kernel", "md-uri-router-kernel", "jsonpath", "markdown"]
+manipulation-kernel = ["dep:dyn-rt-manipulation-kernel", "fn-kernel", "manipulation"]
+stack = [
+    "dep:dyn-rt-stack",
+    "jupyter-client",
+    "md-uri-router-kernel",
+    "fn-kernel",
+    "key-router-kernel",
+    "manipulation-kernel",
+]
+
+[dependencies]
+dyn-rt-reflect = { path = "../../../libs/rust/reflect", version = "2.0.0", optional = true }
+dyn-rt-reflect-derive = { path = "../../../libs/rust/reflect-derive", version = "2.0.0", optional = true }
+dyn-rt-jsonpath = { path = "../../../libs/rust/jsonpath", version = "2.0.0", optional = true }
+dyn-rt-manipulation = { path = "../../../libs/rust/manipulation", version = "2.0.0", optional = true }
+dyn-rt-metadatamodel = { path = "../../../libs/rust/metadatamodel", version = "2.0.0", optional = true }
+dyn-rt-uri = { path = "../../../libs/rust/uri", version = "2.0.0", optional = true }
+dyn-rt-uri-matcher = { path = "../../../libs/rust/uri-matcher", version = "2.0.0", optional = true }
+dyn-rt-comrak-markdown = { path = "../../../libs/rust/comrak-markdown", version = "2.0.0", optional = true }
+dyn-rt-jupyter-protocol = { path = "../../../libs/rust/runtime/jupyter-protocol", version = "2.0.0", optional = true }
+dyn-rt-jupyter-server = { path = "../../../libs/rust/runtime/jupyter-server", version = "2.0.0", optional = true }
+dyn-rt-jupyter-client = { path = "../../../libs/rust/runtime/jupyter-client", version = "2.0.0", optional = true }
+dyn-rt-md-directive = { path = "../../../libs/rust/runtime/md-directive", version = "2.0.0", optional = true }
+dyn-rt-md-uri-router-kernel = { path = "../../../libs/rust/runtime/md-uri-router-kernel", version = "2.0.0", optional = true }
+dyn-rt-fn-kernel = { path = "../../../libs/rust/runtime/fn-kernel", version = "2.0.0", optional = true }
+dyn-rt-key-router-kernel = { path = "../../../libs/rust/runtime/key-router-kernel", version = "2.0.0", optional = true }
+dyn-rt-manipulation-kernel = { path = "../../../libs/rust/runtime/manipulation-kernel", version = "2.0.0", optional = true }
+dyn-rt-stack = { path = "../../../libs/rust/runtime/stack", version = "2.0.0", optional = true }
