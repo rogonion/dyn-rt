@@ -49,11 +49,18 @@ def rs-publish-one [c: string] {
   }
 }
 
+# extra pnpm publish args: npm 2FA accounts need a one-time password per run —
+# set NPM_OTP in the environment when running ./taskw ts publish
+def ts-publish-args [] {
+  let otp = ($env | get -o NPM_OTP) | default ""
+  if $otp == "" { [] } else { ["--otp" $otp] }
+}
+
 # publish one npm package (build first so dist/ is packed), skipping versions
 # already on the registry (resumable after a partial run)
 def ts-publish-one [p: string] {
   pnpm --filter $p build
-  let res = (do -i { pnpm --filter $p publish --no-git-checks --access public } | complete)
+  let res = (do -i { pnpm --filter $p publish --no-git-checks --access public ...(ts-publish-args) } | complete)
   if $res.exit_code == 0 {
     print $"published ($p)"
   } else if ($res.stderr | str contains "Cannot publish over previously published version") {
@@ -125,11 +132,11 @@ export def main [...args: string] {
     "ts fmt-check" => { pnpm exec prettier --check . }
     "rs publish-dry-run" => { for c in (rs-publish-order) { cargo publish -p $c --dry-run } }
     "rs publish" => { assert-clean-tree; for c in (rs-publish-order) { rs-publish-one $c } }
-    "ts publish-dry-run" => { for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public } }
+    "ts publish-dry-run" => { for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public ...(ts-publish-args) } }
     "ts publish" => { assert-clean-tree; for p in (ts-publish-order) { ts-publish-one $p } }
     "publish-dry-run" => {
       for c in (rs-publish-order) { cargo publish -p $c --dry-run }
-      for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public }
+      for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public ...(ts-publish-args) }
     }
     "publish" => {
       assert-clean-tree

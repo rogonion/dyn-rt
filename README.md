@@ -58,9 +58,12 @@ stripping can erase, so `node file.ts` executes any source file directly.
 Relative imports use `.ts` extensions (`"rewriteRelativeImportExtensions"`
 rewrites them to `.js` in the emitted `dist` for publishing).
 
-## Status: WIP
+## Status: v2.0.0 released
 
-Actively under construction — the runtime is being built around a
-jupyter-protocol server whose code cells carry the metadata as markdown
-directives (ADRs 0018–0024). Layout, APIs, and crate boundaries are unstable
-and change frequently; nothing here is published yet.
+Version 2.0.0 is published: the Rust module crates (`dyn-rt-*`) and facade
+(`dyn-rt`) on crates.io, and the npm packages (`@dyn-rt/*` + `@dyn-rt/dyn-rt`)
+on the npm registry, released via the subdir-prefixed tags
+`packages/rust/v2.0.0` and `packages/typescript/v2.0.0`. The runtime is built
+around a jupyter-protocol server whose code cells carry metadata as markdown
+directives (ADRs 0018–0024). The v1 schema module is gone (superseded by
+ADR 0014/0016); APIs may still evolve in 2.x minors.
