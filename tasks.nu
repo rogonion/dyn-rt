@@ -41,6 +41,8 @@ def rs-publish-one [c: string] {
     print $"published ($c)"
   } else if ($res.stderr | str contains "already exists on crates.io index") {
     print $"skip ($c) — version already published"
+  } else if ($res.stderr | str contains "must be set to `true`") {
+    print $"skip ($c) — publish = false (dev-only crate)"
   } else {
     print $res.stderr
     exit $res.exit_code
