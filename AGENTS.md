@@ -50,8 +50,11 @@ misc/                     scratch notes, drawio MCP notes
 - Tasks run through nushell: `./taskw <task>` (linux/macos) or
   `.\taskw.ps1 <task>` (windows) from the repo root — the wrapper auto-downloads
   the pinned nushell binary into the gitignored `.nushell/` folder on first run,
-  then executes `tasks.nu`. Tasks: `rs test|lint|build|fmt|fmt-check`,
-  `ts test|lint|build|fmt|fmt-check`, `check` (full sweep). cargo runs with
+  then executes the root `tasks.nu`. Global tasks: `check` (full sweep),
+  `rs test|lint|build|fmt|fmt-check`, `ts test|lint|build|fmt|fmt-check`.
+  Every module dir has its own `tasks.nu`; the root dispatches to it by path:
+  `./taskw libs/rust/uri test`, `./taskw libs/typescript/runtime/fn-kernel check`
+  (module commands: `test|lint|build|fmt|fmt-check|check`). cargo runs with
   `--offline` by convention. Commit `Cargo.lock` and `pnpm-lock.yaml`.
 - Host needs only: cargo, node + pnpm (nushell is fetched by the wrapper).
 

@@ -76,4 +76,9 @@ if [ "${TASKW_SKIP_EXEC:-0}" = "1" ]; then
   echo "taskw: $CMD"
   exit 0
 fi
+# tasks.nu dispatches per-module tasks by path relative to the repo root, and
+# re-execs nu on leaf tasks.nu files — export the resolved binary for that.
+TASKW_NU="$NU"
+export TASKW_NU
+cd "$REPO_ROOT"
 exec $NU "$TASKS" "$@"

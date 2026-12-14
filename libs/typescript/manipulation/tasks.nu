@@ -1,0 +1,14 @@
+# Tasks for libs/typescript/manipulation (package @dyn-rt/manipulation). Run from the repo root:
+#   ./taskw libs/typescript/manipulation test        (or directly: nu libs/typescript/manipulation/tasks.nu test)
+# The root tasks.nu dispatches here when the first argument is this directory.
+export def main [...args: string] {
+  match ($args | str join " ") {
+    "test" => { pnpm --filter @dyn-rt/manipulation test }
+    "lint" => { pnpm --filter @dyn-rt/manipulation lint }
+    "build" => { pnpm --filter @dyn-rt/manipulation build }
+    "fmt" => { pnpm exec prettier --write libs/typescript/manipulation }
+    "fmt-check" => { pnpm exec prettier --check libs/typescript/manipulation }
+    "check" => { pnpm --filter @dyn-rt/manipulation test; pnpm --filter @dyn-rt/manipulation lint; pnpm --filter @dyn-rt/manipulation build; pnpm exec prettier --check libs/typescript/manipulation }
+    _ => { print "usage: ./taskw libs/typescript/manipulation test|lint|build|fmt|fmt-check|check" }
+  }
+}

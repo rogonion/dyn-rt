@@ -48,5 +48,9 @@ if ($env:TASKW_SKIP_EXEC -eq "1") {
   Write-Host "taskw: & $nu $TASKS $args"
   exit 0
 }
+# tasks.nu dispatches per-module tasks by path relative to the repo root, and
+# re-execs nu on leaf tasks.nu files — export the resolved binary for that.
+$env:TASKW_NU = $nu
+Set-Location $REPO_ROOT
 & $nu $TASKS @args
 exit $LASTEXITCODE

@@ -1,0 +1,14 @@
+# Tasks for libs/typescript/runtime/js-eval-kernel (package @dyn-rt/js-eval-kernel). Run from the repo root:
+#   ./taskw libs/typescript/runtime/js-eval-kernel test        (or directly: nu libs/typescript/runtime/js-eval-kernel/tasks.nu test)
+# The root tasks.nu dispatches here when the first argument is this directory.
+export def main [...args: string] {
+  match ($args | str join " ") {
+    "test" => { pnpm --filter @dyn-rt/js-eval-kernel test }
+    "lint" => { pnpm --filter @dyn-rt/js-eval-kernel lint }
+    "build" => { pnpm --filter @dyn-rt/js-eval-kernel build }
+    "fmt" => { pnpm exec prettier --write libs/typescript/runtime/js-eval-kernel }
+    "fmt-check" => { pnpm exec prettier --check libs/typescript/runtime/js-eval-kernel }
+    "check" => { pnpm --filter @dyn-rt/js-eval-kernel test; pnpm --filter @dyn-rt/js-eval-kernel lint; pnpm --filter @dyn-rt/js-eval-kernel build; pnpm exec prettier --check libs/typescript/runtime/js-eval-kernel }
+    _ => { print "usage: ./taskw libs/typescript/runtime/js-eval-kernel test|lint|build|fmt|fmt-check|check" }
+  }
+}
