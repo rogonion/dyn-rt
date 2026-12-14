@@ -20,29 +20,29 @@ dyn-rt = { version = "2.0.0", features = ["stack"] }   # opt into the runtime
 
 ### Data shape (default features)
 
-| Feature         | Module path            | What it provides                                                                                          |
-| --------------- | ---------------------- | --------------------------------------------------------------------------------------------------------- |
-| `reflect`       | `dyn_rt::reflect`      | Runtime reflection: `Reflect*` traits, `EntityMap`, `box_reflect`, kind routing, derive macros            |
-| `jsonpath`      | `dyn_rt::jsonpath`     | JSONPath AST + parse pipeline over any reflected tree, `PathRegistry`/`LineageIndex` ports + adapters     |
-| `manipulation`  | `dyn_rt::manipulation` | get / set / delete / for_each / are_equal at a JSONPath, `DynObject`                                      |
-| `metadatamodel` | `dyn_rt::metadatamodel`| The metadata model as an `EntityMap` tree with subdomains (core, address, rows, groupindex, …)          |
-| `uri`           | `dyn_rt::uri`          | RFC 3986 URI parse/render tree, percent-codec helpers, builder                                            |
-| `uri-matcher`   | `dyn_rt::uri_matcher`   | URI pattern compile/match (wildcards) over parsed URIs                                                    |
-| `markdown`      | `dyn_rt::markdown`     | Markdown (micromark + GFM via comrak) AST, parse/render, `ComrakParser` adapter                            |
+| Feature         | Module path             | What it provides                                                                                      |
+| --------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| `reflect`       | `dyn_rt::reflect`       | Runtime reflection: `Reflect*` traits, `EntityMap`, `box_reflect`, kind routing, derive macros        |
+| `jsonpath`      | `dyn_rt::jsonpath`      | JSONPath AST + parse pipeline over any reflected tree, `PathRegistry`/`LineageIndex` ports + adapters |
+| `manipulation`  | `dyn_rt::manipulation`  | get / set / delete / for_each / are_equal at a JSONPath, `DynObject`                                  |
+| `metadatamodel` | `dyn_rt::metadatamodel` | The metadata model as an `EntityMap` tree with subdomains (core, address, rows, groupindex, …)        |
+| `uri`           | `dyn_rt::uri`           | RFC 3986 URI parse/render tree, percent-codec helpers, builder                                        |
+| `uri-matcher`   | `dyn_rt::uri_matcher`   | URI pattern compile/match (wildcards) over parsed URIs                                                |
+| `markdown`      | `dyn_rt::markdown`      | Markdown (micromark + GFM via comrak) AST, parse/render, `ComrakParser` adapter                       |
 
 ### Jupyter runtime (opt-in, ADR 0018)
 
-| Feature               | Module path                            | What it provides                                                              |
-| --------------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
-| `jupyter-protocol`    | `dyn_rt::jupyter_protocol`             | nbformat v4 + wire-message domain/application                                  |
-| `jupyter-server`      | `dyn_rt::jupyter_server`               | `Server` port + `DefaultJupyterServer` (in-process) adapter                     |
-| `jupyter-client`      | `dyn_rt::jupyter_client`               | `Client` port + `DefaultJupyterClient` with `InProcessTransport`               |
-| `md-directive`        | `dyn_rt::md_directive`                  | Markdown directives: code block + URI tag extraction, `Directives` collector  |
-| `md-uri-router-kernel`| `dyn_rt::md_uri_router_kernel`         | Middleware kernel: URI-pattern routing of stamped cells, `UriKernelRegistry`    |
-| `fn-kernel`           | `dyn_rt::fn_kernel`                    | Endpoint kernel executing a shareable `FnRegistry` (`DefaultFnRegistry`)        |
-| `key-router-kernel`   | `dyn_rt::key_router_kernel`            | Endpoint kernel routing by lookup key (jsonpath, …) via `LookupRegistry`        |
-| `manipulation-kernel` | `dyn_rt::manipulation_kernel`          | Registers get/set/delete fns into an `FnRegistry` (built on `fn-kernel`)       |
-| `stack`               | `dyn_rt::stack`                        | `compose_default_stack()` / `StackBuilder`: server + client + all kernels wired |
+| Feature                | Module path                    | What it provides                                                                |
+| ---------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
+| `jupyter-protocol`     | `dyn_rt::jupyter_protocol`     | nbformat v4 + wire-message domain/application                                   |
+| `jupyter-server`       | `dyn_rt::jupyter_server`       | `Server` port + `DefaultJupyterServer` (in-process) adapter                     |
+| `jupyter-client`       | `dyn_rt::jupyter_client`       | `Client` port + `DefaultJupyterClient` with `InProcessTransport`                |
+| `md-directive`         | `dyn_rt::md_directive`         | Markdown directives: code block + URI tag extraction, `Directives` collector    |
+| `md-uri-router-kernel` | `dyn_rt::md_uri_router_kernel` | Middleware kernel: URI-pattern routing of stamped cells, `UriKernelRegistry`    |
+| `fn-kernel`            | `dyn_rt::fn_kernel`            | Endpoint kernel executing a shareable `FnRegistry` (`DefaultFnRegistry`)        |
+| `key-router-kernel`    | `dyn_rt::key_router_kernel`    | Endpoint kernel routing by lookup key (jsonpath, …) via `LookupRegistry`        |
+| `manipulation-kernel`  | `dyn_rt::manipulation_kernel`  | Registers get/set/delete fns into an `FnRegistry` (built on `fn-kernel`)        |
+| `stack`                | `dyn_rt::stack`                | `compose_default_stack()` / `StackBuilder`: server + client + all kernels wired |
 
 `reflect-derive` is also available standalone for the proc macros alone.
 
