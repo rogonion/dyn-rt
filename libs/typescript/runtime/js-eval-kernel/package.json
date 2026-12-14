@@ -1,0 +1,66 @@
+{
+  "name": "@dyn-rt/js-eval-kernel",
+  "version": "1.0.0",
+  "description": "dyn-rt js-eval-kernel: endpoint kernel evaluating plain-JS directive bodies (dynrt://js-eval/run, js fence) via eval in the current program context — full-trust, not a sandbox",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dyn-rt/jupyter-protocol": "workspace:*",
+    "@dyn-rt/jupyter-server": "workspace:*",
+    "@dyn-rt/md-directive": "workspace:*",
+    "@dyn-rt/reflect": "workspace:*",
+    "@dyn-rt/uri": "workspace:*"
+  },
+  "devDependencies": {
+    "@dyn-rt/jupyter-client": "workspace:*",
+    "@dyn-rt/md-uri-router-kernel": "workspace:*",
+    "@dyn-rt/test-support": "workspace:*",
+    "@types/node": "^25.3.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^4.0.18"
+  },
+  "license": "MIT",
+  "author": "Declan Joseph <declan.obu@outlook.com>",
+  "keywords": [
+    "dyn-rt",
+    "jupyter",
+    "kernel",
+    "js-eval-kernel",
+    "eval",
+    "directive",
+    "uri"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rogonion/dyn-rt.git",
+    "directory": "libs/typescript/runtime/js-eval-kernel"
+  },
+  "bugs": {
+    "url": "https://github.com/rogonion/dyn-rt/issues"
+  },
+  "homepage": "https://github.com/rogonion/dyn-rt",
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts",
+    "main": "./dist/index.js"
+  }
+}
