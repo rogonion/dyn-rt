@@ -4,13 +4,45 @@
 Instead of compiling against a fixed schema, a program explores and
 manipulates the data it already has — a language's own built-in types and
 user-defined structs/classes alike — as one uniform, arbitrarily deep tree:
-paths find values, reflection reads and clones them, schemas describe and
-reshape them, all on the fly. On top of that shape layer sits compute at
-runtime: documents themselves carry instructions that kernels resolve and
-execute when the document runs, so data and behavior travel together.
+paths find values, reflection reads and clones them, the metadata model
+describes them, all on the fly. On top of that shape layer sits compute at
+runtime: documents themselves carry instructions (markdown directives in
+code cells) that kernels resolve and execute when the document runs, so data
+and behavior travel together.
 
 Rust first, with a TypeScript mirror of the same ideas. The repo is a set of
 small library crates/packages; each one is documented by its own README.
+
+## Layout
+
+```
+libs/<lang>/<module>/          one crate (Rust) / workspace package (TS) per module
+libs/<lang>/runtime/<kernel>/  the jupyter-protocol runtime (server, client, kernels)
+packages/<lang>/               publishable façades (TS: @dyn-rt/dyn-rt subpath exports)
+libs/testdata/                 shared conformance fixtures consumed by BOTH ports
+docs/architecture/             ADRs + descriptions
+```
+
+Shape layer: `reflect`, `jsonpath`, `manipulation`, `metadatamodel`, `uri`,
+`uri-matcher`, `markdown`. Runtime (ADR 0018+): `jupyter-protocol`,
+`jupyter-server`, `jupyter-client`, `md-directive`, `md-uri-router-kernel`,
+`fn-kernel`, `key-router-kernel`, `manipulation-kernel`, `stack` (TS also has
+`js-eval-kernel`). See `docs/architecture/descriptions/runtime.md`.
+
+## Tasks
+
+Run from the repo root through the nushell wrapper (auto-downloads the pinned
+nushell into the gitignored `.nushell/` on first run):
+
+```sh
+./taskw check                                  # full sweep: rs + ts test/lint/build/fmt-check
+./taskw rs test                                # rust workspace
+./taskw ts test                                # all TS packages
+./taskw libs/rust/uri test                     # one module (any dir with a tasks.nu)
+./taskw libs/typescript/runtime/fn-kernel check # module commands: test|lint|build|fmt|fmt-check|check
+```
+
+Windows: `.\taskw.ps1 <task>`. Host needs only cargo, node + pnpm.
 
 ## TypeScript conventions
 
@@ -23,7 +55,7 @@ rewrites them to `.js` in the emitted `dist` for publishing).
 
 ## Status: WIP
 
-Actively under construction — the runtime is currently being pivoted around a
+Actively under construction — the runtime is being built around a
 jupyter-protocol server whose code cells carry the metadata as markdown
-directives. Layout, APIs, and crate boundaries are unstable and change
-frequently; nothing here is published yet.
+directives (ADRs 0018–0024). Layout, APIs, and crate boundaries are unstable
+and change frequently; nothing here is published yet.
