@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write libs/typescript/runtime/md-directive }
     "fmt-check" => { pnpm exec prettier --check libs/typescript/runtime/md-directive }
     "check" => { pnpm --filter @dyn-rt/md-directive test; pnpm --filter @dyn-rt/md-directive lint; pnpm --filter @dyn-rt/md-directive build; pnpm exec prettier --check libs/typescript/runtime/md-directive }
-    _ => { print "usage: ./taskw libs/typescript/runtime/md-directive test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/md-directive build; pnpm --filter @dyn-rt/md-directive publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/md-directive build; pnpm --filter @dyn-rt/md-directive publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/typescript/runtime/md-directive test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

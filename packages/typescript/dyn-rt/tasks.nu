@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write packages/typescript/dyn-rt }
     "fmt-check" => { pnpm exec prettier --check packages/typescript/dyn-rt }
     "check" => { pnpm --filter @dyn-rt/dyn-rt test; pnpm --filter @dyn-rt/dyn-rt lint; pnpm --filter @dyn-rt/dyn-rt build; pnpm exec prettier --check packages/typescript/dyn-rt }
-    _ => { print "usage: ./taskw packages/typescript/dyn-rt test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/dyn-rt build; pnpm --filter @dyn-rt/dyn-rt publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/dyn-rt build; pnpm --filter @dyn-rt/dyn-rt publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw packages/typescript/dyn-rt test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

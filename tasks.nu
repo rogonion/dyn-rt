@@ -15,8 +15,47 @@ def print-usage [] {
   print "  check                                  full sweep (rs + ts, test/lint/build/fmt-check)"
   print "  rs test | rs lint | rs build | rs fmt | rs fmt-check"
   print "  ts test | ts lint | ts build | ts fmt | ts fmt-check"
+  print "  rs publish-dry-run | rs publish       crates in dependency order (facade dyn-rt last)"
+  print "  ts publish-dry-run | ts publish       npm packages in dependency order (facade @dyn-rt/dyn-rt last)"
+  print "  publish-dry-run | publish             both ecosystems, in order"
   print "  <module-dir> <command>                 per-module: e.g. libs/rust/uri test"
-  print "    (any dir with a tasks.nu; commands: test|lint|build|fmt|fmt-check|check)"
+  print "    (any dir with a tasks.nu; commands: test|lint|build|fmt|fmt-check|check|publish-dry-run|publish)"
+  print "  publish needs a clean tree, CARGO_REGISTRY_TOKEN / NPM_TOKEN in env, and"
+  print "  dependencies already on the registry (publish-dry-run of later crates assumes earlier ones exist)"
+}
+
+# refuse to publish from a dirty tree
+def assert-clean-tree [] {
+  let dirty = (^git status --porcelain | str trim)
+  if not ($dirty | is-empty) {
+    print "error: working tree is dirty — commit or stash before publishing"
+    exit 1
+  }
+}
+
+# cargo publish / pnpm publish hit the network (no --offline here); order is
+# topological over the modules' dyn-rt deps so each registry dep exists by the
+# time its dependent is published; the facade goes last.
+def rs-publish-order [] {
+  [
+    dyn-rt-reflect-derive dyn-rt-reflect dyn-rt-uri dyn-rt-comrak-markdown
+    dyn-rt-jsonpath dyn-rt-manipulation dyn-rt-uri-matcher dyn-rt-metadatamodel
+    dyn-rt-test-support dyn-rt-jupyter-protocol dyn-rt-jupyter-server
+    dyn-rt-md-directive dyn-rt-jupyter-client dyn-rt-md-uri-router-kernel
+    dyn-rt-fn-kernel dyn-rt-key-router-kernel dyn-rt-manipulation-kernel
+    dyn-rt-stack dyn-rt
+  ]
+}
+
+def ts-publish-order [] {
+  [
+    "@dyn-rt/test-support" "@dyn-rt/reflect" "@dyn-rt/jsonpath" "@dyn-rt/manipulation"
+    "@dyn-rt/metadatamodel" "@dyn-rt/markdown" "@dyn-rt/uri" "@dyn-rt/uri-matcher"
+    "@dyn-rt/md-directive" "@dyn-rt/jupyter-protocol" "@dyn-rt/jupyter-server"
+    "@dyn-rt/jupyter-client" "@dyn-rt/md-uri-router-kernel" "@dyn-rt/fn-kernel"
+    "@dyn-rt/key-router-kernel" "@dyn-rt/manipulation-kernel" "@dyn-rt/stack"
+    "@dyn-rt/js-eval-kernel" "@dyn-rt/dyn-rt"
+  ]
 }
 
 export def main [...args: string] {
@@ -53,6 +92,19 @@ export def main [...args: string] {
     "ts build" => { pnpm -r build }
     "ts fmt" => { pnpm exec prettier --write . }
     "ts fmt-check" => { pnpm exec prettier --check . }
+    "rs publish-dry-run" => { for c in (rs-publish-order) { cargo publish -p $c --dry-run } }
+    "rs publish" => { assert-clean-tree; for c in (rs-publish-order) { cargo publish -p $c } }
+    "ts publish-dry-run" => { for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public } }
+    "ts publish" => { assert-clean-tree; for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --no-git-checks --access public } }
+    "publish-dry-run" => {
+      for c in (rs-publish-order) { cargo publish -p $c --dry-run }
+      for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --dry-run --no-git-checks --access public }
+    }
+    "publish" => {
+      assert-clean-tree
+      for c in (rs-publish-order) { cargo publish -p $c }
+      for p in (ts-publish-order) { pnpm --filter $p build; pnpm --filter $p publish --no-git-checks --access public }
+    }
     _ => { print-usage }
   }
 }

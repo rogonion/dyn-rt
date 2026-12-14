@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-comrak-markdown }
     "fmt-check" => { cargo fmt -p dyn-rt-comrak-markdown -- --check }
     "check" => { cargo test -p dyn-rt-comrak-markdown --offline; cargo clippy -p dyn-rt-comrak-markdown --all-targets --offline; cargo fmt -p dyn-rt-comrak-markdown -- --check }
-    _ => { print "usage: ./taskw libs/rust/comrak-markdown test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-comrak-markdown --dry-run }
+    "publish" => { cargo publish -p dyn-rt-comrak-markdown }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/comrak-markdown test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

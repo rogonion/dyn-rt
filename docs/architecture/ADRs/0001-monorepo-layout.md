@@ -36,8 +36,13 @@ Root tooling: cargo workspace (`libs/rust/*`, `packages/rust/*`)
   (`./taskw check`, `./taskw rs test`, `./taskw ts build`, …); every module dir
   has its own `tasks.nu`, dispatched by path from the root —
   `./taskw libs/rust/uri test`, `./taskw libs/typescript/runtime/fn-kernel check`
-  (module commands: `test|lint|build|fmt|fmt-check|check`; cargo runs with
-  `--offline` by convention). `docs/architecture/` holds ADRs.
+  (module commands: `test|lint|build|fmt|fmt-check|check|publish-dry-run|publish`;
+  cargo runs with `--offline` by convention except for publish, which needs
+  the network). Root publish sweeps: `./taskw rs publish`, `./taskw ts publish`,
+  `./taskw publish` — each publishes every module crate/package in dependency
+  order (facade last) and refuses a dirty tree; tokens come from
+  `CARGO_REGISTRY_TOKEN` / `NPM_TOKEN` in the environment.
+  `docs/architecture/` holds ADRs.
 
 ## Consequences
 

@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-md-uri-router-kernel }
     "fmt-check" => { cargo fmt -p dyn-rt-md-uri-router-kernel -- --check }
     "check" => { cargo test -p dyn-rt-md-uri-router-kernel --offline; cargo clippy -p dyn-rt-md-uri-router-kernel --all-targets --offline; cargo fmt -p dyn-rt-md-uri-router-kernel -- --check }
-    _ => { print "usage: ./taskw libs/rust/runtime/md-uri-router-kernel test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-md-uri-router-kernel --dry-run }
+    "publish" => { cargo publish -p dyn-rt-md-uri-router-kernel }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/runtime/md-uri-router-kernel test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

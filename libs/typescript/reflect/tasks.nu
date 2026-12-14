@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write libs/typescript/reflect }
     "fmt-check" => { pnpm exec prettier --check libs/typescript/reflect }
     "check" => { pnpm --filter @dyn-rt/reflect test; pnpm --filter @dyn-rt/reflect lint; pnpm --filter @dyn-rt/reflect build; pnpm exec prettier --check libs/typescript/reflect }
-    _ => { print "usage: ./taskw libs/typescript/reflect test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/reflect build; pnpm --filter @dyn-rt/reflect publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/reflect build; pnpm --filter @dyn-rt/reflect publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/typescript/reflect test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

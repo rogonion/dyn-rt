@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write libs/typescript/markdown }
     "fmt-check" => { pnpm exec prettier --check libs/typescript/markdown }
     "check" => { pnpm --filter @dyn-rt/markdown test; pnpm --filter @dyn-rt/markdown lint; pnpm --filter @dyn-rt/markdown build; pnpm exec prettier --check libs/typescript/markdown }
-    _ => { print "usage: ./taskw libs/typescript/markdown test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/markdown build; pnpm --filter @dyn-rt/markdown publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/markdown build; pnpm --filter @dyn-rt/markdown publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/typescript/markdown test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

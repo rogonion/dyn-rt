@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-uri-matcher }
     "fmt-check" => { cargo fmt -p dyn-rt-uri-matcher -- --check }
     "check" => { cargo test -p dyn-rt-uri-matcher --offline; cargo clippy -p dyn-rt-uri-matcher --all-targets --offline; cargo fmt -p dyn-rt-uri-matcher -- --check }
-    _ => { print "usage: ./taskw libs/rust/uri-matcher test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-uri-matcher --dry-run }
+    "publish" => { cargo publish -p dyn-rt-uri-matcher }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/uri-matcher test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

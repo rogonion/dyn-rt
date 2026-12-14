@@ -39,8 +39,13 @@ nushell into the gitignored `.nushell/` on first run):
 ./taskw rs test                                # rust workspace
 ./taskw ts test                                # all TS packages
 ./taskw libs/rust/uri test                     # one module (any dir with a tasks.nu)
-./taskw libs/typescript/runtime/fn-kernel check # module commands: test|lint|build|fmt|fmt-check|check
+./taskw libs/typescript/runtime/fn-kernel check # module commands: test|lint|build|fmt|fmt-check|check|publish-dry-run|publish
+./taskw rs publish                             # all crates in dependency order (facade dyn-rt last)
+./taskw ts publish                             # all npm packages in order (facade @dyn-rt/dyn-rt last)
 ```
+
+Publishing runs from a clean tree with `CARGO_REGISTRY_TOKEN` / `NPM_TOKEN` in
+the environment; `publish-dry-run` variants verify packaging without uploading.
 
 Windows: `.\taskw.ps1 <task>`. Host needs only cargo, node + pnpm.
 

@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-manipulation-kernel }
     "fmt-check" => { cargo fmt -p dyn-rt-manipulation-kernel -- --check }
     "check" => { cargo test -p dyn-rt-manipulation-kernel --offline; cargo clippy -p dyn-rt-manipulation-kernel --all-targets --offline; cargo fmt -p dyn-rt-manipulation-kernel -- --check }
-    _ => { print "usage: ./taskw libs/rust/runtime/manipulation-kernel test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-manipulation-kernel --dry-run }
+    "publish" => { cargo publish -p dyn-rt-manipulation-kernel }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/runtime/manipulation-kernel test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

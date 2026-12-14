@@ -14,15 +14,21 @@ tree-shaking.
 
 ## Decision
 
-- Rust: one publishable crate `dyn-rt` in `packages/rust/dyn-rt/` that
-  re-exports the lib crates as modules (`dyn_rt::json`, `dyn_rt::metadatamodel`),
-  with cargo features `json` (default) and `metadatamodel` selecting what
-  compiles. Internal layer crates (`dyn-rt-json-domain`, ...) stay in `libs/`.
-- TypeScript: one npm package under `packages/typescript/` exposing subpath
-  exports (`@dyn-rt/.../json`, `@dyn-rt/.../metadatamodel`) as pure ESM so
-  bundlers tree-shake unused contexts.
-- `packages/` is the only publishable surface; `libs/` crates are internal
-  (not published on their own).
+- Rust: every module is its own crate `dyn-rt-<module>` in `libs/rust/<module>/`
+  (and `libs/rust/runtime/<module>/`), and each is published to crates.io; the
+  facade crate `dyn-rt` in `packages/rust/dyn-rt/` re-exports them as modules
+  (`dyn_rt::jsonpath`, `dyn_rt::metadatamodel`, ...) behind one cargo feature
+  per module (default = the data-shape set), so dependents only compile what
+  they use. The facade depends on the module crates by version, so publish
+  order matters: modules first, facade last (`./taskw rs publish` runs the
+  topological order in the root `tasks.nu`).
+- TypeScript: every module is its own npm package `@dyn-rt/<module>` under
+  `libs/typescript/<module>/` (and `libs/typescript/runtime/<module>/`), pure
+  ESM so bundlers tree-shake unused modules; the facade package
+  `@dyn-rt/dyn-rt` in `packages/typescript/dyn-rt/` exposes them as subpath
+  exports. Same publish order: `./taskw ts publish`.
+- `packages/` holds the ecosystem entry-point facade; the `libs/` module
+  crates/packages are published as its (versioned) dependencies.
 
 ## Consequences
 

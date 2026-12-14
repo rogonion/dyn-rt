@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-metadatamodel }
     "fmt-check" => { cargo fmt -p dyn-rt-metadatamodel -- --check }
     "check" => { cargo test -p dyn-rt-metadatamodel --offline; cargo clippy -p dyn-rt-metadatamodel --all-targets --offline; cargo fmt -p dyn-rt-metadatamodel -- --check }
-    _ => { print "usage: ./taskw libs/rust/metadatamodel test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-metadatamodel --dry-run }
+    "publish" => { cargo publish -p dyn-rt-metadatamodel }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/metadatamodel test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

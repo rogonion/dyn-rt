@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write libs/typescript/runtime/jupyter-server }
     "fmt-check" => { pnpm exec prettier --check libs/typescript/runtime/jupyter-server }
     "check" => { pnpm --filter @dyn-rt/jupyter-server test; pnpm --filter @dyn-rt/jupyter-server lint; pnpm --filter @dyn-rt/jupyter-server build; pnpm exec prettier --check libs/typescript/runtime/jupyter-server }
-    _ => { print "usage: ./taskw libs/typescript/runtime/jupyter-server test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/jupyter-server build; pnpm --filter @dyn-rt/jupyter-server publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/jupyter-server build; pnpm --filter @dyn-rt/jupyter-server publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/typescript/runtime/jupyter-server test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

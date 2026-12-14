@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-jupyter-protocol }
     "fmt-check" => { cargo fmt -p dyn-rt-jupyter-protocol -- --check }
     "check" => { cargo test -p dyn-rt-jupyter-protocol --offline; cargo clippy -p dyn-rt-jupyter-protocol --all-targets --offline; cargo fmt -p dyn-rt-jupyter-protocol -- --check }
-    _ => { print "usage: ./taskw libs/rust/runtime/jupyter-protocol test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-jupyter-protocol --dry-run }
+    "publish" => { cargo publish -p dyn-rt-jupyter-protocol }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/runtime/jupyter-protocol test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

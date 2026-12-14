@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write libs/typescript/runtime/fn-kernel }
     "fmt-check" => { pnpm exec prettier --check libs/typescript/runtime/fn-kernel }
     "check" => { pnpm --filter @dyn-rt/fn-kernel test; pnpm --filter @dyn-rt/fn-kernel lint; pnpm --filter @dyn-rt/fn-kernel build; pnpm exec prettier --check libs/typescript/runtime/fn-kernel }
-    _ => { print "usage: ./taskw libs/typescript/runtime/fn-kernel test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/fn-kernel build; pnpm --filter @dyn-rt/fn-kernel publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/fn-kernel build; pnpm --filter @dyn-rt/fn-kernel publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/typescript/runtime/fn-kernel test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

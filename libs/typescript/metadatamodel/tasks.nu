@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { pnpm exec prettier --write libs/typescript/metadatamodel }
     "fmt-check" => { pnpm exec prettier --check libs/typescript/metadatamodel }
     "check" => { pnpm --filter @dyn-rt/metadatamodel test; pnpm --filter @dyn-rt/metadatamodel lint; pnpm --filter @dyn-rt/metadatamodel build; pnpm exec prettier --check libs/typescript/metadatamodel }
-    _ => { print "usage: ./taskw libs/typescript/metadatamodel test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { pnpm --filter @dyn-rt/metadatamodel build; pnpm --filter @dyn-rt/metadatamodel publish --dry-run --no-git-checks --access public }
+    "publish" => { pnpm --filter @dyn-rt/metadatamodel build; pnpm --filter @dyn-rt/metadatamodel publish --no-git-checks --access public }  # needs NPM_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/typescript/metadatamodel test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

@@ -10,6 +10,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt }
     "fmt-check" => { cargo fmt -p dyn-rt -- --check }
     "check" => { cargo test -p dyn-rt --offline; cargo test -p dyn-rt --offline --all-features; cargo clippy -p dyn-rt --all-targets --all-features --offline; cargo fmt -p dyn-rt -- --check }
-    _ => { print "usage: ./taskw packages/rust/dyn-rt test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt --dry-run }
+    "publish" => { cargo publish -p dyn-rt }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw packages/rust/dyn-rt test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }

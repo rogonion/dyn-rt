@@ -9,6 +9,8 @@ export def main [...args: string] {
     "fmt" => { cargo fmt -p dyn-rt-reflect-derive }
     "fmt-check" => { cargo fmt -p dyn-rt-reflect-derive -- --check }
     "check" => { cargo test -p dyn-rt-reflect-derive --offline; cargo clippy -p dyn-rt-reflect-derive --all-targets --offline; cargo fmt -p dyn-rt-reflect-derive -- --check }
-    _ => { print "usage: ./taskw libs/rust/reflect-derive test|lint|build|fmt|fmt-check|check" }
+    "publish-dry-run" => { cargo publish -p dyn-rt-reflect-derive --dry-run }
+    "publish" => { cargo publish -p dyn-rt-reflect-derive }  # needs CARGO_REGISTRY_TOKEN; deps must already be published
+    _ => { print "usage: ./taskw libs/rust/reflect-derive test|lint|build|fmt|fmt-check|check|publish-dry-run|publish" }
   }
 }
