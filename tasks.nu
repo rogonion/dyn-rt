@@ -87,7 +87,7 @@ def rs-publish-order [] {
 
 def ts-publish-order [] {
   [
-    "@dyn-rt/test-support" "@dyn-rt/reflect" "@dyn-rt/jsonpath" "@dyn-rt/manipulation"
+    "@dyn-rt/reflect" "@dyn-rt/jsonpath" "@dyn-rt/manipulation"
     "@dyn-rt/metadatamodel" "@dyn-rt/markdown" "@dyn-rt/uri" "@dyn-rt/uri-matcher"
     "@dyn-rt/md-directive" "@dyn-rt/jupyter-protocol" "@dyn-rt/jupyter-server"
     "@dyn-rt/jupyter-client" "@dyn-rt/md-uri-router-kernel" "@dyn-rt/fn-kernel"
