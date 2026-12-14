@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/dyn-rt",
   "version": "1.0.0",
-  "description": "dyn-rt dynamic runtime \u2014 single publishable TypeScript package facading the libs/typescript modules via subpath exports (ADR 0003): reflect, jsonpath, manipulation, metadatamodel, markdown, uri, uri-matcher, md-directive, jupyter-protocol, jupyter-server, jupyter-client, md-uri-router-kernel, fn-kernel, key-router-kernel, manipulation-kernel, stack.",
+  "description": "dyn-rt dynamic runtime \u2014 single publishable TypeScript package facading the libs/typescript modules via subpath exports (ADR 0003): reflect, jsonpath, manipulation, metadatamodel, markdown, uri, uri-matcher, md-directive, jupyter-protocol, jupyter-server, jupyter-client, md-uri-router-kernel, fn-kernel, key-router-kernel, manipulation-kernel, js-eval-kernel, stack.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -20,7 +20,8 @@
     "./fn-kernel": "./src/fn-kernel.ts",
     "./key-router-kernel": "./src/key-router-kernel.ts",
     "./manipulation-kernel": "./src/manipulation-kernel.ts",
-    "./stack": "./src/stack.ts"
+    "./stack": "./src/stack.ts",
+    "./js-eval-kernel": "./src/js-eval-kernel.ts"
   },
   "types": "./src/index.ts",
   "files": [
@@ -49,7 +50,8 @@
     "@dyn-rt/fn-kernel": "workspace:*",
     "@dyn-rt/key-router-kernel": "workspace:*",
     "@dyn-rt/manipulation-kernel": "workspace:*",
-    "@dyn-rt/stack": "workspace:*"
+    "@dyn-rt/stack": "workspace:*",
+    "@dyn-rt/js-eval-kernel": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^25.3.0",
@@ -147,6 +149,10 @@
       "./stack": {
         "types": "./dist/stack.d.ts",
         "default": "./dist/stack.js"
+      },
+      "./js-eval-kernel": {
+        "types": "./dist/js-eval-kernel.d.ts",
+        "default": "./dist/js-eval-kernel.js"
       }
     },
     "types": "./dist/index.d.ts",
@@ -200,6 +206,9 @@
         ],
         "stack": [
           "./dist/stack.d.ts"
+        ],
+        "js-eval-kernel": [
+          "./dist/js-eval-kernel.d.ts"
         ]
       }
     }

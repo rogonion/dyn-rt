@@ -19,3 +19,4 @@ export * as fn_kernel from "@dyn-rt/fn-kernel";
 export * as key_router_kernel from "@dyn-rt/key-router-kernel";
 export * as manipulation_kernel from "@dyn-rt/manipulation-kernel";
 export * as stack from "@dyn-rt/stack";
+export * as js_eval_kernel from "@dyn-rt/js-eval-kernel";

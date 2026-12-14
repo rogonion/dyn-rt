@@ -30,6 +30,7 @@ const cases: FacadeCase[] = [
   { testTitle: "key-router-kernel", subpath: "key-router-kernel", namespace: "key_router_kernel", knownExport: "KeyRegistry" },
   { testTitle: "manipulation-kernel", subpath: "manipulation-kernel", namespace: "manipulation_kernel", knownExport: "registerManipulation" },
   { testTitle: "stack", subpath: "stack", namespace: "stack", knownExport: "composeDefaultStack" },
+  { testTitle: "js-eval-kernel", subpath: "js-eval-kernel", namespace: "js_eval_kernel", knownExport: "DefaultJsEvalKernel" },
 ];
 
 test("facade subpath + namespace exports (ADR 0003)", async () => {

@@ -591,6 +591,9 @@ importers:
       '@dyn-rt/fn-kernel':
         specifier: workspace:*
         version: link:../../../libs/typescript/runtime/fn-kernel
+      '@dyn-rt/js-eval-kernel':
+        specifier: workspace:*
+        version: link:../../../libs/typescript/runtime/js-eval-kernel
       '@dyn-rt/jsonpath':
         specifier: workspace:*
         version: link:../../../libs/typescript/jsonpath

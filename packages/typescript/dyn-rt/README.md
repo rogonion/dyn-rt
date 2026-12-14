@@ -19,7 +19,7 @@ Modules (subpath `@dyn-rt/dyn-rt/<module>` = namespace on the root):
   `Server` / `Client` ports with in-process `Default*` adapters),
   `md-uri-router-kernel` (middleware proxy kernel), `fn-kernel` (endpoint fn
   invocation + session ctx), `key-router-kernel` (lookup resolution),
-  `manipulation-kernel` (the `manipulation.*` fns), `stack` (the composed
+  `manipulation-kernel` (the `manipulation.*` fns), `js-eval-kernel` (plain-`eval` JS endpoint), `stack` (the composed
   runtime, every piece a swappable handle)
 
 ```ts
