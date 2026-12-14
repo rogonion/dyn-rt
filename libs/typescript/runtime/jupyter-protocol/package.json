@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/jupyter-protocol",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "dyn-rt jupyter-protocol: nbformat v4 notebook tree + Jupyter Messaging Protocol 5.4 wire types (channels, envelope, msg vocabulary, execute_request). Port of libs/rust/runtime/jupyter-protocol.",
   "type": "module",
   "exports": {

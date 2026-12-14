@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/stack",
-  "version": "1.0.0",
-  "description": "dyn-rt stack: the composed runtime — one jupyter server + client + router/fn/key-router registries, every piece behind a swappable handle (ADR 0024); composeDefaultStack() / StackBuilder. Port of libs/rust/runtime/stack.",
+  "version": "2.0.0",
+  "description": "dyn-rt stack: the composed runtime \u2014 one jupyter server + client + router/fn/key-router registries, every piece behind a swappable handle (ADR 0024); composeDefaultStack() / StackBuilder. Port of libs/rust/runtime/stack.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/jupyter-server",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "dyn-rt jupyter-server: the five server role ports (contents/kernel-manager/session-manager/kernel-provisioner/kernel-backend) + composite Server port + Default* in-process adapters. Port of libs/rust/runtime/jupyter-server.",
   "type": "module",
   "exports": {

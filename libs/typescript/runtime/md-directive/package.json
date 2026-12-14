@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/md-directive",
-  "version": "1.0.0",
-  "description": "dyn-rt md-directive module (ADR 0018/0019): the generic markdown-directive machinery, scheme-agnostic. A directive is a fenced code block in a code cell's markdown whose info string is `<format> <absolute-URI>` (spaced) or `<format>?<absolute-URI>` (url-like) — the URI (parsed by @dyn-rt/uri, RFC 3986) is the request line, the format token is the body's content type (required), the fenced literal is the optional body (undefined = pure-URI directive). Extraction into an iterator-first Directives collection (lazy generators + DirectiveQuery), plus typed payload (de)serialization of bodies (toml/json/yaml). Port of libs/rust/runtime/md-directive.",
+  "version": "2.0.0",
+  "description": "dyn-rt md-directive module (ADR 0018/0019): the generic markdown-directive machinery, scheme-agnostic. A directive is a fenced code block in a code cell's markdown whose info string is `<format> <absolute-URI>` (spaced) or `<format>?<absolute-URI>` (url-like) \u2014 the URI (parsed by @dyn-rt/uri, RFC 3986) is the request line, the format token is the body's content type (required), the fenced literal is the optional body (undefined = pure-URI directive). Extraction into an iterator-first Directives collection (lazy generators + DirectiveQuery), plus typed payload (de)serialization of bodies (toml/json/yaml). Port of libs/rust/runtime/md-directive.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

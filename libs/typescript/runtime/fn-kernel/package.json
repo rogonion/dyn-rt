@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/fn-kernel",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "dyn-rt fn-kernel: endpoint kernel executing dynrt://fn-kernel/invoke + /ctx/* directives against a shared FnRegistry and session FnContext. Port of libs/rust/runtime/fn-kernel.",
   "type": "module",
   "exports": {

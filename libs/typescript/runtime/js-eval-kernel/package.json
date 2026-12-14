@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/js-eval-kernel",
-  "version": "1.0.0",
-  "description": "dyn-rt js-eval-kernel: endpoint kernel evaluating plain-JS directive bodies (dynrt://js-eval/run, js fence) via eval in the current program context — full-trust, not a sandbox",
+  "version": "2.0.0",
+  "description": "dyn-rt js-eval-kernel: endpoint kernel evaluating plain-JS directive bodies (dynrt://js-eval/run, js fence) via eval in the current program context \u2014 full-trust, not a sandbox",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

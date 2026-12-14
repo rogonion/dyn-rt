@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/md-uri-router-kernel",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "dyn-rt md-uri-router-kernel: middleware kernel that routes a cell's first un-stamped URI-tagged directive to another kernel (pattern registry + in-band stamp chain + server dispatch). Port of libs/rust/runtime/md-uri-router-kernel.",
   "type": "module",
   "exports": {

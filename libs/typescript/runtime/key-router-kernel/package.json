@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/key-router-kernel",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "dyn-rt key-router-kernel: resolves dynrt://key-router-kernel/lookup directives (hashmap/jsonpath/type processors) to registered target directives and injects them into the cell for the next hop. Port of libs/rust/runtime/key-router-kernel.",
   "type": "module",
   "exports": {

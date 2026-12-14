@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/reflect",
-  "version": "1.0.0",
-  "description": "dyn-rt reflect module (ADR 0010): runtime reflection over native JS/TS values — kind routing + sequence/map/struct/scalar adapters, deep clone, zero, apply, stable strings, JSON/YAML/TOML deser helpers. Port of libs/rust/reflect; TS needs no trait machinery, runtime introspection does the routing. Absorbs the old @dyn-rt/shared (ADR 0016).",
+  "version": "2.0.0",
+  "description": "dyn-rt reflect module (ADR 0010): runtime reflection over native JS/TS values \u2014 kind routing + sequence/map/struct/scalar adapters, deep clone, zero, apply, stable strings, JSON/YAML/TOML deser helpers. Port of libs/rust/reflect; TS needs no trait machinery, runtime introspection does the routing. Absorbs the old @dyn-rt/shared (ADR 0016).",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

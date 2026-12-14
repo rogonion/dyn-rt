@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/manipulation-kernel",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "dyn-rt manipulation-kernel: registers the manipulation.* fns (get/set/delete at a JSONPath + doc get/set/reset) into a shared fn-kernel FnRegistry; the current document lives in the session FnContext. Port of libs/rust/runtime/manipulation-kernel.",
   "type": "module",
   "exports": {

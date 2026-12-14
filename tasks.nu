@@ -61,9 +61,9 @@ def ts-publish-args [] {
 def ts-publish-one [p: string] {
   pnpm --filter $p build
   let res = (do -i { pnpm --filter $p publish --no-git-checks --access public ...(ts-publish-args) } | complete)
-  if $res.exit_code == 0 {
+  if $res.exit_code == 0 and not ($res.stdout | str contains "no new packages") {
     print $"published ($p)"
-  } else if ($res.stderr | str contains "Cannot publish over previously published version") {
+  } else if ($res.exit_code == 0) or ($res.stderr | str contains "Cannot publish over previously published version") {
     print $"skip ($p) — version already published"
   } else {
     print $res.stderr
