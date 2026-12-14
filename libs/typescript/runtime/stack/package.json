@@ -1,0 +1,65 @@
+{
+  "name": "@dyn-rt/stack",
+  "version": "1.0.0",
+  "description": "dyn-rt stack: the composed runtime — one jupyter server + client + router/fn/key-router registries, every piece behind a swappable handle (ADR 0024); composeDefaultStack() / StackBuilder. Port of libs/rust/runtime/stack.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dyn-rt/fn-kernel": "workspace:*",
+    "@dyn-rt/jupyter-client": "workspace:*",
+    "@dyn-rt/jupyter-server": "workspace:*",
+    "@dyn-rt/key-router-kernel": "workspace:*",
+    "@dyn-rt/manipulation-kernel": "workspace:*",
+    "@dyn-rt/md-uri-router-kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@dyn-rt/jupyter-protocol": "workspace:*",
+    "@dyn-rt/reflect": "workspace:*",
+    "@dyn-rt/test-support": "workspace:*",
+    "@types/node": "^25.3.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.1",
+    "vitest": "^4.0.18"
+  },
+  "license": "MIT",
+  "author": "Declan Joseph <declan.obu@outlook.com>",
+  "keywords": [
+    "dyn-rt",
+    "stack",
+    "jupyter",
+    "runtime",
+    "composition-root"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rogonion/dyn-rt.git",
+    "directory": "libs/typescript/runtime/stack"
+  },
+  "bugs": {
+    "url": "https://github.com/rogonion/dyn-rt/issues"
+  },
+  "homepage": "https://github.com/rogonion/dyn-rt",
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts",
+    "main": "./dist/index.js"
+  }
+}
