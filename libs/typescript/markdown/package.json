@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/markdown",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "dyn-rt markdown module: markdown as a mutable tree AST (mdast) \u2014 parse / render / streaming render / post-processor hook loop. Built on micromark + GFM extensions (the TS analogue of libs/rust/comrak-markdown, which is built on comrak). General-purpose: knows nothing about dyn-rt directives. Hexagon inside: domain (AST + ports), application (use cases), adapters (micromark).",
   "type": "module",
   "exports": {

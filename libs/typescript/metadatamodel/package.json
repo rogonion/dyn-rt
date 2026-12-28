@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/metadatamodel",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "dyn-rt metadatamodel module (ADR 0007): the metadata model on top of reflect/jsonpath/manipulation — an EntityMap tree (plain objects in TS) with one submodule per subdomain under src/. Schema-free: no conversion/validation of data here (that lives in the runtime kernel stack). Port of libs/rust/metadatamodel.",
   "type": "module",
   "exports": {

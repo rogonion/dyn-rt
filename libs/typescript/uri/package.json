@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/uri",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "dyn-rt uri module (ADR 0002/0007): a general-purpose RFC 3986 (STD 66) URI parser. Port of libs/rust/uri. Hexagon inside: domain (the UriReference tree + grammar validators + IP literals + validating UriBuilder, std only), application (parse / render / percent_decode / query_pairs). Section 5 reference resolution is out of scope. The parsed tree JSON-matches the shared conformance table libs/testdata/uri/cases.json.",
   "type": "module",
   "exports": {

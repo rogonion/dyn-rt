@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/manipulation",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "dyn-rt manipulation module (ADR 0010): get/set/delete/forEach over reflected data at a JSONPath, DynObject entrypoint. Schema-free — no conversion (that lives in the runtime kernel stack). Port of libs/rust/manipulation. Hexagon inside: domain, application, adapters (string paths).",
   "type": "module",
   "exports": {

@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/uri-matcher",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "dyn-rt uri-matcher: zenoh-style URI pattern matching over RFC 3986 URIs (wildcards *, **, {a,b} XOR; structural match against the @dyn-rt/uri tree). Port of libs/rust/uri-matcher. Pattern grammar: scheme:\"//\"authority-chunk[\"/\"path] or scheme:opaque-chunk, with ?query/#frag exact-when-present.",
   "type": "module",
   "exports": {

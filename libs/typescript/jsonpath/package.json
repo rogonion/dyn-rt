@@ -1,6 +1,6 @@
 {
   "name": "@dyn-rt/jsonpath",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "dyn-rt jsonpath module (ADR 0010): JSONPath AST + parse use cases over any reflected tree, plus the PathRegistry/LineageIndex ports with default adapters. Port of libs/rust/jsonpath. Hexagon inside: domain (std only), application, adapters (regex tokenizer + trie lineage).",
   "type": "module",
   "exports": {
