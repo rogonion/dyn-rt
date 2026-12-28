@@ -2,8 +2,9 @@
 
 ## Status
 
-Accepted (in progress on branch `async-ports`; pre-refactor tree preserved
-at `libs/rust/runtime-old/`).
+Accepted and implemented on branch `async-ports` (Rust side complete; version
+bumped to 3.0.0). Pre-refactor tree preserved at `libs/rust/runtime-old/`.
+TS mirror pending.
 
 ## Context
 

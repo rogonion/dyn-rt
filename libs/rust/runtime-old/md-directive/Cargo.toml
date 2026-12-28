@@ -18,9 +18,9 @@ yaml = ["dep:serde_yaml", "dyn-rt-reflect/serde-yaml"]
 json = ["dep:serde_json", "dyn-rt-reflect/serde-json"]
 
 [dependencies]
-dyn-rt-uri = { path = "../../uri", version = "2.0.0" }
-dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
-dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "2.0.0" }
+dyn-rt-uri = { path = "../../uri", version = "3.0.0" }
+dyn-rt-reflect = { path = "../../reflect", version = "3.0.0" }
+dyn-rt-comrak-markdown = { path = "../../comrak-markdown", version = "3.0.0" }
 serde = { version = "1", features = ["derive"] }
 toml = { version = "0.8", features = ["preserve_order"], optional = true }
 serde_json = { version = "1", features = ["preserve_order"], optional = true }

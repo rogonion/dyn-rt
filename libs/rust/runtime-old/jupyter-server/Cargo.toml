@@ -9,8 +9,8 @@ homepage.workspace = true
 readme = "README.md"
 
 [dependencies]
-dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
-dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+dyn-rt-reflect = { path = "../../reflect", version = "3.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "3.0.0" }
 
 [dev-dependencies]
 dyn-rt-test-support = { path = "../../test-support" }

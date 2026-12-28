@@ -20,10 +20,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-# kept at 2.0.0 while the async-ports refactor is in flight; the mechanical
-# bump to 3.0.0 (workspace.package.version + every path-dep version) happens
-# once libs/rust/runtime/ is fully rewritten, before merge.
-version = "2.0.0"
+version = "3.0.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/rogonion/dyn-rt"

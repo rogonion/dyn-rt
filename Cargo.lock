@@ -291,7 +291,7 @@ checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
 
 [[package]]
 name = "dyn-rt"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-comrak-markdown",
  "dyn-rt-fn-kernel",
@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-comrak-markdown"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "comrak",
  "dyn-rt-test-support",
@@ -322,7 +322,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-fn-kernel"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-jupyter-client",
@@ -340,7 +340,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-jsonpath"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
@@ -349,7 +349,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-jupyter-client"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-jupyter-protocol",
@@ -361,7 +361,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-jupyter-protocol"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-jupyter-protocol",
  "dyn-rt-reflect",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-jupyter-server"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-jupyter-protocol",
@@ -382,7 +382,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-key-router-kernel"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-comrak-markdown",
@@ -403,7 +403,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-manipulation"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-jsonpath",
  "dyn-rt-reflect",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-manipulation-kernel"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-fn-kernel",
@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-md-directive"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-comrak-markdown",
  "dyn-rt-jupyter-protocol",
@@ -445,7 +445,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-md-uri-router-kernel"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "async-trait",
  "dyn-rt-comrak-markdown",
@@ -464,7 +464,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-metadatamodel"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-jsonpath",
  "dyn-rt-manipulation",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-reflect"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-reflect-derive",
@@ -487,7 +487,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-reflect-derive"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-stack"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-fn-kernel",
  "dyn-rt-jupyter-client",
@@ -513,14 +513,14 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-test-support"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-reflect",
 ]
 
 [[package]]
 name = "dyn-rt-uri"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-test-support",
  "dyn-rt-uri",
@@ -531,7 +531,7 @@ dependencies = [
 
 [[package]]
 name = "dyn-rt-uri-matcher"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "dyn-rt-test-support",
  "dyn-rt-uri",

@@ -14,7 +14,7 @@ serde = ["dep:serde"]
 serde-json = ["serde", "dep:serde_json"]
 
 [dependencies]
-dyn-rt-uri = { path = "../uri", version = "2.0.0" }
+dyn-rt-uri = { path = "../uri", version = "3.0.0" }
 regex = "1"
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", features = ["preserve_order"], optional = true }

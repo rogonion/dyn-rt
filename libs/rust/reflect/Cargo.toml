@@ -17,7 +17,7 @@ serde-toml = ["dep:toml", "serde-json"]
 
 [dependencies]
 # derive macros, re-exported at the crate root (serde-style)
-dyn-rt-reflect-derive = { path = "../reflect-derive", version = "2.0.0" }
+dyn-rt-reflect-derive = { path = "../reflect-derive", version = "3.0.0" }
 # imported ONLY in src/adapters/extensions/serde_json.rs behind the serde-json feature
 serde_json = { version = "1", features = ["preserve_order"], optional = true }
 # imported ONLY in src/adapters/extensions/serde_yaml.rs behind the serde-yaml feature;

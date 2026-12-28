@@ -9,8 +9,8 @@ homepage.workspace = true
 readme = "README.md"
 
 [dependencies]
-dyn-rt-reflect = { path = "../../reflect", version = "2.0.0" }
-dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "2.0.0" }
+dyn-rt-reflect = { path = "../../reflect", version = "3.0.0" }
+dyn-rt-jupyter-protocol = { path = "../jupyter-protocol", version = "3.0.0" }
 # ADR 0025: async-first ports. async-trait is a proc-macro (no executor), so
 # it is a normal dependency; no executor (tokio etc.) may appear here —
 # tokio goes in [dev-dependencies] only, to drive #[tokio::test] tests.
