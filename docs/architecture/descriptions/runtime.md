@@ -16,6 +16,17 @@ boundary is async (Rust `async fn` via `#[async_trait(?Send)]`; TS
 a future remote/wire adapter share one contract. Pure accessors (kernel
 `info()`, `listSpecs()`, identity getters, in-memory registries) stay sync.
 
+**The local/network seam.** The async seam is what makes the boundary between
+local and network execution thin: an `execute_request` is awaited whether it
+runs in-process or on another machine — the caller needs no prior knowledge.
+Before 3.0.0 the ports were sync-only, so a sync call could not wait on a
+network; callers had to know execution was local and remote sources had to be
+prefetched (e.g. cache warming). Now a remote/network request is simply a
+kernel implementation that transforms and forwards the request over a network
+of its choice and responds appropriately — or a whole Jupyter `Server`
+implementation behind the same ports — with no warming and no special
+protocol. Consumers await; backends decide where the work happens.
+
 - **`jupyter-protocol`** — nbformat v4 (`Notebook` tree + `validate_notebook`
   - `NotebookCodec`) and the Messaging Protocol 5.4 wire types (`Channel`,
     `Header`, `Envelope`, `Message`, the `MSG` vocabulary, `execute_request` →

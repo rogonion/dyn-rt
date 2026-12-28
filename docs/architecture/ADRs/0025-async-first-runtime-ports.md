@@ -72,6 +72,17 @@ ZMQ implementation needed from us.
   `KernelBackend` whose `handle` performs the remote call; the router cannot
   tell it apart from a local kernel. An official-jupyter listener remains a
   separate server component, as before.
+- **The local/network seam is thin by construction.** Because seam methods such
+  as `execute_request` handling are async (`Future` / `Promise`), a request
+  can cross a network boundary with no prior knowledge of whether it will be
+  executed on another computer — the caller just awaits. Contrast with the
+  pre-3.0.0 sync-only ports, where the caller had to know upfront that execution
+  was local (sync) and remote sources had to be pulled in ahead of time (cache
+  warming), because a sync call cannot wait on the network. A remote/network
+  request is now simply a kernel implementation that transforms and forwards
+  the request over a network of its choice and responds appropriately — or a
+  whole `Server` implementation behind the same ports — so consumers never
+  pre-warm or special-case remote backends.
 - Worker threads / multi-threading become available later for free: async +
   `Send` ports let kernels run on tasks/threads behind the same trait.
 - Hot per-render reads in consumers (e.g. i18n lookups) bridge via app-level
