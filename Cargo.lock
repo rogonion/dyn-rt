@@ -307,6 +307,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-jupyter-client"
+version = "2.0.0"
+dependencies = [
+ "async-trait",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "tokio",
+]
+
+[[package]]
 name = "dyn-rt-jupyter-protocol"
 version = "2.0.0"
 dependencies = [
@@ -335,6 +347,21 @@ dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "serde_json",
+]
+
+[[package]]
+name = "dyn-rt-md-directive"
+version = "2.0.0"
+dependencies = [
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "toml",
 ]
 
 [[package]]
