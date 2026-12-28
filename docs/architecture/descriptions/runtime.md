@@ -27,6 +27,14 @@ of its choice and responds appropriately — or a whole Jupyter `Server`
 implementation behind the same ports — with no warming and no special
 protocol. Consumers await; backends decide where the work happens.
 
+Together with the md-directive system (ADR 0021) this is the whole answer to
+"where is this request processed": async-first ports + URI-tagged directive
+cells mean local vs network execution is a backend choice, not a caller
+concern. Compatibility with a stock Jupyter server therefore reduces to one
+official-jupyter backend component that understands ZMQ — none of the ZMQ or
+official-server specifics reach the core runtime, which only ever sees the
+`KernelBackend` / `Server` / `ClientTransport` ports and markdown directive cells.
+
 - **`jupyter-protocol`** — nbformat v4 (`Notebook` tree + `validate_notebook`
   - `NotebookCodec`) and the Messaging Protocol 5.4 wire types (`Channel`,
     `Header`, `Envelope`, `Message`, the `MSG` vocabulary, `execute_request` →

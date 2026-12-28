@@ -83,6 +83,14 @@ ZMQ implementation needed from us.
   the request over a network of its choice and responds appropriately — or a
   whole `Server` implementation behind the same ports — so consumers never
   pre-warm or special-case remote backends.
+- **Official-Jupyter compatibility is just an adapter.** Combined with the
+  md-directive system (ADR 0021), async-first ports are the whole answer to
+  "where is this request processed": local in-process, or remote. For a stock
+  Jupyter server the mechanism reduces to ONE official-jupyter backend
+  server component that understands ZMQ and speaks the wire protocol; none of
+  the ZMQ / official-jupyter-server specifics reach the core runtime — the
+  core only ever sees `KernelBackend` / `Server` / `ClientTransport` ports and
+  markdown directive cells.
 - Worker threads / multi-threading become available later for free: async +
   `Send` ports let kernels run on tasks/threads behind the same trait.
 - Hot per-render reads in consumers (e.g. i18n lookups) bridge via app-level
