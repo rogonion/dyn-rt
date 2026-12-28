@@ -6,21 +6,23 @@
 //! spec is routed by the first directive's URI alone.
 
 use dyn_rt_jupyter_client::DefaultJupyterClient;
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner, KernelSpec};
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
-    MdUriRouterKernelProvisioner, compose_in_process_server,
+    MdUriRouterKernelProvisioner, compose_local_server,
 };
 use dyn_rt_reflect::entity_map;
 use dyn_rt_test_support::{TestReport, new_test_title};
+use std::future::Future;
+use std::pin::Pin;
 
 use crate::common::{EchoKernel, code_cell_of, content_str, kind_of, md_uri_router_kernel_fixture};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -28,7 +30,7 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
@@ -56,9 +58,9 @@ fn provisioner() -> MdUriRouterKernelProvisioner {
     provisioner
 }
 
-fn client_with_notebook(fixture: &str, path: &str) -> DefaultJupyterClient<InProcessTransport> {
-    let server = compose_in_process_server(provisioner());
-    let transport = InProcessTransport::new(server);
+async fn client_with_notebook(fixture: &str, path: &str) -> DefaultJupyterClient<LocalTransport> {
+    let server = compose_local_server(provisioner());
+    let transport = LocalTransport::new(server);
     let client = DefaultJupyterClient::new(transport, "client-session", "tester");
     let codec = SerdeJsonNotebookCodec;
     let nb = codec
@@ -74,15 +76,16 @@ fn client_with_notebook(fixture: &str, path: &str) -> DefaultJupyterClient<InPro
                 last_modified: String::new(),
             },
         )
+        .await
         .unwrap();
     client
 }
 
-#[test]
-fn provisioner_cases() {
+#[tokio::test]
+async fn provisioner_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let specs = provisioner().list_specs().unwrap();
                 let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
                 format!("{:?}", names)
@@ -92,7 +95,7 @@ fn provisioner_cases() {
                 "list_specs exposes the dynrt router spec plus registered downstream specs"
         ),
         case!(
-            || {
+            async {
                 let provisioner = provisioner();
                 let registry = provisioner.registry();
                 let uri = match dyn_rt_uri::application::parse("dynrt://echo/run?op=run").unwrap() {
@@ -110,10 +113,11 @@ fn provisioner_cases() {
                 "register_kernel seeds the shared registry from spec uri_patterns/formats metadata"
         ),
         case!(
-            || {
+            async {
                 let provisioner = provisioner();
                 provisioner
                     .launch("python3", None)
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -122,21 +126,22 @@ fn provisioner_cases() {
             test_title = "launch rejects an unknown spec"
         ),
         case!(
-            || {
+            async {
                 let provisioner = provisioner();
                 provisioner
                     .launch("dynrt", None)
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
             },
-            "server adapter failed: md-uri-router-kernel provisioner has no router wired (use compose_in_process_server)",
+            "server adapter failed: md-uri-router-kernel provisioner has no router wired (use compose_local_server)",
             test_title = "launching the dynrt spec without a wired router errors clearly"
         ),
         case!(
-            || {
+            async {
                 let provisioner = provisioner();
-                let backend = provisioner.launch("echo", None).unwrap();
+                let backend = provisioner.launch("echo", None).await.unwrap();
                 backend.info().implementation
             },
             "echo-kernel",
@@ -144,7 +149,7 @@ fn provisioner_cases() {
                 "launch of a registered downstream spec returns its KernelBackend directly"
         ),
         case!(
-            || {
+            async {
                 let provisioner = MdUriRouterKernelProvisioner::new();
                 provisioner
                     .register_kernel(
@@ -172,7 +177,7 @@ fn provisioner_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
@@ -180,19 +185,20 @@ fn provisioner_cases() {
     report.finish();
 }
 
-#[test]
-fn end_to_end_cases() {
+#[tokio::test]
+async fn end_to_end_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
-                let client = client_with_notebook("echo-by-uri.ipynb", "demo.ipynb");
-                let session = client.open_session("demo.ipynb", None).unwrap();
+            async {
+                let client = client_with_notebook("echo-by-uri.ipynb", "demo.ipynb").await;
+                let session = client.open_session("demo.ipynb", None).await.unwrap();
                 let (cell_id, code) = code_cell_of("echo-by-uri.ipynb");
                 client
                     .execute(&session.kernel.id, &code, &cell_id, &session.id)
+                    .await
                     .unwrap();
                 // the downstream kernel is a normal server kernel: visible in /api/kernels
-                let kernels = client.list_kernels().unwrap();
+                let kernels = client.list_kernels().await.unwrap();
                 let mut names: Vec<String> = kernels.iter().map(|k| k.name.clone()).collect();
                 names.sort();
                 format!("{}|{}", session.kernel.name, names.join(","))
@@ -201,12 +207,13 @@ fn end_to_end_cases() {
             test_title = "client executes a uri-directive cell: the router proxies to the echo server kernel, which appears in the kernel list"
         ),
         case!(
-            || {
-                let client = client_with_notebook("echo-by-uri.ipynb", "demo.ipynb");
-                let session = client.open_session("demo.ipynb", None).unwrap();
+            async {
+                let client = client_with_notebook("echo-by-uri.ipynb", "demo.ipynb").await;
+                let session = client.open_session("demo.ipynb", None).await.unwrap();
                 let (cell_id, code) = code_cell_of("echo-by-uri.ipynb");
                 let outcome = client
                     .execute(&session.kernel.id, &code, &cell_id, &session.id)
+                    .await
                     .unwrap();
                 let mut kinds: Vec<String> = outcome.outputs.iter().map(kind_of).collect();
                 kinds.sort();
@@ -238,7 +245,7 @@ fn end_to_end_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

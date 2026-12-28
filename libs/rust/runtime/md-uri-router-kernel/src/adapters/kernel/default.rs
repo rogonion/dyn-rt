@@ -13,6 +13,7 @@
 //! the `on_forwarded` hook that writes the `dynrt.directives` envelope cache
 //! (feature `serde-json` — serde_json stays in adapters, ADR 0002).
 
+use async_trait::async_trait;
 use std::sync::Arc;
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
@@ -83,6 +84,7 @@ impl DefaultMdUriRouterKernel {
     }
 }
 
+#[async_trait(?Send)]
 impl UriRouterKernel for DefaultMdUriRouterKernel {
     fn router(&self) -> &Arc<dyn KernelRouter> {
         &self.router
@@ -122,6 +124,7 @@ impl UriRouterKernel for DefaultMdUriRouterKernel {
     }
 }
 
+#[async_trait(?Send)]
 impl KernelBackend for DefaultMdUriRouterKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -138,14 +141,14 @@ impl KernelBackend for DefaultMdUriRouterKernel {
         }
     }
 
-    fn handle(
+    async fn handle(
         &mut self,
         request: &Message,
         ctx: &ExecutionContext,
     ) -> Result<KernelReply, ServerError> {
         match request.envelope.header.msg_type.as_str() {
             msg::EXECUTE_REQUEST => {
-                let reply = self.route_cell(request, ctx)?;
+                let reply = self.route_cell(request, ctx).await?;
                 self.execution_count += 1;
                 self.interrupted = false;
                 Ok(reply)
@@ -195,12 +198,12 @@ impl KernelBackend for DefaultMdUriRouterKernel {
         }
     }
 
-    fn interrupt(&mut self) -> Result<(), ServerError> {
+    async fn interrupt(&mut self) -> Result<(), ServerError> {
         self.interrupted = true;
         Ok(())
     }
 
-    fn shutdown(&mut self, restart: bool) -> Result<(), ServerError> {
+    async fn shutdown(&mut self, restart: bool) -> Result<(), ServerError> {
         self.shutdowns.push(restart);
         Ok(())
     }

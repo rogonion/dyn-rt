@@ -11,6 +11,8 @@ use dyn_rt_md_uri_router_kernel::error::MdUriRouterKernelError;
 use dyn_rt_test_support::{TestReport, new_test_title};
 use dyn_rt_uri::application::parse;
 use dyn_rt_uri::domain::{Uri, UriReference};
+use std::future::Future;
+use std::pin::Pin;
 
 fn uri(input: &str) -> Uri {
     match parse(input).expect("test uri") {
@@ -28,7 +30,7 @@ fn find<R: UriKernelRegistry + ?Sized>(registry: &R, input: &str, format: &str) 
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -36,17 +38,17 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
 }
 
-#[test]
-fn registry_cases() {
+#[tokio::test]
+async fn registry_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry.register_uri("dynrt://echo/**", "echo").unwrap();
                 format!(
@@ -60,7 +62,7 @@ fn registry_cases() {
             test_title = "register_uri: ** pattern matches any depth under the authority"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry.register_uri("dynrt://echo/run", "echo").unwrap();
                 // absent ?query/#frag in the pattern = wildcard: any query/fragment matches
@@ -75,7 +77,7 @@ fn registry_cases() {
             test_title = "pattern with only authority+path accepts ANY query+fragment (wildcard)"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry
                     .register_uri("dynrt://echo/run?op=run", "echo")
@@ -90,7 +92,7 @@ fn registry_cases() {
             test_title = "pattern with ?query matches exactly when present"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry.register_format("yaml", "yamlk").unwrap();
                 format!(
@@ -103,7 +105,7 @@ fn registry_cases() {
             test_title = "register_format: format membership, any uri"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry
                     .register(&["dynrt://ast/**"], &["toml"], "ast")
@@ -119,7 +121,7 @@ fn registry_cases() {
             test_title = "both dimensions declared: AND across (uri pattern AND format)"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry
                     .register(&["dynrt://a/x", "dynrt://b/y"], &[], "multi")
@@ -134,7 +136,7 @@ fn registry_cases() {
             test_title = "XOR within uri_patterns: any one pattern matches"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry.register(&[], &["toml", "json"], "fmt").unwrap();
                 format!(
@@ -148,7 +150,7 @@ fn registry_cases() {
             test_title = "XOR within formats: membership"
         ),
         case!(
-            || {
+            async {
                 let registry = Arc::new(PatternUriKernelRegistry::new());
                 registry.register_uri("dynrt://h/**", "first").unwrap();
                 registry
@@ -164,7 +166,7 @@ fn registry_cases() {
             test_title = "first matching entry wins (registration order)"
         ),
         case!(
-            || {
+            async {
                 let registry = PatternUriKernelRegistry::new();
                 registry
                     .register_uri("1bad://x", "k")
@@ -181,7 +183,7 @@ fn registry_cases() {
             test_title = "invalid pattern string -> InvalidPattern with the value"
         ),
         case!(
-            || {
+            async {
                 let registry = PatternUriKernelRegistry::new();
                 registry
                     .register(&[], &[], "k")
@@ -198,7 +200,7 @@ fn registry_cases() {
             test_title = "empty registration (no pattern, no format) -> InvalidRegistration"
         ),
         case!(
-            || {
+            async {
                 let registry = PatternUriKernelRegistry::new();
                 registry.register_uri("dynrt://echo/**", "echo").unwrap();
                 format!("{}|{}", registry.len(), registry.is_empty())
@@ -213,7 +215,7 @@ fn registry_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

@@ -19,12 +19,14 @@ use dyn_rt_md_uri_router_kernel::domain::kernel::{
     DIRECTIVES_CACHE_KEY, KERNEL_SPEC_NAME, STAMP_URI, UriKernelRegistry, UriRouterKernel,
 };
 use dyn_rt_test_support::{TestReport, new_test_title};
+use std::future::Future;
+use std::pin::Pin;
 
 use crate::common::{StubRouter, code_cell_of, content_str, execute_request_flags, kind_of};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -32,7 +34,7 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
@@ -60,7 +62,7 @@ fn proxy_kernel() -> (
 }
 
 /// Executes the first code cell of an `.ipynb` fixture against `kernel`.
-fn run_fixture_cell(
+async fn run_fixture_cell(
     kernel: &mut DefaultMdUriRouterKernel,
     fixture: &str,
     silent: bool,
@@ -69,6 +71,7 @@ fn run_fixture_cell(
     let request = execute_request_flags(&code, &cell_id, silent);
     kernel
         .handle(&request, &ExecutionContext::default())
+        .await
         .map_err(|e| e.to_string())
 }
 
@@ -96,31 +99,37 @@ fn summarize(
     )
 }
 
-#[test]
-fn proxy_cases() {
+#[tokio::test]
+async fn proxy_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let reply = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false).unwrap();
+                let reply = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false)
+                    .await
+                    .unwrap();
                 summarize(&reply, &kernel, &router)
             },
             "echo|ok|iopub:stream|1",
             test_title = "echo-by-uri: first directive's uri pattern routes to echo"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let reply = run_fixture_cell(&mut kernel, "ast-forward.ipynb", false).unwrap();
+                let reply = run_fixture_cell(&mut kernel, "ast-forward.ipynb", false)
+                    .await
+                    .unwrap();
                 summarize(&reply, &kernel, &router)
             },
             "ast|ok|iopub:stream|1",
             test_title = "ast-forward: dynrt://ast/inspect routes to ast"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let reply = run_fixture_cell(&mut kernel, "by-format.ipynb", false).unwrap();
+                let reply = run_fixture_cell(&mut kernel, "by-format.ipynb", false)
+                    .await
+                    .unwrap();
                 summarize(&reply, &kernel, &router)
             },
             "echo|ok|iopub:stream|1",
@@ -128,9 +137,10 @@ fn proxy_cases() {
                 "by-format: a yaml directive routes via format membership (no uri pattern)"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, _router, _registry) = proxy_kernel();
                 run_fixture_cell(&mut kernel, "plain.ipynb", false)
+                    .await
                     .err()
                     .unwrap_or_else(|| "no error".to_string())
             },
@@ -138,9 +148,10 @@ fn proxy_cases() {
             test_title = "plain cell (no directives) -> NoMatchingKernel"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, _router, _registry) = proxy_kernel();
                 run_fixture_cell(&mut kernel, "no-match.ipynb", false)
+                    .await
                     .err()
                     .unwrap_or_else(|| "no error".to_string())
             },
@@ -148,12 +159,13 @@ fn proxy_cases() {
             test_title = "no registry entry for the directive -> NoMatchingKernel"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, _router, _registry) = proxy_kernel();
                 let code = "```toml dynrt://self/x\n1\n```\n";
                 let request = execute_request_flags(code, "c1", false);
                 kernel
                     .handle(&request, &ExecutionContext::default())
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -162,12 +174,13 @@ fn proxy_cases() {
             test_title = "registry entry pointing at the router's own spec -> SelfRoute"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, _router, _registry) = proxy_kernel();
                 let code = "```toml dynrt://fail/x\n1\n```\n";
                 let request = execute_request_flags(code, "c1", false);
                 kernel
                     .handle(&request, &ExecutionContext::default())
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -176,18 +189,22 @@ fn proxy_cases() {
             test_title = "downstream kernel error passes straight back"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let reply = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", true).unwrap();
+                let reply = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", true)
+                    .await
+                    .unwrap();
                 summarize(&reply, &kernel, &router)
             },
             "echo|ok||1",
             test_title = "silent=true clears the broadcasts"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let _ = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false).unwrap();
+                let _ = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false)
+                    .await
+                    .unwrap();
                 let routed = router.routed.lock().unwrap();
                 let (_name, code, cache) = routed.last().unwrap();
                 let has_stamp = code.contains(STAMP_URI);
@@ -207,14 +224,17 @@ fn proxy_cases() {
             test_title = "forwarded code carries the in-band stamp next to the first directive, the whole cell, and the envelope cache"
         ),
         case!(
-            || {
+            async {
                 // multi-hop: feed the stamped forwarded code back into the same kernel
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let _ = run_fixture_cell(&mut kernel, "multi-directive.ipynb", false).unwrap();
+                let _ = run_fixture_cell(&mut kernel, "multi-directive.ipynb", false)
+                    .await
+                    .unwrap();
                 let stamped_code = router.routed.lock().unwrap().last().unwrap().1.clone();
                 let request = execute_request_flags(&stamped_code, "cell-multi", false);
                 let reply = kernel
                     .handle(&request, &ExecutionContext::default())
+                    .await
                     .unwrap();
                 let routed: Vec<String> = router
                     .routed
@@ -234,19 +254,23 @@ fn proxy_cases() {
                 "hop: the stamped cell fed back routes the NEXT un-stamped directive (ast)"
         ),
         case!(
-            || {
+            async {
                 // feed the twice-stamped cell back: nothing left to route
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let _ = run_fixture_cell(&mut kernel, "multi-directive.ipynb", false).unwrap();
+                let _ = run_fixture_cell(&mut kernel, "multi-directive.ipynb", false)
+                    .await
+                    .unwrap();
                 let code1 = router.routed.lock().unwrap().last().unwrap().1.clone();
                 let request = execute_request_flags(&code1, "cell-multi", false);
                 let _ = kernel
                     .handle(&request, &ExecutionContext::default())
+                    .await
                     .unwrap();
                 let code2 = router.routed.lock().unwrap().last().unwrap().1.clone();
                 let request = execute_request_flags(&code2, "cell-multi", false);
                 kernel
                     .handle(&request, &ExecutionContext::default())
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -255,15 +279,18 @@ fn proxy_cases() {
             test_title = "all directives stamped -> nothing left to route"
         ),
         case!(
-            || {
+            async {
                 // loop guard: feeding the stamped single-directive cell back in
                 // leaves nothing un-stamped to route -> error, no loop
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let _ = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false).unwrap();
+                let _ = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false)
+                    .await
+                    .unwrap();
                 let stamped_code = router.routed.lock().unwrap().last().unwrap().1.clone();
                 let request = execute_request_flags(&stamped_code, "cell-echo", false);
                 kernel
                     .handle(&request, &ExecutionContext::default())
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -272,9 +299,11 @@ fn proxy_cases() {
             test_title = "loop guard: a fully-stamped cell errors instead of re-routing"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let reply = run_fixture_cell(&mut kernel, "stamped-echo.ipynb", false).unwrap();
+                let reply = run_fixture_cell(&mut kernel, "stamped-echo.ipynb", false)
+                    .await
+                    .unwrap();
                 let routed = router.routed.lock().unwrap().last().unwrap().0.clone();
                 format!(
                     "{}|{}",
@@ -286,9 +315,10 @@ fn proxy_cases() {
             test_title = "fixture stamped-echo.ipynb: pre-stamped directive skipped, cell hops to the ast directive"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, _router, _registry) = proxy_kernel();
                 run_fixture_cell(&mut kernel, "all-stamped.ipynb", false)
+                    .await
                     .err()
                     .unwrap_or_else(|| "no error".to_string())
             },
@@ -296,9 +326,11 @@ fn proxy_cases() {
             test_title = "fixture all-stamped.ipynb: fully stamped cell errors (loop guard)"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
-                let _ = run_fixture_cell(&mut kernel, "stamp-chain.ipynb", false).unwrap();
+                let _ = run_fixture_cell(&mut kernel, "stamp-chain.ipynb", false)
+                    .await
+                    .unwrap();
                 let routed = router.routed.lock().unwrap();
                 let (name, code, _cache) = routed.last().unwrap();
                 let chain_extended = code.contains("chain=inst-a,inst-b,inst-c,");
@@ -308,7 +340,7 @@ fn proxy_cases() {
             test_title = "fixture stamp-chain.ipynb: routed to echo, new stamp extends the existing chain with this instance id"
         ),
         case!(
-            || {
+            async {
                 let (kernel, _router, registry) = proxy_kernel();
                 let info = kernel.info();
                 format!(
@@ -323,13 +355,15 @@ fn proxy_cases() {
             test_title = "info + registry() accessor exposes the shared registry"
         ),
         case!(
-            || {
+            async {
                 let (mut kernel, router, _registry) = proxy_kernel();
                 // override the registry with a fresh one that routes everything to ast
                 let custom = Arc::new(PatternUriKernelRegistry::new());
                 custom.register_uri("*://**", "ast").unwrap();
                 kernel.set_registry(custom);
-                let reply = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false).unwrap();
+                let reply = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false)
+                    .await
+                    .unwrap();
                 format!(
                     "{}|{}",
                     router.routed.lock().unwrap().last().unwrap().0,
@@ -347,7 +381,7 @@ fn proxy_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
@@ -355,10 +389,12 @@ fn proxy_cases() {
     report.finish();
 }
 
-#[test]
-fn cache_metadata_key_is_written() {
+#[tokio::test]
+async fn cache_metadata_key_is_written() {
     let (mut kernel, router, _registry) = proxy_kernel();
-    let _ = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false).unwrap();
+    let _ = run_fixture_cell(&mut kernel, "echo-by-uri.ipynb", false)
+        .await
+        .unwrap();
     let routed = router.routed.lock().unwrap();
     let (_name, _code, cache) = routed.last().unwrap();
     assert!(

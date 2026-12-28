@@ -18,7 +18,7 @@
 //!   `register_kernel` seeds it from the spec's `uri_patterns` / `formats`
 //!   metadata, and callers can also register entries directly via
 //!   [`MdUriRouterKernelProvisioner::registry`].
-//! - [`compose_in_process_server`] — wires the two together (the provisioner
+//! - [`compose_local_server`] — wires the two together (the provisioner
 //!   needs the manager as its router; the manager needs the provisioner).
 
 pub mod default;
@@ -28,6 +28,8 @@ pub use default::*;
 pub use pattern_registry::*;
 
 use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
 
 use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_jupyter_server::adapters::server::DefaultKernelManager;
@@ -57,14 +59,17 @@ impl<M: KernelManager> ServerKernelRouter<M> {
     }
 }
 
+#[async_trait(?Send)]
 impl<M: KernelManager + 'static> KernelRouter for ServerKernelRouter<M> {
-    fn route(
+    async fn route(
         &self,
         kernel_name: &str,
         message: Message,
         ctx: &ExecutionContext,
     ) -> Result<KernelReply, ServerError> {
-        self.manager.dispatch_by_name(kernel_name, message, ctx)
+        self.manager
+            .dispatch_by_name(kernel_name, message, ctx)
+            .await
     }
 }
 
@@ -123,7 +128,7 @@ impl MdUriRouterKernelProvisioner {
     }
 
     /// Wires the server-side router the md-uri-router-kernel proxies into (call
-    /// after the server is built — see [`compose_in_process_server`]).
+    /// after the server is built — see [`compose_local_server`]).
     pub fn set_router(&self, router: Arc<dyn KernelRouter>) {
         self.state.lock().expect("state lock").router = Some(router);
     }
@@ -153,6 +158,7 @@ impl MdUriRouterKernelProvisioner {
     }
 }
 
+#[async_trait(?Send)]
 impl KernelProvisioner for MdUriRouterKernelProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         let state = self.state.lock().expect("state lock");
@@ -168,7 +174,7 @@ impl KernelProvisioner for MdUriRouterKernelProvisioner {
         Ok(specs)
     }
 
-    fn launch(
+    async fn launch(
         &self,
         kernel_name: &str,
         _notebook_metadata: Option<EntityMap>,
@@ -177,7 +183,7 @@ impl KernelProvisioner for MdUriRouterKernelProvisioner {
         if kernel_name == state.spec_name {
             let router = state.router.clone().ok_or_else(|| {
                 ServerError::Adapter(
-                    "md-uri-router-kernel provisioner has no router wired (use compose_in_process_server)"
+                    "md-uri-router-kernel provisioner has no router wired (use compose_local_server)"
                         .to_string()
                         .into(),
                 )
@@ -203,9 +209,7 @@ impl KernelProvisioner for MdUriRouterKernelProvisioner {
 /// Builds an [`DefaultJupyterServer`] whose provisioner serves the `dynrt`
 /// md-uri-router-kernel proxy plus any specs registered on `provisioner`, with
 /// the router wired.
-pub fn compose_in_process_server(
-    provisioner: MdUriRouterKernelProvisioner,
-) -> DefaultJupyterServer {
+pub fn compose_local_server(provisioner: MdUriRouterKernelProvisioner) -> DefaultJupyterServer {
     let server = DefaultJupyterServer::new(Box::new(provisioner.clone()));
     provisioner.set_router(Arc::new(ServerKernelRouter::new(server.kernels.clone())));
     server

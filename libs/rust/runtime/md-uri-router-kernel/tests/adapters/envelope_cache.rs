@@ -7,12 +7,14 @@ use dyn_rt_md_uri_router_kernel::adapters::envelope_cache::{cache_directives, ca
 use dyn_rt_md_uri_router_kernel::domain::kernel::DIRECTIVES_CACHE_KEY;
 use dyn_rt_reflect::{EntityMap, box_reflect};
 use dyn_rt_test_support::{TestReport, new_test_title};
+use std::future::Future;
+use std::pin::Pin;
 
 use crate::common::code_cell_of;
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -20,17 +22,17 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
 }
 
-#[test]
-fn envelope_cache_cases() {
+#[tokio::test]
+async fn envelope_cache_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let (_id, code) = code_cell_of("multi-directive.ipynb");
                 let set = extract(&code).unwrap();
                 let mut metadata = EntityMap::new();
@@ -51,7 +53,7 @@ fn envelope_cache_cases() {
                 "write then read round-trips the parsed directives (JSON under dynrt.directives)"
         ),
         case!(
-            || {
+            async {
                 let metadata = EntityMap::new();
                 format!("{:?}", cached_directives(&metadata).map(|s| s.len()))
             },
@@ -59,7 +61,7 @@ fn envelope_cache_cases() {
             test_title = "absent key -> None (callers parse the code themselves)"
         ),
         case!(
-            || {
+            async {
                 let mut metadata = EntityMap::new();
                 metadata.insert(DIRECTIVES_CACHE_KEY, box_reflect("not json".to_string()));
                 format!("{:?}", cached_directives(&metadata).map(|s| s.len()))
@@ -74,7 +76,7 @@ fn envelope_cache_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

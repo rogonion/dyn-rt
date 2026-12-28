@@ -2,6 +2,7 @@
 //! [`KernelRouter`], a real downstream `KernelBackend` (echo), fixture loaders,
 //! and message-content readers.
 
+use async_trait::async_trait;
 use std::sync::Mutex;
 
 use dyn_rt_comrak_markdown::adapters::comrak::ComrakParser;
@@ -80,8 +81,9 @@ impl StubRouter {
     }
 }
 
+#[async_trait(?Send)]
 impl KernelRouter for StubRouter {
-    fn route(
+    async fn route(
         &self,
         kernel_name: &str,
         message: Message,
@@ -145,6 +147,7 @@ impl KernelRouter for StubRouter {
 #[allow(dead_code)]
 pub struct EchoKernel;
 
+#[async_trait(?Send)]
 impl KernelBackend for EchoKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -160,7 +163,7 @@ impl KernelBackend for EchoKernel {
         }
     }
 
-    fn handle(
+    async fn handle(
         &mut self,
         request: &Message,
         _ctx: &ExecutionContext,
@@ -221,11 +224,11 @@ impl KernelBackend for EchoKernel {
         })
     }
 
-    fn interrupt(&mut self) -> Result<(), ServerError> {
+    async fn interrupt(&mut self) -> Result<(), ServerError> {
         Ok(())
     }
 
-    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
+    async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
         Ok(())
     }
 }

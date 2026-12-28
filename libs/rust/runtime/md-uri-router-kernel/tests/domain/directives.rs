@@ -17,12 +17,14 @@ use dyn_rt_md_uri_router_kernel::domain::kernel::{
 use dyn_rt_test_support::{TestReport, new_test_title};
 use dyn_rt_uri::application::parse;
 use dyn_rt_uri::domain::UriReference;
+use std::future::Future;
+use std::pin::Pin;
 
 use crate::common::{code_cell_of, parser};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -30,7 +32,7 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
@@ -67,26 +69,26 @@ fn stamped_render(fixture: &str, chain: &[&str]) -> String {
     render_cell(&p, &arena, root).expect("render")
 }
 
-#[test]
-fn extraction_cases() {
+#[tokio::test]
+async fn extraction_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || cell_of("echo-by-uri.ipynb"),
+            async { cell_of("echo-by-uri.ipynb") },
             "len=1 uris=[\"dynrt://echo/run\"] formats=[\"toml\"]",
             test_title = "fixture echo-by-uri: one toml directive at dynrt://echo/run"
         ),
         case!(
-            || cell_of("plain.ipynb"),
+            async { cell_of("plain.ipynb") },
             "len=0 uris=[] formats=[]",
             test_title = "fixture plain: no directives"
         ),
         case!(
-            || cell_of("multi-directive.ipynb"),
+            async { cell_of("multi-directive.ipynb") },
             "len=2 uris=[\"dynrt://echo/run\", \"dynrt://ast/inspect\"] formats=[\"toml\", \"json\"]",
             test_title = "fixture multi-directive: two directives in document order"
         ),
         case!(
-            || {
+            async {
                 let (_id, code) = code_cell_of("echo-by-uri.ipynb");
                 let set = extract(&code).unwrap();
                 let d = set.iter().next().unwrap();
@@ -102,7 +104,7 @@ fn extraction_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
@@ -110,11 +112,11 @@ fn extraction_cases() {
     report.finish();
 }
 
-#[test]
-fn stamp_cases() {
+#[tokio::test]
+async fn stamp_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let target = match parse("dynrt://echo/run").unwrap() {
                     UriReference::Absolute(u) => u,
                     _ => panic!(),
@@ -137,7 +139,7 @@ fn stamp_cases() {
                 "stamp_directive: pure-URI fence with chain + target query params, round-trips"
         ),
         case!(
-            || {
+            async {
                 let rendered = stamped_render("multi-directive.ipynb", &["inst-1"]);
                 let has_start = rendered.contains(STAMP_START_COMMENT);
                 let has_end = rendered.contains(STAMP_END_COMMENT);
@@ -163,7 +165,7 @@ fn stamp_cases() {
             test_title = "insert_stamp + render_cell: stamp right next to the first directive, boundary comments around, whole cell re-rendered"
         ),
         case!(
-            || {
+            async {
                 let rendered = stamped_render("multi-directive.ipynb", &["inst-1"]);
                 let set = extract(&rendered).unwrap();
                 let first = first_unstamped(&set).map(|d| d.uri.to_uri_string());
@@ -187,7 +189,7 @@ fn stamp_cases() {
             test_title = "after stamping the first directive, first_unstamped hops to the next one"
         ),
         case!(
-            || {
+            async {
                 // stamp both directives of multi-directive.ipynb -> all stamped
                 let mut code = stamped_render("multi-directive.ipynb", &["inst-1"]);
                 let p = parser();
@@ -220,7 +222,7 @@ fn stamp_cases() {
             test_title = "stamping every directive leaves nothing to route (all_stamped)"
         ),
         case!(
-            || {
+            async {
                 let rendered = stamped_render("multi-directive.ipynb", &["inst-1"]);
                 let stripped = strip_stamped(&parser(), &rendered).unwrap();
                 format!(
@@ -235,7 +237,7 @@ fn stamp_cases() {
             test_title = "strip_stamped removes the stamped section (boundary + fences) and re-renders the rest"
         ),
         case!(
-            || {
+            async {
                 let (_id, code) = code_cell_of("stamped-echo.ipynb");
                 let set = extract_cell(&parser(), &code).unwrap();
                 let first = first_unstamped(&set).map(|d| d.uri.to_uri_string());
@@ -260,7 +262,7 @@ fn stamp_cases() {
             test_title = "fixture stamped-echo.ipynb: pre-stamped echo directive skipped, first un-stamped is ast"
         ),
         case!(
-            || {
+            async {
                 let (_id, code) = code_cell_of("all-stamped.ipynb");
                 let set = extract_cell(&parser(), &code).unwrap();
                 format!(
@@ -276,7 +278,7 @@ fn stamp_cases() {
                 "fixture all-stamped.ipynb: every directive stamped, multi-id chain read back"
         ),
         case!(
-            || {
+            async {
                 let (_id, code) = code_cell_of("all-stamped.ipynb");
                 let stripped = strip_stamped(&parser(), &code).unwrap();
                 format!(
@@ -291,7 +293,7 @@ fn stamp_cases() {
                 "fixture all-stamped.ipynb: strip_stamped removes both stamped sections entirely"
         ),
         case!(
-            || {
+            async {
                 let (_id, code) = code_cell_of("stamp-chain.ipynb");
                 let set = extract_cell(&parser(), &code).unwrap();
                 format!(
@@ -304,7 +306,7 @@ fn stamp_cases() {
             test_title = "fixture stamp-chain.ipynb: comma-separated chain parsed in hop order"
         ),
         case!(
-            || {
+            async {
                 // duplicate tags: same uri+format twice (different bodies), once with another format
                 let code = "```toml dynrt://echo/run\none\n```\n\n```toml dynrt://echo/run\ntwo\n```\n\n```json dynrt://echo/run\n{}\n```\n";
                 let set = extract_cell(&parser(), code).unwrap();
@@ -324,7 +326,7 @@ fn stamp_cases() {
             test_title = "unstamped_matching by uri+format: duplicates both found, query/fragment in the search uri are wildcards"
         ),
         case!(
-            || {
+            async {
                 // stamp the first echo directive, then search stamped side by uri+format
                 let code =
                     "```toml dynrt://echo/run\none\n```\n\n```json dynrt://echo/run\n{}\n```\n";
@@ -372,7 +374,7 @@ fn stamp_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
