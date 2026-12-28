@@ -15,7 +15,7 @@ Features:
 - the DEFAULT adapters: `DefaultMdUriRouterKernel` (the pure proxy) and `PatternUriKernelRegistry` (uri-matcher patterns + format tokens, XOR within a dimension, AND across dimensions, first match wins, registration order)
 - in-band stamping: `dynrt://md-uri-router-kernel/proxied-by?chain=…&target=…` wrapped in `<!--dynrt-stamp-start/end-->` — multi-hop cells route the next un-stamped directive on the way back; only when ALL directives are stamped is there nothing left to route (loop guard)
 - directive helper HOFs over a cell (`src/domain/directives.rs`): `extract_cell`, `first_unstamped`, `unstamped(_matching)`, `stamped_directives(_matching)`, `stamp_directive`, `insert_stamp`, `render_cell`, `strip_stamped`, … (`StampedDirective.index` = the vec index, the occurrence identity for duplicate uri+format tags)
-- server adapters (`src/adapters/kernel/`): `ServerKernelRouter<M: KernelManager>` (the `KernelRouter` over any kernel manager, `DefaultKernelManager` by default — downstream kernels are ordinary server kernels), `MdUriRouterKernelProvisioner` (launches the `dynrt` proxy + registered downstream specs), `compose_in_process_server`
+- server adapters (`src/adapters/kernel/`): `ServerKernelRouter<M: KernelManager>` (the async `KernelRouter` over any kernel manager, `DefaultKernelManager` by default — downstream kernels are ordinary server kernels), `MdUriRouterKernelProvisioner` (launches the `dynrt` proxy + registered downstream specs), `compose_local_server`
 - an envelope-metadata cache of the parsed directives (`dynrt.directives`, feature `serde-json`) so downstream kernels need not re-parse the markdown
 
 Use cases:
@@ -124,7 +124,7 @@ Each part, what it does, and where its full example lives:
   - [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs)
     - [`ServerKernelRouter`](#serverkernelrouter)
     - [`MdUriRouterKernelProvisioner`](#mdurirouterkernelprovisioner)
-    - [`compose_in_process_server`](#compose_in_process_server)
+    - [`compose_local_server`](#compose_local_server)
       - [example(s)](#examples-2)
   - [`src/adapters/kernel/default.rs`](#srcadapterskerneldefaultrs)
     - [`DefaultMdUriRouterKernel`](#defaultmdurirouterkernel)
@@ -347,11 +347,11 @@ assert_eq!(DIRECTIVES_CACHE_KEY, "dynrt.directives");
 ### `KernelRouter` (port)
 
 - represents: the server-side kernel registry the router proxies into
-- method: `route(kernel_name, message, ctx) -> KernelReply` — start-or-get the kernel of that spec and dispatch exactly like a session-bound kernel, so the downstream cannot tell it was proxied
+- method: `async route(kernel_name, message, ctx) -> KernelReply` (ADR 0025) — start-or-get the kernel of that spec and dispatch exactly like a session-bound kernel; async so the downstream kernel may be local OR remote, and the downstream cannot tell it was proxied
 
 ### `UriRouterKernel` (composite port, ADR 0024)
 
-- `trait UriRouterKernel: KernelBackend` — what it means to BE a router kernel; bundles the two role ports above without merging them, and supplies the routing flow as a default method
+- `trait UriRouterKernel: KernelBackend` — what it means to BE a router kernel; bundles the two role ports above without merging them, and supplies the routing flow (`async route_cell`) as a default method
 - accessors: `router() -> &Arc<dyn KernelRouter>`, `registry() -> &Arc<dyn UriKernelRegistry>`, `instance_id() -> &str`, `parser() -> &dyn MarkdownParser`
 - hook: `on_forwarded(&mut forwarded, stamped_code) -> Result<(), ServerError>` — called just before routing (default no-op; the default adapter writes the `dynrt.directives` envelope cache here)
 - default method: `route_cell(request, ctx) -> Result<KernelReply, ServerError>` — parse the cell, take the FIRST UN-STAMPED directive, resolve via the registry (self-route refused), stamp it in-band, re-render, run `on_forwarded`, forward the original message through the router; `silent` requests clear the broadcasts. Any type implementing `KernelBackend` + the accessors gets this flow with `impl UriRouterKernel for X { .. }` — see the executed example in [`src/adapters/kernel/default.rs`](#srcadapterskerneldefaultrs)
@@ -380,14 +380,15 @@ downstream kernels, and the composition helper.
 - methods: `new()`, `registry() -> Arc<dyn UriKernelRegistry>` (register entries directly through it), `set_router(Arc<dyn KernelRouter>)`, `register_kernel(spec, factory)` — seeds the registry from the spec's `uri_patterns` / `formats` metadata when present
 - `BackendFactory` = `Box<dyn Fn() -> Box<dyn KernelBackend>>`
 
-### `compose_in_process_server`
+### `compose_local_server`
 
 - represents: wires the two together — builds the `DefaultJupyterServer` with the provisioner, then sets the `ServerKernelRouter` over the server's kernel manager as the provisioner's router
 
 #### example(s)
 
 ```rust
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+// examples run inside an async context (#[tokio::main] / #[tokio::test]); port calls are .await
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::ServerError;
@@ -396,7 +397,7 @@ use dyn_rt_jupyter_server::domain::server::{
     LanguageInfo,
 };
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
-    MdUriRouterKernelProvisioner, compose_in_process_server,
+    MdUriRouterKernelProvisioner, compose_local_server,
 };
 use dyn_rt_reflect::entity_map;
 use dyn_rt_jupyter_protocol::application::reply_envelope;
@@ -404,6 +405,7 @@ use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION};
 use dyn_rt_reflect::box_reflect;
 
 struct EchoKernel;
+#[async_trait::async_trait(?Send)]
 impl KernelBackend for EchoKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -418,7 +420,7 @@ impl KernelBackend for EchoKernel {
             banner: "echo".to_string(),
         }
     }
-    fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
+    async fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
         Ok(KernelReply {
             reply: Some(Message {
                 envelope: reply_envelope(
@@ -431,8 +433,8 @@ impl KernelBackend for EchoKernel {
             broadcasts: Vec::new(),
         })
     }
-    fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
-    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
+    async fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
+    async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
 }
 
 // register a downstream kernel; its spec metadata seeds the shared registry
@@ -452,8 +454,8 @@ provisioner
     )
     .unwrap();
 
-let server = compose_in_process_server(provisioner);
-let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let server = compose_local_server(provisioner);
+let client = DefaultJupyterClient::new(LocalTransport::new(server), "client-session", "tester");
 
 // a session on an empty notebook boots the "dynrt" router kernel by default
 client
@@ -465,16 +467,16 @@ client
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
-let session = client.open_session("demo.ipynb", None).unwrap();
+let session = client.open_session("demo.ipynb", None).await.unwrap();
 assert_eq!(session.kernel.name, "dynrt");
 
 // a cell whose first directive matches dynrt://echo/** + toml is routed to echo
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let code = format!("{F}toml dynrt://echo/run?op=run\nx = 1\n{F}\n");
 let outcome = client
-    .execute(&session.kernel.id, &code, "cell-1", &session.id)
+    .execute(&session.kernel.id, &code, "cell-1", &session.id).await
     .unwrap();
 assert_eq!(outcome.reply.envelope.header.msg_type, msg::EXECUTE_REPLY);
 ```
@@ -687,8 +689,9 @@ use dyn_rt_reflect::{EntityMap, Reflect, box_reflect, entity_map};
 struct RecordingRouter {
     seen: Mutex<Vec<(String, String)>>,
 }
+#[async_trait::async_trait(?Send)]
 impl KernelRouter for RecordingRouter {
-    fn route(&self, kernel_name: &str, message: Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
+    async fn route(&self, kernel_name: &str, message: Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
         let content = message
             .envelope
             .content
@@ -725,7 +728,7 @@ let mut kernel = DefaultMdUriRouterKernel::new(router.clone(), registry);
 assert_eq!(kernel.execution_count(), 0);
 
 let req = execute_request(&code, "cell-1", "s1", "tester");
-let reply = kernel.handle(&req, &ExecutionContext::default()).unwrap();
+let reply = kernel.handle(&req, &ExecutionContext::default()).await.unwrap();
 assert_eq!(reply.reply.unwrap().envelope.header.msg_type, msg::EXECUTE_REPLY);
 assert_eq!(kernel.execution_count(), 1);
 
@@ -741,12 +744,12 @@ drop(seen);
 let registry2 = Arc::new(PatternUriKernelRegistry::new());
 registry2.register_uri("dynrt://**", KERNEL_SPEC_NAME).unwrap();
 let mut kernel2 = DefaultMdUriRouterKernel::new(router.clone(), registry2);
-let err = kernel2.handle(&req, &ExecutionContext::default()).unwrap_err();
+let err = kernel2.handle(&req, &ExecutionContext::default()).await.unwrap_err();
 assert!(err.to_string().contains("own spec"));
 
 // a cell with no directives at all -> NoMatchingKernel
 let plain = execute_request("just text, no directive", "cell-2", "s1", "tester");
-let err = kernel.handle(&plain, &ExecutionContext::default()).unwrap_err();
+let err = kernel.handle(&plain, &ExecutionContext::default()).await.unwrap_err();
 assert!(err.to_string().contains("no kernel matches"));
 ```
 
@@ -812,7 +815,7 @@ each step names the part, what it does, and the call:
    your own router instead: implement `KernelBackend` + the four `UriRouterKernel`
    accessors and add `impl UriRouterKernel for MyRouter {}` — the `route_cell`
    flow comes free.
-4. **The server** — `compose_in_process_server(provisioner)` builds the
+4. **The server** — `compose_local_server(provisioner)` builds the
    `DefaultJupyterServer` around the provisioner and wires
    `ServerKernelRouter::new(server.kernels.clone())` back into it as the
    router. Building manually? `DefaultJupyterServer::new(Box::new(provisioner))`
@@ -823,14 +826,14 @@ entity_map!{ "uri_patterns" => vec!["dynrt://echo/**"], "formats" =>
 vec!["toml"] }, .. }, || Box::new(EchoKernel))` — the server can launch the
    spec directly AND the router can route to it; the metadata seeds the shared
    registry (step 2).
-6. **Drive it** — from a client: `DefaultJupyterClient::new(InProcessTransport::new(server),
-session, user)`, `client.open_session("demo.ipynb", None)` boots the `dynrt`
+6. **Drive it** — from a client: `DefaultJupyterClient::new(LocalTransport::new(server),
+session, user)`, `client.open_session("demo.ipynb", None).await` boots the `dynrt`
    router (the default kernelspec), and `client.execute(kernel_id, code, cell_id,
-session_id)` routes the cell's first un-stamped directive downstream. The
+session_id).await` routes the cell's first un-stamped directive downstream. The
    full executed flow (client → server → router → echo kernel) is the example in
    [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs).
 
-Complete minimal example (executed): see the `compose_in_process_server` example
+Complete minimal example (executed): see the `compose_local_server` example
 under [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs) — it registers an
 `echo` spec whose `uri_patterns` metadata routes `dynrt://echo/**` + `toml`
 cells, opens a session on the `dynrt` spec, and executes one directive cell end
