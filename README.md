@@ -58,7 +58,7 @@ stripping can erase, so `node file.ts` executes any source file directly.
 Relative imports use `.ts` extensions (`"rewriteRelativeImportExtensions"`
 rewrites them to `.js` in the emitted `dist` for publishing).
 
-## Status: v2.0.0 released
+## Status: v2.0.0 released; v3.0.0 (async-first runtime) staged on `async-ports`
 
 Version 2.0.0 is published: the Rust module crates (`dyn-rt-*`) and facade
 (`dyn-rt`) on crates.io, and the npm packages (`@dyn-rt/*` + `@dyn-rt/dyn-rt`)
@@ -66,4 +66,15 @@ on the npm registry, released via the subdir-prefixed tags
 `packages/rust/v2.0.0` and `packages/typescript/v2.0.0`. The runtime is built
 around a jupyter-protocol server whose code cells carry metadata as markdown
 directives (ADRs 0018–0024). The v1 schema module is gone (superseded by
-ADR 0014/0016); APIs may still evolve in 2.x minors.
+ADR 0014/0016).
+
+Version 3.0.0 (branch `async-ports`, next publish) makes the runtime
+**async-first** (ADR 0025): every port method that can cross a process/network
+boundary is async — Rust `async fn` via `#[async_trait(?Send)]`, TS
+`Promise<T>` returns with prefix-`await` call sites — so a local adapter and
+a future remote/wire adapter (proxy kernel) share one contract. Executor-free
+libraries (tokio stays a dev-dependency for tests/examples only), pure
+accessors stay sync, and the in-process adapter names changed
+(`InProcessTransport` → `LocalTransport`, `compose_in_process_server` →
+`compose_local_server` / `composeLocalServer`). All module crates and facades
+are versioned 3.0.0.

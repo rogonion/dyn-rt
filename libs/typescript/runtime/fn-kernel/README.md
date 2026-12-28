@@ -43,7 +43,7 @@ Use cases:
 - constants: `KERNEL_AUTHORITY = "fn-kernel"`, `INVOKE_URI`, `CTX_URI_PREFIX`, `CTX_OPS`, `ARG_TYPE_VALUE` / `ARG_TYPE_INVOCATION`
 - `RegisteredFn = (args: Record<string, unknown>, ctx: FnContext) => unknown` — throws `FnKernelError`
 - `FnRegistry`: `register(name, fn)` (true when replaced), `remove`, `snapshot()`, `mergeInto(registry, other)`, `call(name, args, ctx)`, `contains`, `names()` (sorted), `len`, `isEmpty`; free `registerFn(registry, name, fn)`
-- `FnKernel extends KernelBackend`: `registry()`, `ctx()`, plus `defaultRunCtxOp` / `defaultRunCtxOpFields` free functions and `executeCell(kernel, request, ctx, executionCount)` — the whole execute flow: parse the cell, run each `dynrt://fn-kernel/*` directive (invoke → resolve args → call → `execute_result` broadcast; ctx op → `runCtxOp` → result broadcast), reply `execute_reply` with status ok/error
+- `FnKernel extends KernelBackend`: `registry()`, `ctx()`, plus `defaultRunCtxOp` / `defaultRunCtxOpFields` free functions and `executeCell(kernel, request, ctx, executionCount) -> Promise<KernelReply>` — the whole execute flow (async via the `KernelBackend` seam, ADR 0025; the registry itself stays sync): parse the cell, run each `dynrt://fn-kernel/*` directive (invoke → resolve args → call → `execute_result` broadcast; ctx op → `runCtxOp` → result broadcast), reply `execute_reply` with status ok/error
 
 #### example(s)
 
@@ -56,7 +56,7 @@ registerFn(registry, "add", (args) => (args.a as number) + (args.b as number));
 registerFn(registry, "double", (args, ctx) => (args.x as number) * 2);
 
 const kernel = DefaultFnKernel.new(registry, FnContext.new());
-const reply = executeCell(
+const reply = await executeCell(
   kernel,
   executeRequest(
     '```toml dynrt://fn-kernel/invoke\nfn_name = "add"\n[arguments.a]\ntype = "value"\nvalue = 2\n[arguments.b]\ntype = "invocation"\nfn_name = "double"\n[arguments.b.arguments.x]\ntype = "value"\nvalue = 21\n```\n',

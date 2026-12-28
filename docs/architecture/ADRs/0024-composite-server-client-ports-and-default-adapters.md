@@ -6,6 +6,13 @@ Accepted (implemented in `libs/rust/runtime/*`: jupyter-server,
 jupyter-client, md-uri-router-kernel, fn-kernel, key-router-kernel, and the
 stack composition root `dyn-rt-stack`, branch `jupyter-server`).
 
+> Amended by ADR 0025 (async-first ports): the work methods on these ports are
+> async, and the in-process adapter names changed — `InProcessTransport` →
+> `LocalTransport` (Rust) / `LocalTransport` (TS `local.ts`), and
+> `compose_in_process_server` → `compose_local_server` (Rust) /
+> `composeLocalServer` (TS). The historical names below refer to the pre-0025
+> tree, preserved in git history.
+
 ## Context
 
 ADR 0019 modeled the jupyter server as five separate role ports

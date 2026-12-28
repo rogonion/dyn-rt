@@ -94,7 +94,7 @@ fn facade_jupyter_server() {
 #[test]
 fn facade_jupyter_client() {
     fn assert_transport<T: dyn_rt::jupyter_client::ClientTransport>() {}
-    assert_transport::<dyn_rt::jupyter_client::InProcessTransport>();
+    assert_transport::<dyn_rt::jupyter_client::LocalTransport>();
 }
 
 #[cfg(feature = "md-directive")]

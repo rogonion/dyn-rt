@@ -43,7 +43,7 @@
 //! - `adapters/kernel/` — the DEFAULT adapters: `DefaultMdUriRouterKernel`
 //!   (`default.rs`), `PatternUriKernelRegistry` (`pattern_registry.rs`),
 //!   `ServerKernelRouter`, `MdUriRouterKernelProvisioner`,
-//!   `compose_in_process_server` (`mod.rs`); `adapters/envelope_cache.rs` —
+//!   `compose_local_server` (`mod.rs`); `adapters/envelope_cache.rs` —
 //!   the `dynrt.directives` envelope cache (feature `serde-json`).
 
 pub mod adapters;

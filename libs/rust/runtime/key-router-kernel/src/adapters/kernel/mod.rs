@@ -147,7 +147,7 @@ pub fn register_on(
 /// Wires the server-side router (over any kernel manager — the composed
 /// server's `kernels` by default) into every kernel the provisioner launches —
 /// call after composing the server, e.g. after
-/// [`dyn_rt_md_uri_router_kernel::adapters::kernel::compose_in_process_server`].
+/// [`dyn_rt_md_uri_router_kernel::adapters::kernel::compose_local_server`].
 pub fn wire_router<M: KernelManager + Clone + 'static>(
     manager: &M,
     provisioner: &KeyRouterProvisioner,

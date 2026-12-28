@@ -15,7 +15,7 @@ Features:
 
 - directive: `dynrt://js-eval/run`, formats `js` / `javascript` / `mjs` (body = raw JS source)
 - plain **indirect** `eval` (`const globalEval = eval; globalEval(code)`) — global scope of the current program, so `var` / function declarations / global lexical bindings **persist across cells** (REPL-like)
-- ports (ADR 0024): `ScriptEvaluator` (`evalScript(code) -> unknown` — the override seam; default `PlainEvalScriptEvaluator`) bundled with `KernelBackend` in the composite `JsEvalKernel`; the execute flow is `executeCell(kernel, request, ctx, executionCount)`
+- ports (ADR 0024): `ScriptEvaluator` (`evalScript(code) -> Promise<unknown>` — the override seam, async-first per ADR 0025 since JS eval can genuinely be async; default `PlainEvalScriptEvaluator`) bundled with `KernelBackend` in the composite `JsEvalKernel`; the execute flow is `executeCell(kernel, request, ctx, executionCount) -> Promise<KernelReply>`
 - typed directive builders: `runUri()`, `EvalPayload` (`run(source)`, `toDirective`/`toFence`/`fromDirective`/`fromCell`), `EvalCell`
 - `DefaultJsEvalKernel`, `JsEvalKernelProvisioner` (spec `js-eval`, pattern `dynrt://js-eval/**`), `registerOn(router, evaluator?)` to wire it onto the md-uri-router-kernel's provisioner
 - fixtures: `libs/testdata/js-eval-kernel/*.ipynb` (TS-only consumers — Rust has no eval kernel)
@@ -51,7 +51,7 @@ Use cases:
 
 - `ScriptEvaluator { evalScript(code: string): unknown }` — the one seam; the default is plain eval, a restricted implementation could replace it without touching the kernel
 - `JsEvalKernel extends KernelBackend { evaluator(): ScriptEvaluator }`
-- `executeCell(kernel, request, ctx, executionCount)` — parse the `execute_request`, extract directives, eval each `dynrt://js-eval/run` body, broadcast the completion value (unless `silent`), first failure broadcasts the error and stops; no directive → `NoDirective` error; reply is `execute_reply { status, execution_count, user_expressions: {} }` on shell
+- `executeCell(kernel, request, ctx, executionCount) -> Promise<KernelReply>` (async — ADR 0025) — parse the `execute_request`, extract directives, eval each `dynrt://js-eval/run` body, broadcast the completion value (unless `silent`), first failure broadcasts the error and stops; no directive → `NoDirective` error; reply is `execute_reply { status, execution_count, user_expressions: {} }` on shell
 
 #### example(s)
 
@@ -62,12 +62,12 @@ import { executeRequest } from "@dyn-rt/jupyter-protocol";
 const kernel = DefaultJsEvalKernel.new();
 const cell = (src: string) => executeRequest("```js dynrt://js-eval/run\n" + src + "\n```\n", "cell-1", "s-1", "me");
 
-const r1 = executeCell(kernel, cell("var c = (globalThis.c ?? 0) + 21; c"), { sessionId: "s-1" }, 1);
+const r1 = await executeCell(kernel, cell("var c = (globalThis.c ?? 0) + 21; c"), { sessionId: "s-1" }, 1);
 r1.reply!.envelope.content as Record<string, unknown>; // { status: "ok", execution_count: 1, user_expressions: {} }
 (r1.broadcasts[0]!.envelope.content as any).data; // { "text/plain": "21", "application/json": "21" }
 
 // global state persists across cells (indirect eval, global scope):
-const r2 = executeCell(kernel, cell("globalThis.c + 21"), { sessionId: "s-1" }, 2);
+const r2 = await executeCell(kernel, cell("globalThis.c + 21"), { sessionId: "s-1" }, 2);
 (r2.broadcasts[0]!.envelope.content as any).data["text/plain"]; // "42"
 ````
 
@@ -75,7 +75,7 @@ const r2 = executeCell(kernel, cell("globalThis.c + 21"), { sessionId: "s-1" }, 
 
 ### `PlainEvalScriptEvaluator`
 
-`evalScript(code)` = `const globalEval = eval; globalEval(code)` — plain indirect eval in the current program's global scope. No `node:vm`, no sandbox; global bindings persist across calls.
+`async evalScript(code)` = `const globalEval = eval; return globalEval(code)` — plain indirect eval in the current program's global scope. No `node:vm`, no sandbox; global bindings persist across calls.
 
 ## `src/adapters/directives.ts`
 
@@ -113,16 +113,16 @@ cell.len(); // 2
 
 ````ts
 import { DefaultJsEvalKernel, JsEvalKernelProvisioner, registerOn } from "@dyn-rt/js-eval-kernel";
-import { composeInProcessServer, MdUriRouterKernelProvisioner } from "@dyn-rt/md-uri-router-kernel";
-import { DefaultJupyterClient, InProcessTransport, clientExecute } from "@dyn-rt/jupyter-client";
+import { composeLocalServer, MdUriRouterKernelProvisioner } from "@dyn-rt/md-uri-router-kernel";
+import { DefaultJupyterClient, LocalTransport, clientExecute } from "@dyn-rt/jupyter-client";
 
 const provisioner = MdUriRouterKernelProvisioner.new();
 registerOn(provisioner);
-const server = composeInProcessServer(provisioner);
-const client = new DefaultJupyterClient(new InProcessTransport(server), "s-1", "tester");
+const server = composeLocalServer(provisioner);
+const client = new DefaultJupyterClient(new LocalTransport(server), "s-1", "tester");
 
-const kernel = client.startKernel("dynrt");
-const out = clientExecute(client, kernel.id, "```js dynrt://js-eval/run\n21 * 2\n```\n", "cell-1", "s-1");
+const kernel = await client.startKernel("dynrt");
+const out = await clientExecute(client, kernel.id, "```js dynrt://js-eval/run\n21 * 2\n```\n", "cell-1", "s-1");
 (out.reply.envelope.content as any).status; // "ok" — routed dynrt -> js-eval
 (out.outputs[0]!.envelope.content as any).data["text/plain"]; // "42"
 ````

@@ -9,7 +9,12 @@ markdown-language notebook the **code string itself is the metadata carrier**
 client (VS Code, JupyterLab) works verbatim.
 
 Modules (Rust `libs/rust/runtime/`, TS `libs/typescript/runtime/` — mirrored
-module for module, sharing the `libs/testdata/` fixtures):
+module for module, sharing the `libs/testdata/` fixtures). Since ADR 0025 the
+runtime is **async-first**: every port method that can cross a process/network
+boundary is async (Rust `async fn` via `#[async_trait(?Send)]`; TS
+`Promise<T>` returns with prefix-`await` call sites), so a local adapter and
+a future remote/wire adapter share one contract. Pure accessors (kernel
+`info()`, `listSpecs()`, identity getters, in-memory registries) stay sync.
 
 - **`jupyter-protocol`** — nbformat v4 (`Notebook` tree + `validate_notebook`
   - `NotebookCodec`) and the Messaging Protocol 5.4 wire types (`Channel`,
@@ -21,9 +26,9 @@ module for module, sharing the `libs/testdata/` fixtures):
   port, with in-process `Default*` adapters (`DefaultJupyterServer`,
   in-memory contents, busy/idle dispatch, `dispatchByName` proxying).
 - **`jupyter-client`** — the mirror: `ClientTransport` port + composite
-  `Client` port (identity + composed `openSession` / `kernelInfo` /
-  `execute`), with `InProcessTransport` / `DefaultJupyterClient`. A ZMQ/WS
-  adapter later implements the same ports — transports are in-process today
+  `Client` port (identity + composed `clientOpenSession` / `clientKernelInfo` /
+  `clientExecute`), with `LocalTransport` / `DefaultJupyterClient`. A ZMQ/WS
+  adapter later implements the same ports — transports are local today
   precisely so that implementors build on the ports, not the defaults.
 - **`md-directive`** — the directive model (ADR 0021): a directive is a
   fenced code block whose info string is `<format> <absolute-URI>` (spaced)

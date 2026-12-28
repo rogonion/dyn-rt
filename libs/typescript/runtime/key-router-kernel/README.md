@@ -18,7 +18,7 @@ Features:
 - ports: `LookupRegistry` (canonicalize-before-register, `RegisterMode`
   FailIfExists/Override, per-processor change hooks) and `LookupProcessor`
   (`name()`, `canonicalize`, `lookup`), bundled with `KernelBackend` in the
-  composite `KeyRouterKernel`; the lookup flow is `resolveCell(kernel, request, ctx)`
+  composite `KeyRouterKernel`; the lookup flow is `resolveCell(kernel, request, ctx) -> Promise<KernelReply>` (async — ADR 0025)
 - lookup helpers: `findLookupDirective` / `isLookup` / `parseLookup` /
   `resolveLookup` / `injectDirective` (mdast splice of the resolved fence after
   the lookup fence)
@@ -57,7 +57,7 @@ Use cases:
 - `ResolvedDirective { format, uri, body }` — `new(format, uri, body)`,
   `info()`, `toDirective()`, `toFence()`
 - `KeyRouterKernel extends KernelBackend` — bundles `LookupRegistry` + router
-  slot; `resolveCell(kernel, request, ctx)` runs the flow: parse the cell, find
+  slot; `resolveCell(kernel, request, ctx)` (async — ADR 0025) runs the flow: parse the cell, find
   the lookup directive, resolve it, inject the resolved directive, forward to
   the router (`dynrt` spec); unknown key/processor produce an in-band error
   broadcast + `status: "error"` reply
@@ -75,7 +75,7 @@ registerNew(registry, "jsonpath", "add", LookupKey.new("$.refs.add"), ResolvedDi
 
 const kernel = DefaultKeyRouterKernel.withSharedRouter(registry, newRouterSlot());
 const cell = LookupPayload.jsonpath("$.refs.add").toFence("toml");
-const reply = resolveCell(kernel, executeRequest(cell, "cell-1", "s-1", "me"), { sessionId: "s-1" });
+const reply = await resolveCell(kernel, executeRequest(cell, "cell-1", "s-1", "me"), { sessionId: "s-1" });
 // the cell sent on to the dynrt router now carries the injected invoke fence
 ```
 

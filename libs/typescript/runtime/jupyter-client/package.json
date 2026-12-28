@@ -1,7 +1,7 @@
 {
   "name": "@dyn-rt/jupyter-client",
   "version": "3.0.0",
-  "description": "dyn-rt jupyter-client: the ClientTransport port + composite Client port (ADR 0024) with DefaultJupyterClient / InProcessTransport adapters driving any jupyter-server Server in-process.",
+  "description": "dyn-rt jupyter-client: the ClientTransport port + composite Client port (ADR 0024) with DefaultJupyterClient / LocalTransport adapters driving any jupyter-server Server in-process.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

@@ -12,13 +12,18 @@ proxied. When the cell comes back (multi-hop), the next un-stamped directive is
 routed; only when **all** directives are stamped is there nothing left to route
 (also the loop guard). Port of `libs/rust/runtime/md-uri-router-kernel`.
 
+**Async-first (ADR 0025):** the dispatch seam `KernelRouter.route` — and so
+the `routeCell` flow and the kernel's `handle` — returns a `Promise`, so a
+remote router shares one contract. The `UriKernelRegistry` stays sync (pure
+in-memory lookup), as do the stamp helpers.
+
 Features:
 
 - ports: `UriKernelRegistry` (pattern → kernel), `KernelRouter` (kernel name → downstream dispatch), and the composite `UriRouterKernel extends KernelBackend` with the routing flow as `routeCell(kernel, request, ctx)`
 - in-band stamping: `<!--dynrt-stamp-start-->` … routed fence … stamp fence (`text dynrt://md-uri-router-kernel/proxied-by?chain=<ids>&target=<uri>`) … `<!--dynrt-stamp-end-->`, re-rendered into the cell
 - stamp reading helpers: `stampDirectives` / `stampTargets` / `stampChains` / `isStamped` / `unstamped` / `firstUnstamped` / `allStamped` / `stampedDirectives` / `unstampedMatching` / `stampedMatching` (generators — HOFs apply; the directive vec index is the occurrence identity for duplicate uri+format tags), plus `stripStamps` for downstream kernels
 - `dynrt.directives` envelope metadata cache (JSON of the forwarded cell's directives) so downstream kernels need not re-parse
-- adapters: `DefaultMdUriRouterKernel`, `PatternUriKernelRegistry`, `ServerKernelRouter`, `MdUriRouterKernelProvisioner`, `composeInProcessServer`
+- adapters: `DefaultMdUriRouterKernel`, `PatternUriKernelRegistry`, `ServerKernelRouter`, `MdUriRouterKernelProvisioner`, `composeLocalServer`
 - conformance: 9 shared `.ipynb` fixtures in `libs/testdata/md-uri-router-kernel/`
 
 Use cases:
@@ -51,9 +56,9 @@ The kernel constants and ports.
 ### `UriKernelRegistry` (port), `KernelRouter` (port), `UriRouterKernel` (composite port), `routeCell`
 
 - `UriKernelRegistry`: `register(uriPatterns, formats, kernel)` (at least one dimension), `registerUri`, `registerFormat`, `find(uri, format)`, `len()`, `isEmpty()`. Within a dimension matching is XOR; across dimensions AND; entries tried in registration order
-- `KernelRouter`: `route(kernelName, message, ctx) -> KernelReply`
+- `KernelRouter`: `route(kernelName, message, ctx) -> Promise<KernelReply>` (async — ADR 0025)
 - `UriRouterKernel extends KernelBackend`: `router()`, `registry()`, `instanceId()`, `parser()`, optional `onForwarded(forwarded, stampedCode)`
-- `routeCell(kernel, request, ctx)` — the routing flow: parse → first un-stamped directive → registry resolve (self-route refused) → stamp → re-render → cache → forward
+- `routeCell(kernel, request, ctx) -> Promise<KernelReply>` — the routing flow: parse → first un-stamped directive → registry resolve (self-route refused) → stamp → re-render → cache → forward (async — ADR 0025)
 
 #### example(s)
 
@@ -67,13 +72,13 @@ registry.registerUri("dynrt://echo/**", "echo");
 
 const server = DefaultJupyterServer.new({
   listSpecs: () => [],
-  launch: () => {
+  launch: async () => {
     throw new Error("no kernels");
   },
 });
 const kernel = DefaultMdUriRouterKernel.new(new ServerKernelRouter(server), registry);
 
-const reply = routeCell(kernel, executeRequest('```toml dynrt://echo/run\npayload = "hi"\n```\n', "cell-1", "s-1", "me"), { sessionId: "s-1" });
+const reply = await routeCell(kernel, executeRequest('```toml dynrt://echo/run\npayload = "hi"\n```\n', "cell-1", "s-1", "me"), { sessionId: "s-1" });
 // the forwarded cell carries the stamp fence + boundary comments; reply is the downstream kernel's
 ````
 
@@ -159,35 +164,35 @@ The default composite-port adapter: `new DefaultMdUriRouterKernel(router, regist
 other msg_types. `onForwarded` writes the `dynrt.directives` cache from the
 stamped code.
 
-### `ServerKernelRouter`, `MdUriRouterKernelProvisioner`, `composeInProcessServer`
+### `ServerKernelRouter`, `MdUriRouterKernelProvisioner`, `composeLocalServer`
 
 - `ServerKernelRouter` — `KernelRouter` over a server's kernel manager (`dispatchByName`)
 - `MdUriRouterKernelProvisioner` — `KernelProvisioner` whose spec `dynrt` launches `DefaultMdUriRouterKernel` instances
-- `composeInProcessServer(provisioner)` — a `DefaultJupyterServer` with that provisioner, ready for `DefaultJupyterClient`
+- `composeLocalServer(provisioner)` — a `DefaultJupyterServer` with that provisioner, ready for `DefaultJupyterClient`
 
 #### example(s)
 
 ````ts
-import { composeInProcessServer, MdUriRouterKernelProvisioner } from "@dyn-rt/md-uri-router-kernel";
+import { composeLocalServer, MdUriRouterKernelProvisioner } from "@dyn-rt/md-uri-router-kernel";
 import type { BackendFactory } from "@dyn-rt/md-uri-router-kernel";
-import { DefaultJupyterClient, InProcessTransport } from "@dyn-rt/jupyter-client";
+import { DefaultJupyterClient, LocalTransport } from "@dyn-rt/jupyter-client";
 import type { KernelBackend } from "@dyn-rt/jupyter-server";
 
 const echoBackend: KernelBackend = {
   info: () => ({ protocolVersion: "5.4", implementation: "echo", languageInfo: { name: "markdown", version: "1", mimetype: "text/markdown", fileExtension: ".md" }, banner: "" }),
-  handle: () => ({ reply: undefined, broadcasts: [] }),
-  interrupt: () => {},
-  shutdown: () => {},
+  handle: async () => ({ reply: undefined, broadcasts: [] }),
+  interrupt: async () => {},
+  shutdown: async () => {},
 };
 const echoFactory: BackendFactory = () => echoBackend;
 
 const provisioner = MdUriRouterKernelProvisioner.new();
 provisioner.registerKernel({ name: "echo", displayName: "echo", language: "markdown", metadata: { uri_patterns: ["dynrt://echo/**"] } }, echoFactory);
-const server = composeInProcessServer(provisioner);
+const server = composeLocalServer(provisioner);
 
-const client = new DefaultJupyterClient(new InProcessTransport(server), "s-1", "tester");
-const kernel = client.startKernel("dynrt");
-const outcome = client.execute(kernel.id, '```toml dynrt://echo/run\npayload = "hi"\n```\n', "cell-1", "s-1");
+const client = new DefaultJupyterClient(new LocalTransport(server), "s-1", "tester");
+const kernel = await client.startKernel("dynrt");
+const outcome = await client.execute(kernel.id, '```toml dynrt://echo/run\npayload = "hi"\n```\n', "cell-1", "s-1");
 outcome.reply.envelope.header.msgType; // "execute_reply" from the echo kernel
 ````
 

@@ -36,7 +36,7 @@ dyn-rt = { version = "2.0.0", features = ["stack"] }   # opt into the runtime
 | ---------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
 | `jupyter-protocol`     | `dyn_rt::jupyter_protocol`     | nbformat v4 + wire-message domain/application                                   |
 | `jupyter-server`       | `dyn_rt::jupyter_server`       | `Server` port + `DefaultJupyterServer` (in-process) adapter                     |
-| `jupyter-client`       | `dyn_rt::jupyter_client`       | `Client` port + `DefaultJupyterClient` with `InProcessTransport`                |
+| `jupyter-client`       | `dyn_rt::jupyter_client`       | `Client` port + `DefaultJupyterClient` with `LocalTransport`                |
 | `md-directive`         | `dyn_rt::md_directive`         | Markdown directives: code block + URI tag extraction, `Directives` collector    |
 | `md-uri-router-kernel` | `dyn_rt::md_uri_router_kernel` | Middleware kernel: URI-pattern routing of stamped cells, `UriKernelRegistry`    |
 | `fn-kernel`            | `dyn_rt::fn_kernel`            | Endpoint kernel executing a shareable `FnRegistry` (`DefaultFnRegistry`)        |

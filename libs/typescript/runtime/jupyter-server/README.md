@@ -5,15 +5,18 @@ What it means to **be a Jupyter server** (ADR 0019/0024): five role ports —
 `KernelBackend` — bundled into one composite `Server` interface, with the
 in-process `Default*` adapters wired together as `DefaultJupyterServer`.
 Modeled on the jupyter server REST/WS surface (`/api/contents/*`,
-`/api/sessions`, `/api/kernels`, `/api/kernelspecs`, WS channels) but sync and
-in-process; a ZMQ/WS adapter can implement the same ports later without
-touching the domain. Port of `libs/rust/runtime/jupyter-server`.
+`/api/sessions`, `/api/kernels`, `/api/kernelspecs`, WS channels), in-process.
+**Async-first (ADR 0025):** every work method on the role ports returns a
+`Promise` (in TS interfaces that is the spelling of `async`), so a ZMQ/WS or
+remote adapter implements the same ports later without touching the domain;
+pure accessors (`info()`, `listSpecs()`, `provisioner()`) stay sync. Locally
+the promises resolve immediately. Port of `libs/rust/runtime/jupyter-server`.
 
 Features:
 
 - domain models mirroring the `/api/*` resources: `KernelSpec`, `KernelModel`, `KernelInfo`/`LanguageInfo`, `SessionModel`, `CreateSessionRequest`, `PatchSessionRequest`, `ContentModel` with `Content = { Notebook } | { Text } | { Directory }`, `Checkpoint`
 - the five role ports (interfaces) + composite `Server` (extends all five) with composed operations `serverOpenNotebookSession` / `serverHandle` / `serverConnect`
-- `KernelBackend` — what a running kernel's execution engine is: `info()`, `handle(request, ctx) -> KernelReply`, `interrupt()`, `shutdown(restart)`
+- `KernelBackend` — what a running kernel's execution engine is: `info()` (sync), `handle(request, ctx) -> Promise<KernelReply>`, `interrupt() -> Promise<void>`, `shutdown(restart) -> Promise<void>` (async — ADR 0025)
 - `KernelManager.dispatch` wraps execution in busy/idle iopub status broadcasts, fans broadcasts out to channel listeners, and returns the shell/control reply; `kernelIdForName`/`dispatchByName` are the server-side half of middleware-kernel proxying (a downstream kernel is a normal server kernel; the stamp chain is the loop guard)
 - adapters: `InMemoryContentsService` (dumb notebook/text store, never interprets cells), `DefaultKernelManager`, `DefaultSessionManager`, `DefaultJupyterServer` (generic over the contents + kernel-manager ports via `withParts`)
 - `KernelChannelBus` — the client↔kernel channel ends as in-memory queues (`incoming` shared inbox, `outgoing` per-connection broadcast queue)
@@ -68,33 +71,35 @@ The role ports and the composite.
 
 ### `KernelBackend` (port)
 
-A running kernel's execution engine: `info() -> KernelInfo`,
-`handle(request, ctx) -> KernelReply`, `interrupt()`, `shutdown(restart)`.
+A running kernel's execution engine: `info() -> KernelInfo` (sync — pure
+metadata), `handle(request, ctx) -> Promise<KernelReply>`, `interrupt() ->
+Promise<void>`, `shutdown(restart) -> Promise<void>` (async — ADR 0025).
 One impl per kernel (the md-uri-router-kernel, fn-kernel, …).
 
 ### `KernelProvisioner` (port)
 
-`listSpecs() -> KernelSpec[]`, `launch(kernelName, notebookMetadata?) -> KernelBackend` — backs `/api/kernelspecs` and `POST /api/kernels`.
+`listSpecs() -> KernelSpec[]` (sync), `launch(kernelName, notebookMetadata?) -> Promise<KernelBackend>` (async — ADR 0025) — backs `/api/kernelspecs` and `POST /api/kernels`.
 
 ### `ContentsService` (port)
 
 `get(path, content)`, `save`, `createUntitled`, `rename`, `delete`,
-`createCheckpoint`, `restoreCheckpoint` — the dumb store of notebook/file
-content; it never interprets cells.
+`createCheckpoint`, `restoreCheckpoint` — all `Promise`-returning (async —
+ADR 0025); the dumb store of notebook/file content; it never interprets cells.
 
 ### `SessionManager` (port)
 
 `createOrGet(req)`, `getSession(id)`, `list()`, `update(id, patch)`,
-`deleteSession(id)`. Creating a session fetches the notebook via the contents
+`deleteSession(id)` — all `Promise`-returning (ADR 0025). Creating a session fetches the notebook via the contents
 service, extracts its metadata, and starts the kernel via the kernel manager.
 
 ### `KernelManager` (port)
 
 `startKernel`, `getKernel`, `listKernels`, `interruptKernel`, `restartKernel`,
-`shutdownKernel`, `connectChannels(id) -> KernelChannelBus`,
-`dispatch(kernelId, msg, ctx) -> KernelReply` (busy/idle wrapping + broadcast
-fan-out + reply), `provisioner()`, `sendRequest` / `pollInbox` (the in-process
-loop), plus composed `kernelIdForName(name)` / `dispatchByName(name, request, ctx)`.
+`shutdownKernel`, `connectChannels(id) -> Promise<KernelChannelBus>`,
+`dispatch(kernelId, msg, ctx) -> Promise<KernelReply>` (busy/idle wrapping +
+broadcast fan-out + reply) — all async (ADR 0025), `provisioner()` (sync),
+`sendRequest` / `pollInbox` (the in-process loop, async), plus composed
+`kernelIdForName(name)` / `dispatchByName(name, request, ctx) -> Promise<KernelReply>`.
 
 ### `Server` (composite port, ADR 0024)
 
@@ -153,10 +158,10 @@ file; checkpoints snapshot the content. Helpers: `emptyNotebook()`,
 import { InMemoryContentsService } from "@dyn-rt/jupyter-server";
 
 const contents = new InMemoryContentsService();
-const model = contents.createUntitled("", ".ipynb", "notebook");
-contents.save("a.ipynb", model);
-contents.get("a.ipynb", true).content; // { Notebook: … }
-contents.createCheckpoint("a.ipynb"); // { id: "1", lastModified: … }
+const model = await contents.createUntitled("", ".ipynb", "notebook");
+await contents.save("a.ipynb", model);
+(await contents.get("a.ipynb", true)).content; // { Notebook: … }
+await contents.createCheckpoint("a.ipynb"); // { id: "1", lastModified: … }
 ```
 
 ## `src/adapters/server/kernel_manager.ts` + `dispatch.ts`
@@ -196,14 +201,14 @@ import { executeRequest } from "@dyn-rt/jupyter-protocol";
 
 const stubBackend: KernelBackend = {
   info: () => ({ protocolVersion: "5.4", implementation: "stub", languageInfo: { name: "markdown", version: "1", mimetype: "text/markdown", fileExtension: ".md" }, banner: "" }),
-  handle: () => ({ reply: undefined, broadcasts: [] }),
-  interrupt: () => {},
-  shutdown: () => {},
+  handle: async () => ({ reply: undefined, broadcasts: [] }),
+  interrupt: async () => {},
+  shutdown: async () => {},
 };
-const provisioner: KernelProvisioner = { listSpecs: () => [], launch: () => stubBackend };
+const provisioner: KernelProvisioner = { listSpecs: () => [], launch: async () => stubBackend };
 const server = DefaultJupyterServer.new(provisioner);
-const kernel = server.startKernel("dynrt");
-const reply = server.handleMessage(kernel.id, executeRequest("# hi\n", "cell-1", "s-1", "me"), { sessionId: "s-1", notebookMetadata: undefined, cellMetadata: undefined });
+const kernel = await server.startKernel("dynrt");
+const reply = await server.handleMessage(kernel.id, executeRequest("# hi\n", "cell-1", "s-1", "me"), { sessionId: "s-1", notebookMetadata: undefined, cellMetadata: undefined });
 reply.broadcasts.map((b) => b.envelope.header.msgType); // ["status", …, "status"] — busy … idle
 reply.reply!.envelope.header.msgType; // "execute_reply"
 ```

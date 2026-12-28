@@ -15,7 +15,7 @@ Features:
   md-uri-router-kernel plus the `fn` and `key-router` specs registered on its
   provisioner, `registerManipulation` on the shared fn registry,
   `wireRouter` for the key-router's back-channel, and a `DefaultJupyterClient`
-  over `InProcessTransport` with session `dyn-rt-stack` / username `dyn-rt`
+  over `LocalTransport` with session `dyn-rt-stack` / username `dyn-rt`
 - `StackBuilder` — `withProvisioner` / `withFnRegistry` / `withKeyRegistry` /
   `withServer` / `withClient` / `withIdentity`, then `build()`; a custom
   provisioner is served exactly as configured (default fn/key-router
@@ -69,10 +69,10 @@ stack
 // register a function on the shared registry, then run a cell that calls it
 registerFn(stack.fnRegistry()!, "add", (args) => (args.a as number) + (args.b as number));
 
-const session = clientOpenSession(stack.client(), "demo.ipynb");
-const kernel = stack.client().startKernel(session.kernel.name); // "dynrt" router
+const session = await clientOpenSession(stack.client(), "demo.ipynb");
+const kernel = await stack.client().startKernel(session.kernel.name); // "dynrt" router
 const cell = '```toml dynrt://fn-kernel/invoke\nfn_name = "add"\n[arguments.a]\ntype = "value"\nvalue = 2\n[arguments.b]\ntype = "value"\nvalue = 40\n```\n';
-const outcome = clientExecute(stack.client(), kernel.id, cell, "cell-1", session.id);
+const outcome = await clientExecute(stack.client(), kernel.id, cell, "cell-1", session.id);
 outcome.reply.envelope.header.msgType; // "execute_reply" — routed dynrt -> fn-kernel -> add
 
 // in-program ctx values are visible to kernels:
