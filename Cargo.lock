@@ -298,6 +298,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-fn-kernel"
+version = "2.0.0"
+dependencies = [
+ "async-trait",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-md-directive",
+ "dyn-rt-md-uri-router-kernel",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "dyn-rt-jsonpath"
 version = "2.0.0"
 dependencies = [
@@ -340,6 +358,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dyn-rt-key-router-kernel"
+version = "2.0.0"
+dependencies = [
+ "async-trait",
+ "dyn-rt-comrak-markdown",
+ "dyn-rt-fn-kernel",
+ "dyn-rt-jsonpath",
+ "dyn-rt-jupyter-client",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-md-directive",
+ "dyn-rt-md-uri-router-kernel",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "dyn-rt-uri",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "dyn-rt-manipulation"
 version = "2.0.0"
 dependencies = [
@@ -347,6 +386,23 @@ dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "serde_json",
+]
+
+[[package]]
+name = "dyn-rt-manipulation-kernel"
+version = "2.0.0"
+dependencies = [
+ "async-trait",
+ "dyn-rt-fn-kernel",
+ "dyn-rt-jupyter-protocol",
+ "dyn-rt-jupyter-server",
+ "dyn-rt-manipulation",
+ "dyn-rt-md-directive",
+ "dyn-rt-reflect",
+ "dyn-rt-test-support",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
