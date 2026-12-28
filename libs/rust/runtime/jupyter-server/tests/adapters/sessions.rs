@@ -12,11 +12,14 @@ use dyn_rt_jupyter_server::domain::server::{
     Content, ContentModel, ContentsService, CreateSessionRequest, PatchSessionRequest,
     SessionManager,
 };
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -24,13 +27,13 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
 }
 
-fn server_with_notebook(
+async fn server_with_notebook(
     path: &str,
 ) -> DefaultSessionManager<InMemoryContentsService, DefaultKernelManager> {
     let contents = InMemoryContentsService::new();
@@ -46,23 +49,25 @@ fn server_with_notebook(
                 last_modified: String::new(),
             },
         )
+        .await
         .unwrap();
     let kernels = DefaultKernelManager::new(Box::new(StubProvisioner::new(&["dynrt"])));
     DefaultSessionManager::new(contents, kernels)
 }
 
-#[test]
-fn session_cases() {
+#[tokio::test]
+async fn session_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
-                let sm = server_with_notebook("nb.ipynb");
+            async {
+                let sm = server_with_notebook("nb.ipynb").await;
                 let session = sm
                     .create_or_get(CreateSessionRequest {
                         path: "nb.ipynb".to_string(),
                         kernel_name: None,
                         notebook_metadata: None,
                     })
+                    .await
                     .unwrap();
                 // kitchen-sink.ipynb has kernelspec name "dynrt"
                 format!("{}|{}|{}", session.kernel.name, session.name, session.path)
@@ -71,29 +76,30 @@ fn session_cases() {
             test_title = "create_or_get starts the kernelspec-named kernel"
         ),
         case!(
-            || {
-                let sm = server_with_notebook("nb.ipynb");
+            async {
+                let sm = server_with_notebook("nb.ipynb").await;
                 let req = CreateSessionRequest {
                     path: "nb.ipynb".to_string(),
                     kernel_name: None,
                     notebook_metadata: None,
                 };
-                let a = sm.create_or_get(req.clone()).unwrap();
-                let b = sm.create_or_get(req).unwrap();
-                format!("{}|{}", a.id == b.id, sm.list().unwrap().len())
+                let a = sm.create_or_get(req.clone()).await.unwrap();
+                let b = sm.create_or_get(req).await.unwrap();
+                format!("{}|{}", a.id == b.id, sm.list().await.unwrap().len())
             },
             "true|1",
             test_title = "create_or_get is idempotent per path"
         ),
         case!(
-            || {
-                let sm = server_with_notebook("nb.ipynb");
+            async {
+                let sm = server_with_notebook("nb.ipynb").await;
                 let session = sm
                     .create_or_get(CreateSessionRequest {
                         path: "nb.ipynb".to_string(),
                         kernel_name: Some("dynrt".to_string()),
                         notebook_metadata: None,
                     })
+                    .await
                     .unwrap();
                 let updated = sm
                     .update(
@@ -104,6 +110,7 @@ fn session_cases() {
                             kernel_name: None,
                         },
                     )
+                    .await
                     .unwrap();
                 updated.name
             },
@@ -111,20 +118,21 @@ fn session_cases() {
             test_title = "update patches the session name"
         ),
         case!(
-            || {
-                let sm = server_with_notebook("nb.ipynb");
+            async {
+                let sm = server_with_notebook("nb.ipynb").await;
                 let session = sm
                     .create_or_get(CreateSessionRequest {
                         path: "nb.ipynb".to_string(),
                         kernel_name: None,
                         notebook_metadata: None,
                     })
+                    .await
                     .unwrap();
                 let kernel_id = session.kernel.id.clone();
-                sm.delete(&session.id).unwrap();
+                sm.delete(&session.id).await.unwrap();
                 format!(
                     "{}|{}",
-                    sm.get(&session.id).is_err(),
+                    sm.get(&session.id).await.is_err(),
                     kernel_id.starts_with("msg-")
                 )
             },
@@ -132,7 +140,7 @@ fn session_cases() {
             test_title = "delete removes the session (and shuts the kernel down)"
         ),
         case!(
-            || {
+            async {
                 // no kernelspec metadata -> default kernel name
                 let contents = InMemoryContentsService::new();
                 contents
@@ -147,6 +155,7 @@ fn session_cases() {
                             last_modified: String::new(),
                         },
                     )
+                    .await
                     .unwrap();
                 let kernels = DefaultKernelManager::new(Box::new(StubProvisioner::new(&["dynrt"])));
                 let sm = DefaultSessionManager::new(contents, kernels);
@@ -156,6 +165,7 @@ fn session_cases() {
                         kernel_name: None,
                         notebook_metadata: None,
                     })
+                    .await
                     .unwrap();
                 s.kernel.name
             },
@@ -169,7 +179,7 @@ fn session_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

@@ -46,9 +46,12 @@ ZMQ implementation needed from us.
    to drive `#[tokio::test]` tests and examples. Users may use tokio,
    async-std, smol, wasm-bindgen-futures, or their own.
 4. **Object safety:** ports used as `dyn` (`Box<dyn KernelBackend>`,
-   `Arc<dyn …>` forwarding impls) go through `#[async_trait]`; futures must be
-   `Send`, so adapter state held across `.await` is `Arc`-based (audit in
-   each phase; the compiler flags violations).
+   `Arc<dyn …>` forwarding impls) go through `#[async_trait(?Send)]`. The
+   futures are `?Send` **today** because protocol/reflect values
+   (`Box<dyn Reflect>`) are not `Send` — tightening reflect/protocol to
+   `Send` is the follow-up that unlocks workers/threads; async-first ports are
+   the prerequisite either way. When that lands, flip `?Send` → `Send` in one
+   mechanical pass (the compiler will flag every remaining non-`Send` hold).
 5. **Semantics change, accepted:** seams introduce await points (other tasks
    may interleave between seam calls), dropped futures cancel work, and seam
    errors arrive as `Err` in the future's output rather than thrown synchronously.

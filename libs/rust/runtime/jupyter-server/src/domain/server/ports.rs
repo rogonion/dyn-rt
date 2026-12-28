@@ -41,7 +41,7 @@ pub struct KernelReply {
 /// (the md-router-kernel for dyn-rt markdown, a ZMQ bridge for python, a remote
 /// proxy for a kernel living on another host, …). `handle` is async so a backend
 /// may perform I/O (in-process kernels just return a ready future).
-#[async_trait]
+#[async_trait(?Send)]
 pub trait KernelBackend {
     /// Static metadata for `kernel_info_request` (pure, sync).
     fn info(&self) -> KernelInfo;
@@ -63,7 +63,7 @@ pub trait KernelBackend {
 
 /// PORT: discovers and instantiates kernels (backs `/api/kernelspecs` and
 /// `POST /api/kernels`).
-#[async_trait]
+#[async_trait(?Send)]
 pub trait KernelProvisioner {
     /// Lists the available kernel specs (pure metadata, sync).
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError>;
@@ -81,7 +81,7 @@ pub trait KernelProvisioner {
 /// PORT: the contents service — the dumb store of notebook/file content
 /// (`/api/contents/*`). It never interprets cells. Async: the store may be a
 /// local FS, an in-memory map, or a remote contents API.
-#[async_trait]
+#[async_trait(?Send)]
 pub trait ContentsService {
     async fn get(&self, path: &str, content: bool) -> Result<ContentModel, ServerError>;
     async fn save(&self, path: &str, model: ContentModel) -> Result<ContentModel, ServerError>;
@@ -100,17 +100,21 @@ pub trait ContentsService {
 /// PORT: the session manager (`/api/sessions`): binds a notebook path to a
 /// running kernel. Creating a session fetches the notebook via the contents
 /// service, extracts its metadata, and starts the kernel via the kernel manager.
-#[async_trait]
+#[async_trait(?Send)]
 pub trait SessionManager {
     async fn create_or_get(&self, req: CreateSessionRequest) -> Result<SessionModel, ServerError>;
     async fn get(&self, id: &str) -> Result<SessionModel, ServerError>;
     async fn list(&self) -> Result<Vec<SessionModel>, ServerError>;
-    async fn update(&self, id: &str, patch: PatchSessionRequest) -> Result<SessionModel, ServerError>;
+    async fn update(
+        &self,
+        id: &str,
+        patch: PatchSessionRequest,
+    ) -> Result<SessionModel, ServerError>;
     async fn delete(&self, id: &str) -> Result<(), ServerError>;
 }
 
 /// PORT: the kernel manager (`/api/kernels` + WS `/api/kernels/{id}/channels`).
-#[async_trait]
+#[async_trait(?Send)]
 pub trait KernelManager {
     async fn start_kernel(
         &self,
@@ -152,7 +156,12 @@ pub trait KernelManager {
     /// dispatch) is not listed, so a re-entrant proxy hop starts a fresh
     /// instance — the stamp chain is the loop guard.
     async fn kernel_id_for_name(&self, name: &str) -> Result<String, ServerError> {
-        if let Some(model) = self.list_kernels().await?.into_iter().find(|k| k.name == name) {
+        if let Some(model) = self
+            .list_kernels()
+            .await?
+            .into_iter()
+            .find(|k| k.name == name)
+        {
             return Ok(model.id);
         }
         Ok(self.start_kernel(name, None).await?.id)
@@ -179,7 +188,7 @@ pub trait KernelManager {
 /// testable alone); this trait only bundles them, so any server (the
 /// in-process one today, a ZMQ/WS adapter or remote host later) is one
 /// `impl Server for X {}` away from being a full server.
-#[async_trait]
+#[async_trait(?Send)]
 pub trait Server: KernelProvisioner + KernelManager + SessionManager + ContentsService {
     /// Composed REST flow (`POST /api/sessions`): pulls the notebook from
     /// contents for its metadata, then creates-or-gets the session.
@@ -235,7 +244,7 @@ pub struct KernelChannelBus {
 // dyn-rt-stack and other composition roots) can hold servers and sub-ports
 // behind one handle and still swap any piece (ADR 0024).
 
-#[async_trait]
+#[async_trait(?Send)]
 impl<T: KernelProvisioner + ?Sized> KernelProvisioner for Arc<T> {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         (**self).list_specs()
@@ -250,7 +259,7 @@ impl<T: KernelProvisioner + ?Sized> KernelProvisioner for Arc<T> {
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl<T: KernelManager + ?Sized> KernelManager for Arc<T> {
     async fn start_kernel(
         &self,
@@ -306,7 +315,7 @@ impl<T: KernelManager + ?Sized> KernelManager for Arc<T> {
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl<T: SessionManager + ?Sized> SessionManager for Arc<T> {
     async fn create_or_get(&self, req: CreateSessionRequest) -> Result<SessionModel, ServerError> {
         (**self).create_or_get(req).await
@@ -320,7 +329,11 @@ impl<T: SessionManager + ?Sized> SessionManager for Arc<T> {
         (**self).list().await
     }
 
-    async fn update(&self, id: &str, patch: PatchSessionRequest) -> Result<SessionModel, ServerError> {
+    async fn update(
+        &self,
+        id: &str,
+        patch: PatchSessionRequest,
+    ) -> Result<SessionModel, ServerError> {
         (**self).update(id, patch).await
     }
 
@@ -329,7 +342,7 @@ impl<T: SessionManager + ?Sized> SessionManager for Arc<T> {
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl<T: ContentsService + ?Sized> ContentsService for Arc<T> {
     async fn get(&self, path: &str, content: bool) -> Result<ContentModel, ServerError> {
         (**self).get(path, content).await
@@ -365,5 +378,5 @@ impl<T: ContentsService + ?Sized> ContentsService for Arc<T> {
     }
 }
 
-#[async_trait]
+#[async_trait(?Send)]
 impl<T: Server + ?Sized> Server for Arc<T> {}

@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use async_trait::async_trait;
 use dyn_rt_jupyter_protocol::application::new_msg_id;
 use dyn_rt_reflect::EntityMap;
 
@@ -58,8 +59,9 @@ impl<C: ContentsService, K: KernelManager> DefaultSessionManager<C, K> {
     }
 }
 
+#[async_trait(?Send)]
 impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionManager<C, K> {
-    fn create_or_get(&self, req: CreateSessionRequest) -> Result<SessionModel, ServerError> {
+    async fn create_or_get(&self, req: CreateSessionRequest) -> Result<SessionModel, ServerError> {
         {
             let by_path = self.by_path.lock().expect("by_path lock");
             if let Some(id) = by_path.get(&req.path) {
@@ -71,14 +73,14 @@ impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionMana
         }
         // fetch the notebook and extract its metadata (protocol fidelity only;
         // the dyn-rt core never requires it — ADR 0018)
-        let model = self.contents.get(&req.path, true)?;
+        let model = self.contents.get(&req.path, true).await?;
         let notebook_metadata = match &model.content {
             crate::domain::server::Content::Notebook(notebook) => notebook.metadata().cloned(),
             _ => None,
         };
         let metadata = req.notebook_metadata.clone().or(notebook_metadata);
         let kernel_name = Self::resolve_kernel_name(&req, metadata.as_ref());
-        let kernel = self.kernels.start_kernel(&kernel_name, metadata)?;
+        let kernel = self.kernels.start_kernel(&kernel_name, metadata).await?;
         let name = req.path.rsplit('/').next().unwrap_or(&req.path).to_string();
         let session = SessionModel {
             id: new_msg_id(),
@@ -93,7 +95,7 @@ impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionMana
         Ok(session)
     }
 
-    fn get(&self, id: &str) -> Result<SessionModel, ServerError> {
+    async fn get(&self, id: &str) -> Result<SessionModel, ServerError> {
         self.sessions
             .lock()
             .expect("sessions lock")
@@ -105,7 +107,7 @@ impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionMana
             })
     }
 
-    fn list(&self) -> Result<Vec<SessionModel>, ServerError> {
+    async fn list(&self) -> Result<Vec<SessionModel>, ServerError> {
         Ok(self
             .sessions
             .lock()
@@ -115,7 +117,11 @@ impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionMana
             .collect())
     }
 
-    fn update(&self, id: &str, patch: PatchSessionRequest) -> Result<SessionModel, ServerError> {
+    async fn update(
+        &self,
+        id: &str,
+        patch: PatchSessionRequest,
+    ) -> Result<SessionModel, ServerError> {
         let mut sessions = self.sessions.lock().expect("sessions lock");
         let session = sessions.get_mut(id).ok_or_else(|| ServerError::NotFound {
             what: "session",
@@ -131,13 +137,13 @@ impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionMana
             session.name = name;
         }
         if let Some(kernel_name) = patch.kernel_name {
-            self.kernels.shutdown_kernel(&session.kernel.id)?;
-            session.kernel = self.kernels.start_kernel(&kernel_name, None)?;
+            self.kernels.shutdown_kernel(&session.kernel.id).await?;
+            session.kernel = self.kernels.start_kernel(&kernel_name, None).await?;
         }
         Ok(session.clone())
     }
 
-    fn delete(&self, id: &str) -> Result<(), ServerError> {
+    async fn delete(&self, id: &str) -> Result<(), ServerError> {
         let mut sessions = self.sessions.lock().expect("sessions lock");
         let session = sessions.remove(id).ok_or_else(|| ServerError::NotFound {
             what: "session",
@@ -147,7 +153,7 @@ impl<C: ContentsService, K: KernelManager> SessionManager for DefaultSessionMana
             .lock()
             .expect("by_path lock")
             .remove(&session.path);
-        self.kernels.shutdown_kernel(&session.kernel.id)?;
+        self.kernels.shutdown_kernel(&session.kernel.id).await?;
         Ok(())
     }
 }

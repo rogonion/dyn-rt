@@ -4,6 +4,7 @@
 
 use std::sync::Mutex;
 
+use async_trait::async_trait;
 use dyn_rt_jupyter_protocol::application::new_header;
 use dyn_rt_jupyter_protocol::domain::{Channel, Envelope, Message, msg};
 use dyn_rt_jupyter_server::domain::server::{
@@ -38,6 +39,7 @@ impl StubKernel {
     }
 }
 
+#[async_trait(?Send)]
 impl KernelBackend for StubKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -53,7 +55,7 @@ impl KernelBackend for StubKernel {
         }
     }
 
-    fn handle(
+    async fn handle(
         &mut self,
         request: &Message,
         _ctx: &ExecutionContext,
@@ -92,12 +94,12 @@ impl KernelBackend for StubKernel {
         })
     }
 
-    fn interrupt(&mut self) -> Result<(), ServerError> {
+    async fn interrupt(&mut self) -> Result<(), ServerError> {
         *self.interrupted.lock().expect("interrupt lock") = true;
         Ok(())
     }
 
-    fn shutdown(&mut self, restart: bool) -> Result<(), ServerError> {
+    async fn shutdown(&mut self, restart: bool) -> Result<(), ServerError> {
         self.shutdowns.lock().expect("shutdowns lock").push(restart);
         Ok(())
     }
@@ -124,12 +126,13 @@ impl StubProvisioner {
     }
 }
 
+#[async_trait(?Send)]
 impl KernelProvisioner for StubProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(self.specs.clone())
     }
 
-    fn launch(
+    async fn launch(
         &self,
         kernel_name: &str,
         _notebook_metadata: Option<EntityMap>,

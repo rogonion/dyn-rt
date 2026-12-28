@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
+use async_trait::async_trait;
 use dyn_rt_jupyter_protocol::application::{new_msg_id, system_date_iso8601};
 use dyn_rt_jupyter_protocol::domain::Message;
 use dyn_rt_reflect::EntityMap;
@@ -61,7 +62,7 @@ impl DefaultKernelManager {
     }
 
     /// The dispatch body over a checked-out kernel (registry lock NOT held).
-    fn dispatch_active(
+    async fn dispatch_active(
         active: &mut ActiveKernel,
         request: Message,
         ctx: &ExecutionContext,
@@ -85,7 +86,7 @@ impl DefaultKernelManager {
             let busy = super::dispatch::status_message(&request, "busy");
             active.listeners.retain(|tx| tx.send(busy.clone()).is_ok());
         }
-        let reply = active.backend.handle(&request, ctx)?;
+        let reply = active.backend.handle(&request, ctx).await?;
         // deliver the backend's broadcasts to listeners, in order
         for msg in &reply.broadcasts {
             active.listeners.retain(|tx| tx.send(msg.clone()).is_ok());
@@ -99,13 +100,14 @@ impl DefaultKernelManager {
     }
 }
 
+#[async_trait(?Send)]
 impl KernelManager for DefaultKernelManager {
-    fn start_kernel(
+    async fn start_kernel(
         &self,
         name: &str,
         notebook_metadata: Option<EntityMap>,
     ) -> Result<KernelModel, ServerError> {
-        let backend = self.provisioner.launch(name, notebook_metadata)?;
+        let backend = self.provisioner.launch(name, notebook_metadata).await?;
         let model = KernelModel {
             id: new_msg_id(),
             name: name.to_string(),
@@ -132,7 +134,7 @@ impl KernelManager for DefaultKernelManager {
         Ok(model)
     }
 
-    fn get_kernel(&self, id: &str) -> Result<KernelModel, ServerError> {
+    async fn get_kernel(&self, id: &str) -> Result<KernelModel, ServerError> {
         self.kernels
             .lock()
             .expect("kernels lock")
@@ -144,7 +146,7 @@ impl KernelManager for DefaultKernelManager {
             })
     }
 
-    fn list_kernels(&self) -> Result<Vec<KernelModel>, ServerError> {
+    async fn list_kernels(&self) -> Result<Vec<KernelModel>, ServerError> {
         Ok(self
             .kernels
             .lock()
@@ -154,32 +156,32 @@ impl KernelManager for DefaultKernelManager {
             .collect())
     }
 
-    fn interrupt_kernel(&self, id: &str) -> Result<(), ServerError> {
+    async fn interrupt_kernel(&self, id: &str) -> Result<(), ServerError> {
         let mut kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels.get_mut(id).ok_or_else(|| ServerError::NotFound {
             what: "kernel",
             id: id.to_string(),
         })?;
-        active.backend.interrupt()
+        active.backend.interrupt().await
     }
 
-    fn restart_kernel(&self, id: &str) -> Result<(), ServerError> {
+    async fn restart_kernel(&self, id: &str) -> Result<(), ServerError> {
         let mut kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels.get_mut(id).ok_or_else(|| ServerError::NotFound {
             what: "kernel",
             id: id.to_string(),
         })?;
         let name = active.model.name.clone();
-        active.backend.shutdown(true)?;
+        active.backend.shutdown(true).await?;
         // re-launch a fresh backend under the same id
-        let backend = self.provisioner.launch(&name, None)?;
+        let backend = self.provisioner.launch(&name, None).await?;
         active.backend = backend;
         active.model.execution_state = "idle".to_string();
         active.model.last_activity = system_date_iso8601();
         Ok(())
     }
 
-    fn shutdown_kernel(&self, id: &str) -> Result<(), ServerError> {
+    async fn shutdown_kernel(&self, id: &str) -> Result<(), ServerError> {
         let mut kernels = self.kernels.lock().expect("kernels lock");
         let mut active = kernels.remove(id).ok_or_else(|| ServerError::NotFound {
             what: "kernel",
@@ -189,10 +191,10 @@ impl KernelManager for DefaultKernelManager {
             .lock()
             .expect("by_name lock")
             .remove(&active.model.name);
-        active.backend.shutdown(false)
+        active.backend.shutdown(false).await
     }
 
-    fn connect_channels(&self, id: &str) -> Result<KernelChannelBus, ServerError> {
+    async fn connect_channels(&self, id: &str) -> Result<KernelChannelBus, ServerError> {
         let mut kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels.get_mut(id).ok_or_else(|| ServerError::NotFound {
             what: "kernel",
@@ -212,7 +214,7 @@ impl KernelManager for DefaultKernelManager {
     /// The kernel is taken OUT of the registry while its backend runs, so a
     /// backend that re-enters the manager (e.g. a middleware kernel proxying to
     /// another kernel) cannot deadlock on the registry lock.
-    fn dispatch(
+    async fn dispatch(
         &self,
         kernel_id: &str,
         request: Message,
@@ -227,7 +229,7 @@ impl KernelManager for DefaultKernelManager {
                     id: kernel_id.to_string(),
                 })?
         };
-        let result = Self::dispatch_active(&mut active, request, ctx);
+        let result = Self::dispatch_active(&mut active, request, ctx).await;
         self.kernels
             .lock()
             .expect("kernels lock")
@@ -239,7 +241,7 @@ impl KernelManager for DefaultKernelManager {
         self.provisioner.as_ref()
     }
 
-    fn send_request(&self, kernel_id: &str, msg: Message) -> Result<(), ServerError> {
+    async fn send_request(&self, kernel_id: &str, msg: Message) -> Result<(), ServerError> {
         let kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels
             .get(kernel_id)
@@ -253,7 +255,7 @@ impl KernelManager for DefaultKernelManager {
             .map_err(|e| ServerError::Adapter(e.to_string().into()))
     }
 
-    fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
+    async fn poll_inbox(&self, kernel_id: &str) -> Result<Vec<Message>, ServerError> {
         let kernels = self.kernels.lock().expect("kernels lock");
         let active = kernels
             .get(kernel_id)

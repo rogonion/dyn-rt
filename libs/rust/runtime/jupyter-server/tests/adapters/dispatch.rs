@@ -7,11 +7,14 @@ use dyn_rt_jupyter_server::adapters::server::{
     execute_request_of, kernel_info_reply, status_message,
 };
 use dyn_rt_jupyter_server::domain::server::KernelInfo;
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -19,7 +22,7 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
@@ -40,11 +43,11 @@ fn stub_info() -> KernelInfo {
     }
 }
 
-#[test]
-fn dispatch_cases() {
+#[tokio::test]
+async fn dispatch_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let req = execute_request("# code", "cell-1");
                 let status = status_message(&req, "busy");
                 format!(
@@ -63,7 +66,7 @@ fn dispatch_cases() {
             test_title = "status_message: iopub status parented to the request"
         ),
         case!(
-            || {
+            async {
                 let req = kernel_info_request();
                 let reply = kernel_info_reply(&req, &stub_info());
                 let content = reply.envelope.content.reflect_stable_string();
@@ -78,7 +81,7 @@ fn dispatch_cases() {
             test_title = "kernel_info_reply: shell reply with kernel info content"
         ),
         case!(
-            || {
+            async {
                 let req = execute_request("# run\n", "code-0002");
                 let parsed = execute_request_of(&req).unwrap();
                 format!(
@@ -92,7 +95,7 @@ fn dispatch_cases() {
             test_title = "execute_request_of parses code + cell_id + flags"
         ),
         case!(
-            || {
+            async {
                 let mut req = execute_request("# run", "c1");
                 req.envelope.content = dyn_rt_reflect::box_reflect(42i64);
                 execute_request_of(&req).unwrap_err().to_string()
@@ -101,7 +104,7 @@ fn dispatch_cases() {
             test_title = "execute_request_of rejects non-map content"
         ),
         case!(
-            || msg::EXECUTE_REQUEST.to_string(),
+            async { msg::EXECUTE_REQUEST.to_string() },
             "execute_request",
             test_title = "msg type constant sanity"
         ),
@@ -112,7 +115,7 @@ fn dispatch_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

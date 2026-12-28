@@ -10,13 +10,16 @@ use dyn_rt_jupyter_server::domain::server::{
     SessionModel,
 };
 use dyn_rt_reflect::EntityMap;
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 use crate::common::StubProvisioner;
 
 /// Drives a server through the COMPOSITE `Server` port only — proving any
 /// `S: Server` gets the composed flows (open_notebook_session + handle).
-fn drive_via_server_port<S: Server>(server: &S) -> String {
+async fn drive_via_server_port<S: Server>(server: &S) -> String {
     server
         .save(
             "demo.ipynb",
@@ -27,14 +30,19 @@ fn drive_via_server_port<S: Server>(server: &S) -> String {
                 last_modified: String::new(),
             },
         )
+        .await
         .unwrap();
-    let session = server.open_notebook_session("demo.ipynb", None).unwrap();
+    let session = server
+        .open_notebook_session("demo.ipynb", None)
+        .await
+        .unwrap();
     let reply = server
         .handle(
             &session.kernel.id,
             execute_request("# hi", "cell-1", "s1", "tester"),
             &ExecutionContext::default(),
         )
+        .await
         .unwrap();
     format!(
         "{}|{}|{}",
@@ -50,7 +58,7 @@ fn drive_via_server_port<S: Server>(server: &S) -> String {
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -58,17 +66,17 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
 }
 
-#[test]
-fn domain_server_cases() {
+#[tokio::test]
+async fn domain_server_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let info = KernelInfo {
                     protocol_version: "5.4".to_string(),
                     implementation: "k".to_string(),
@@ -89,7 +97,7 @@ fn domain_server_cases() {
             test_title = "KernelInfo/LanguageInfo shapes"
         ),
         case!(
-            || {
+            async {
                 let spec = KernelSpec {
                     name: "dynrt".to_string(),
                     display_name: "dyn-rt".to_string(),
@@ -118,7 +126,7 @@ fn domain_server_cases() {
             test_title = "SessionModel embeds the KernelModel"
         ),
         case!(
-            || {
+            async {
                 let req = CreateSessionRequest {
                     path: "n.ipynb".to_string(),
                     kernel_name: Some("dynrt".to_string()),
@@ -139,7 +147,7 @@ fn domain_server_cases() {
             test_title = "CreateSessionRequest / PatchSessionRequest shapes"
         ),
         case!(
-            || {
+            async {
                 let model = ContentModel {
                     path: "n.ipynb".to_string(),
                     content: Content::Directory(vec!["a.ipynb".to_string()]),
@@ -159,7 +167,7 @@ fn domain_server_cases() {
             test_title = "ContentModel directory + Checkpoint shapes"
         ),
         case!(
-            || {
+            async {
                 let ctx = ExecutionContext {
                     session_id: "s1".to_string(),
                     notebook_metadata: None,
@@ -177,7 +185,7 @@ fn domain_server_cases() {
             test_title = "ExecutionContext + default KernelReply"
         ),
         case!(
-            || {
+            async {
                 // ports are object-safe: usable as trait objects
                 fn assert_obj(_: &dyn dyn_rt_jupyter_server::domain::server::KernelProvisioner) {}
                 let p: Box<dyn dyn_rt_jupyter_server::domain::server::KernelProvisioner> =
@@ -189,7 +197,7 @@ fn domain_server_cases() {
             test_title = "ports are object-safe (Box<dyn ...>)"
         ),
         case!(
-            || {
+            async {
                 // KernelChannelBus holds the client->kernel sender and the
                 // kernel->client receiver (two separate channels)
                 let (in_tx, in_rx) = std::sync::mpsc::channel();
@@ -211,9 +219,9 @@ fn domain_server_cases() {
             test_title = "KernelChannelBus holds the two mpsc ends"
         ),
         case!(
-            || {
+            async {
                 let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
-                drive_via_server_port(&server)
+                drive_via_server_port(&server).await
             },
             "dynrt|execute_reply|1",
             test_title = "composite Server port: open_notebook_session + handle drive any S: Server (stub streamed once)"
@@ -225,7 +233,7 @@ fn domain_server_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

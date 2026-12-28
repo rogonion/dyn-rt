@@ -6,11 +6,14 @@ use crate::common::{StubProvisioner, execute_request, kernel_info_request, test_
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::adapters::server::DefaultKernelManager;
 use dyn_rt_jupyter_server::domain::server::KernelManager;
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -18,74 +21,75 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
 }
 
-fn manager() -> DefaultKernelManager {
+async fn manager() -> DefaultKernelManager {
     DefaultKernelManager::new(Box::new(StubProvisioner::new(&["dynrt", "stub"])))
 }
 
-#[test]
-fn kernel_manager_cases() {
+#[tokio::test]
+async fn kernel_manager_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
                 format!(
                     "{}|{}|{}",
                     k.name,
                     k.execution_state,
-                    m.list_kernels().unwrap().len()
+                    m.list_kernels().await.unwrap().len()
                 )
             },
             "dynrt|idle|1",
             test_title = "start_kernel registers an idle kernel"
         ),
         case!(
-            || {
-                let m = manager();
-                m.start_kernel("nope", None).unwrap_err().to_string()
+            async {
+                let m = manager().await;
+                m.start_kernel("nope", None).await.unwrap_err().to_string()
             },
             "unknown kernel: nope",
             test_title = "provisioner rejects unknown kernel names"
         ),
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
-                let ok =
-                    m.get_kernel(&k.id).unwrap().id == k.id && m.get_kernel("missing").is_err();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
+                let ok = m.get_kernel(&k.id).await.unwrap().id == k.id
+                    && m.get_kernel("missing").await.is_err();
                 format!("{ok}")
             },
             "true",
             test_title = "get_kernel by id; missing id errors"
         ),
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
-                let bus = m.connect_channels(&k.id).unwrap();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
+                let bus = m.connect_channels(&k.id).await.unwrap();
                 drop(bus);
-                format!("{}", m.get_kernel(&k.id).unwrap().connections)
+                format!("{}", m.get_kernel(&k.id).await.unwrap().connections)
             },
             "1",
             test_title = "connect_channels increments the connection count"
         ),
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
-                let bus = m.connect_channels(&k.id).unwrap();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
+                let bus = m.connect_channels(&k.id).await.unwrap();
                 let ctx = test_ctx("s1");
                 // client sends an execute_request through the channel
                 bus.incoming_tx.send(execute_request("# hi", "c1")).unwrap();
-                let pending = m.poll_inbox(&k.id).unwrap();
+                let pending = m.poll_inbox(&k.id).await.unwrap();
                 let reply = m
                     .dispatch(&k.id, pending.into_iter().next().unwrap(), &ctx)
+                    .await
                     .unwrap();
                 // collect what the listener (bus.outgoing_rx) received
                 let mut states = Vec::new();
@@ -102,11 +106,14 @@ fn kernel_manager_cases() {
             test_title = "execute flow: busy, stream output, idle broadcasts + execute_reply"
         ),
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
                 let ctx = test_ctx("s1");
-                let reply = m.dispatch(&k.id, kernel_info_request(), &ctx).unwrap();
+                let reply = m
+                    .dispatch(&k.id, kernel_info_request(), &ctx)
+                    .await
+                    .unwrap();
                 let r = reply.reply.unwrap();
                 format!(
                     "{}|{}",
@@ -118,36 +125,36 @@ fn kernel_manager_cases() {
             test_title = "kernel_info_request is auto-answered with parent header"
         ),
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
-                m.interrupt_kernel(&k.id).unwrap();
-                m.restart_kernel(&k.id).unwrap();
-                m.shutdown_kernel(&k.id).unwrap();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
+                m.interrupt_kernel(&k.id).await.unwrap();
+                m.restart_kernel(&k.id).await.unwrap();
+                m.shutdown_kernel(&k.id).await.unwrap();
                 format!(
                     "{}|{}",
-                    m.get_kernel(&k.id).is_err(),
-                    m.list_kernels().unwrap().is_empty()
+                    m.get_kernel(&k.id).await.is_err(),
+                    m.list_kernels().await.unwrap().is_empty()
                 )
             },
             "true|true",
             test_title = "interrupt/restart/shutdown lifecycle; shutdown removes the kernel"
         ),
         case!(
-            || {
-                let m = manager();
+            async {
+                let m = manager().await;
                 format!("{}", m.provisioner().list_specs().unwrap().len())
             },
             "2",
             test_title = "provisioner lists kernel specs"
         ),
         case!(
-            || {
-                let m = manager();
-                let k = m.start_kernel("dynrt", None).unwrap();
+            async {
+                let m = manager().await;
+                let k = m.start_kernel("dynrt", None).await.unwrap();
                 let ctx = test_ctx("s1");
                 let req = execute_request("# x", "c1");
-                let reply = m.dispatch(&k.id, req.clone(), &ctx).unwrap();
+                let reply = m.dispatch(&k.id, req.clone(), &ctx).await.unwrap();
                 let parent_ok = reply
                     .reply
                     .as_ref()
@@ -169,7 +176,7 @@ fn kernel_manager_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }
@@ -177,19 +184,21 @@ fn kernel_manager_cases() {
     report.finish();
 }
 
-#[test]
-fn dispatch_by_name_cases() {
+#[tokio::test]
+async fn dispatch_by_name_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
-                let manager = manager();
+            async {
+                let manager = manager().await;
                 let reply = manager
                     .dispatch_by_name("stub", execute_request("x", "c1"), &test_ctx("s"))
+                    .await
                     .unwrap();
                 let again = manager
                     .dispatch_by_name("stub", execute_request("y", "c2"), &test_ctx("s"))
+                    .await
                     .unwrap();
-                let kernels = manager.list_kernels().unwrap();
+                let kernels = manager.list_kernels().await.unwrap();
                 format!(
                     "{}|{}|{}",
                     reply.reply.as_ref().unwrap().envelope.header.msg_type,
@@ -202,10 +211,10 @@ fn dispatch_by_name_cases() {
                 "dispatch_by_name starts the kernel once and reuses it (one running kernel)"
         ),
         case!(
-            || {
-                let manager = manager();
-                let first = manager.kernel_id_for_name("stub").unwrap();
-                let second = manager.kernel_id_for_name("stub").unwrap();
+            async {
+                let manager = manager().await;
+                let first = manager.kernel_id_for_name("stub").await.unwrap();
+                let second = manager.kernel_id_for_name("stub").await.unwrap();
                 format!(
                     "{}|{}",
                     first == second,
@@ -217,10 +226,11 @@ fn dispatch_by_name_cases() {
                 "kernel_id_for_name is start-or-get; list_specs lists the provisioner's specs"
         ),
         case!(
-            || {
-                let manager = manager();
+            async {
+                let manager = manager().await;
                 manager
                     .dispatch_by_name("nope", execute_request("x", "c"), &test_ctx("s"))
+                    .await
                     .err()
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "no error".to_string())
@@ -229,15 +239,15 @@ fn dispatch_by_name_cases() {
             test_title = "dispatch_by_name on an unknown spec is an UnknownKernel error"
         ),
         case!(
-            || {
-                let manager = manager();
-                let first = manager.kernel_id_for_name("stub").unwrap();
-                manager.shutdown_kernel(&first).unwrap();
-                let second = manager.kernel_id_for_name("stub").unwrap();
+            async {
+                let manager = manager().await;
+                let first = manager.kernel_id_for_name("stub").await.unwrap();
+                manager.shutdown_kernel(&first).await.unwrap();
+                let second = manager.kernel_id_for_name("stub").await.unwrap();
                 format!(
                     "{}|{}",
                     first != second,
-                    manager.list_kernels().unwrap().len()
+                    manager.list_kernels().await.unwrap().len()
                 )
             },
             "true|1",
@@ -251,7 +261,7 @@ fn dispatch_by_name_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

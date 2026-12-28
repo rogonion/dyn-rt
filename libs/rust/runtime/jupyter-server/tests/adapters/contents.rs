@@ -7,11 +7,14 @@ use dyn_rt_jupyter_protocol::application::validate_notebook;
 use dyn_rt_jupyter_protocol::domain::{NotebookCodec, nb};
 use dyn_rt_jupyter_server::adapters::server::{InMemoryContentsService, empty_notebook};
 use dyn_rt_jupyter_server::domain::server::{Content, ContentsService};
+use std::future::Future;
+use std::pin::Pin;
+
 use dyn_rt_test_support::{TestReport, new_test_title};
 
 struct Case {
     test_title: Option<String>,
-    run: fn() -> String,
+    run: Box<dyn Fn() -> Pin<Box<dyn Future<Output = String>>>>,
     expected: &'static str,
 }
 
@@ -19,17 +22,17 @@ macro_rules! case {
     ($run:expr, $expected:expr $(, test_title = $title:expr)?) => {
         Case {
             test_title: None $(.or(Some($title.to_string())))?,
-            run: $run,
+            run: Box::new(|| Box::pin($run)),
             expected: $expected,
         }
     };
 }
 
-#[test]
-fn contents_cases() {
+#[tokio::test]
+async fn contents_cases() {
     let test_data: Vec<Case> = vec![
         case!(
-            || {
+            async {
                 let svc = InMemoryContentsService::new();
                 let nb = empty_notebook();
                 let model = dyn_rt_jupyter_server::domain::server::ContentModel {
@@ -38,26 +41,30 @@ fn contents_cases() {
                     created: String::new(),
                     last_modified: String::new(),
                 };
-                svc.save("a.ipynb", model).unwrap();
-                let got = svc.get("a.ipynb", true).unwrap();
+                svc.save("a.ipynb", model).await.unwrap();
+                let got = svc.get("a.ipynb", true).await.unwrap();
                 format!("{}|{}", got.path, got.content_debug_len())
             },
             "a.ipynb|0",
             test_title = "save then get round-trips the notebook"
         ),
         case!(
-            || {
+            async {
                 let svc = InMemoryContentsService::new();
-                svc.get("missing.ipynb", true).unwrap_err().to_string()
+                svc.get("missing.ipynb", true)
+                    .await
+                    .unwrap_err()
+                    .to_string()
             },
             "contents path not found: missing.ipynb",
             test_title = "get on a missing path is NotFound"
         ),
         case!(
-            || {
+            async {
                 let svc = InMemoryContentsService::new();
                 let model = svc
                     .create_untitled("", Some("ipynb"), Some("notebook"))
+                    .await
                     .unwrap();
                 let ok = match &model.content {
                     Content::Notebook(nb) => validate_notebook(nb).is_ok(),
@@ -69,7 +76,7 @@ fn contents_cases() {
             test_title = "create_untitled ipynb yields a valid empty notebook"
         ),
         case!(
-            || {
+            async {
                 let svc = InMemoryContentsService::new();
                 let codec = SerdeJsonNotebookCodec;
                 let nb = codec.from_json(&testdata("minimal.ipynb")).unwrap();
@@ -82,10 +89,11 @@ fn contents_cases() {
                         last_modified: String::new(),
                     },
                 )
+                .await
                 .unwrap();
-                let renamed = svc.rename("n.ipynb", "m.ipynb").unwrap();
-                let old_gone = svc.get("n.ipynb", true).is_err();
-                let cells = match svc.get("m.ipynb", true).unwrap().content {
+                let renamed = svc.rename("n.ipynb", "m.ipynb").await.unwrap();
+                let old_gone = svc.get("n.ipynb", true).await.is_err();
+                let cells = match svc.get("m.ipynb", true).await.unwrap().content {
                     Content::Notebook(nb) => nb.cell_count(),
                     _ => 0,
                 };
@@ -95,7 +103,7 @@ fn contents_cases() {
             test_title = "rename moves the entry; fixture loads with 1 cell"
         ),
         case!(
-            || {
+            async {
                 let svc = InMemoryContentsService::new();
                 svc.save(
                     "x.txt",
@@ -106,8 +114,9 @@ fn contents_cases() {
                         last_modified: String::new(),
                     },
                 )
+                .await
                 .unwrap();
-                let cp = svc.create_checkpoint("x.txt").unwrap();
+                let cp = svc.create_checkpoint("x.txt").await.unwrap();
                 // mutate, then restore
                 svc.save(
                     "x.txt",
@@ -118,9 +127,10 @@ fn contents_cases() {
                         last_modified: String::new(),
                     },
                 )
+                .await
                 .unwrap();
-                svc.restore_checkpoint("x.txt", &cp.id).unwrap();
-                match svc.get("x.txt", true).unwrap().content {
+                svc.restore_checkpoint("x.txt", &cp.id).await.unwrap();
+                match svc.get("x.txt", true).await.unwrap().content {
                     Content::Text(t) => t,
                     _ => "not text".to_string(),
                 }
@@ -129,7 +139,7 @@ fn contents_cases() {
             test_title = "checkpoint/restore returns the snapshot"
         ),
         case!(
-            || {
+            async {
                 let svc = InMemoryContentsService::new();
                 svc.save(
                     "d.txt",
@@ -140,15 +150,16 @@ fn contents_cases() {
                         last_modified: String::new(),
                     },
                 )
+                .await
                 .unwrap();
-                svc.delete("d.txt").unwrap();
-                format!("{}", svc.get("d.txt", true).is_err())
+                svc.delete("d.txt").await.unwrap();
+                format!("{}", svc.get("d.txt", true).await.is_err())
             },
             "true",
             test_title = "delete removes the path"
         ),
         case!(
-            || {
+            async {
                 let nb = empty_notebook();
                 format!("{}", nb.map().get(nb::CELLS).is_some())
             },
@@ -162,7 +173,7 @@ fn contents_cases() {
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));
-        let got = (case.run)();
+        let got = (case.run)().await;
         if got != case.expected {
             report.fail_case(format!("expected {:?}, got {:?}", case.expected, got));
         }

@@ -13,6 +13,8 @@ use dyn_rt_jupyter_protocol::application::{new_msg_id, system_date_iso8601};
 use dyn_rt_jupyter_protocol::domain::{JsonSeq, Notebook, nb};
 use dyn_rt_reflect::entity_map;
 
+use async_trait::async_trait;
+
 use crate::domain::server::{Checkpoint, Content, ContentModel, ContentsService};
 use crate::error::ServerError;
 
@@ -64,8 +66,9 @@ pub fn empty_notebook() -> Notebook {
     })
 }
 
+#[async_trait(?Send)]
 impl ContentsService for InMemoryContentsService {
-    fn get(&self, path: &str, content: bool) -> Result<ContentModel, ServerError> {
+    async fn get(&self, path: &str, content: bool) -> Result<ContentModel, ServerError> {
         let files = self.files.lock().expect("contents lock");
         let model = files.get(path).ok_or_else(|| Self::not_found(path))?;
         if content {
@@ -81,7 +84,7 @@ impl ContentsService for InMemoryContentsService {
         }
     }
 
-    fn save(&self, path: &str, mut model: ContentModel) -> Result<ContentModel, ServerError> {
+    async fn save(&self, path: &str, mut model: ContentModel) -> Result<ContentModel, ServerError> {
         model.path = path.to_string();
         model.last_modified = Self::now();
         if model.created.is_empty() {
@@ -92,7 +95,7 @@ impl ContentsService for InMemoryContentsService {
         Ok(model)
     }
 
-    fn create_untitled(
+    async fn create_untitled(
         &self,
         path: &str,
         ext: Option<&str>,
@@ -119,10 +122,10 @@ impl ContentsService for InMemoryContentsService {
             created: Self::now(),
             last_modified: Self::now(),
         };
-        self.save(&full_path, model)
+        self.save(&full_path, model).await
     }
 
-    fn rename(&self, old_path: &str, new_path: &str) -> Result<ContentModel, ServerError> {
+    async fn rename(&self, old_path: &str, new_path: &str) -> Result<ContentModel, ServerError> {
         let mut files = self.files.lock().expect("contents lock");
         let mut model = files
             .remove(old_path)
@@ -133,13 +136,13 @@ impl ContentsService for InMemoryContentsService {
         Ok(model)
     }
 
-    fn delete(&self, path: &str) -> Result<(), ServerError> {
+    async fn delete(&self, path: &str) -> Result<(), ServerError> {
         let mut files = self.files.lock().expect("contents lock");
         files.remove(path).ok_or_else(|| Self::not_found(path))?;
         Ok(())
     }
 
-    fn create_checkpoint(&self, path: &str) -> Result<Checkpoint, ServerError> {
+    async fn create_checkpoint(&self, path: &str) -> Result<Checkpoint, ServerError> {
         let files = self.files.lock().expect("contents lock");
         let model = files
             .get(path)
@@ -159,7 +162,7 @@ impl ContentsService for InMemoryContentsService {
         Ok(checkpoint)
     }
 
-    fn restore_checkpoint(&self, path: &str, checkpoint_id: &str) -> Result<(), ServerError> {
+    async fn restore_checkpoint(&self, path: &str, checkpoint_id: &str) -> Result<(), ServerError> {
         let model = {
             let checkpoints = self.checkpoints.lock().expect("checkpoints lock");
             let list = checkpoints.get(path).ok_or_else(|| Self::not_found(path))?;
