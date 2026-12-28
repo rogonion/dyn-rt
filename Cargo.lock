@@ -279,50 +279,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "abd57806937c9cc163efc8ea3910e00a62e2aeb0b8119f1793a978088f8f6b04"
 
 [[package]]
-name = "dyn-rt"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-fn-kernel",
- "dyn-rt-jsonpath",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-key-router-kernel",
- "dyn-rt-manipulation",
- "dyn-rt-manipulation-kernel",
- "dyn-rt-md-directive",
- "dyn-rt-md-uri-router-kernel",
- "dyn-rt-metadatamodel",
- "dyn-rt-reflect",
- "dyn-rt-reflect-derive",
- "dyn-rt-stack",
- "dyn-rt-uri",
- "dyn-rt-uri-matcher",
-]
-
-[[package]]
 name = "dyn-rt-comrak-markdown"
 version = "2.0.0"
 dependencies = [
  "comrak",
  "dyn-rt-test-support",
-]
-
-[[package]]
-name = "dyn-rt-fn-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive",
- "dyn-rt-md-uri-router-kernel",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "dyn-rt-uri",
- "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -332,16 +293,6 @@ dependencies = [
  "dyn-rt-reflect",
  "dyn-rt-test-support",
  "regex",
-]
-
-[[package]]
-name = "dyn-rt-jupyter-client"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
 ]
 
 [[package]]
@@ -355,87 +306,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "dyn-rt-jupyter-server"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-jupyter-protocol",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
-]
-
-[[package]]
-name = "dyn-rt-key-router-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-fn-kernel",
- "dyn-rt-jsonpath",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive",
- "dyn-rt-md-uri-router-kernel",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "dyn-rt-uri",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "dyn-rt-manipulation"
 version = "2.0.0"
 dependencies = [
  "dyn-rt-jsonpath",
  "dyn-rt-reflect",
  "dyn-rt-test-support",
- "serde_json",
-]
-
-[[package]]
-name = "dyn-rt-manipulation-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-fn-kernel",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-manipulation",
- "dyn-rt-md-directive",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "dyn-rt-md-directive"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "dyn-rt-uri",
- "serde",
- "serde_json",
- "serde_yaml",
- "toml",
-]
-
-[[package]]
-name = "dyn-rt-md-uri-router-kernel"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-comrak-markdown",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-md-directive",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "dyn-rt-uri",
- "dyn-rt-uri-matcher",
- "serde",
  "serde_json",
 ]
 
@@ -469,22 +345,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "dyn-rt-stack"
-version = "2.0.0"
-dependencies = [
- "dyn-rt-fn-kernel",
- "dyn-rt-jupyter-client",
- "dyn-rt-jupyter-protocol",
- "dyn-rt-jupyter-server",
- "dyn-rt-key-router-kernel",
- "dyn-rt-manipulation-kernel",
- "dyn-rt-md-uri-router-kernel",
- "dyn-rt-reflect",
- "dyn-rt-test-support",
- "serde_json",
 ]
 
 [[package]]

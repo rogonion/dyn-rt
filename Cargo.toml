@@ -15,13 +15,27 @@ members = [
     "libs/rust/uri",
     "libs/rust/uri-matcher",
     "libs/rust/runtime/*",
-    "packages/rust/*",
+    # packages/rust/* (the dyn-rt facade) is excluded on the async-ports
+    # branch until the runtime crates are rewritten under libs/rust/runtime/
+    # (the pre-refactor tree lives at libs/rust/runtime-old/, not a member).
 ]
 resolver = "3"
 
 [workspace.package]
+# kept at 2.0.0 while the async-ports refactor is in flight; the mechanical
+# bump to 3.0.0 (workspace.package.version + every path-dep version) happens
+# once libs/rust/runtime/ is fully rewritten, before merge.
 version = "2.0.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/rogonion/dyn-rt"
 homepage = "https://github.com/rogonion/dyn-rt"
+
+[workspace.dependencies]
+# ADR 0025: async-first ports. async-trait is a proc-macro with no runtime,
+# so it is safe as a normal dependency. EXECUTOR RULE: no runtime crate may
+# depend on an executor (tokio/async-std/smol/...) in [dependencies]; futures
+# are just values and the caller's runtime polls them. tokio appears ONLY in
+# per-crate [dev-dependencies] (features = ["macros", "rt-multi-thread"]) to
+# drive #[tokio::test] tests and examples — users supply their own executor.
+async-trait = "0.1"
