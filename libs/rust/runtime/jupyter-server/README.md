@@ -1,14 +1,17 @@
 # dyn-rt-jupyter-server
 
-The default composed jupyter server (ADR 0019): a sync, std-only, in-process
-implementation of the jupyter server surface, typed over
-`dyn-rt-jupyter-protocol` wire messages. Clients (VS Code, JupyterLab, our own
+The default composed jupyter server (ADR 0019): an **async-first** implementation
+of the jupyter server surface, typed over `dyn-rt-jupyter-protocol` wire messages
+(ADR 0025). Port methods that do work return futures, so a wire/remote adapter
+implements the same ports as the in-process default — local and remote servers
+share one contract. The crate never depends on an executor: futures are values
+the caller polls (tokio appears only in tests/examples as the driver). Clients (VS Code, JupyterLab, our own
 `dyn-rt-jupyter-client`) only ever speak the wire protocol; all dyn-rt
 interpretation happens inside kernels.
 
 Features:
 
-- five sync **port roles** in the domain: `KernelBackend`, `KernelProvisioner`, `KernelManager`, `ContentsService`, `SessionManager`
+- five **async** **port roles** in the domain (ADR 0019/0025): `KernelBackend`, `KernelProvisioner`, `KernelManager`, `ContentsService`, `SessionManager`
 - plain-data **model shapes** mirroring the `/api/*` resources: `KernelSpec`, `KernelModel`, `KernelInfo`, `SessionModel`, `ContentModel`, `Checkpoint`, …
 - **default in-process implementations**: `InMemoryContentsService` (a dumb notebook store — never interprets cells), `DefaultKernelManager` (registry + provisioner + channel listeners + busy→outputs→idle→reply dispatch), `DefaultSessionManager` (binds a notebook path to a kernel via its kernelspec)
 - the composed **`DefaultJupyterServer`** adapter wiring contents + kernels + sessions together
@@ -18,12 +21,12 @@ Use cases:
 
 - the server half of every dyn-rt notebook session: save a `.ipynb`, create a session, connect a channel, dispatch `execute_request`
 - the anchor for kernel proxying: `DefaultKernelManager::dispatch_by_name` routes to any registered kernel exactly like a session-bound one (used by the md-uri-router-kernel)
-- the base a ZMQ/WS adapter later wraps without touching the domain (ADR 0002)
+- the base a wire/remote adapter implements without touching the domain (ADR 0002/0025)
 
 ## What it means to be a JupyterServer
 
 A jupyter server is not one object — it is **five cooperating sub-systems** (the
-sync port roles of ADR 0019), bundled by **one composite port** (ADR 0024).
+async port roles of ADR 0019/0025), bundled by **one composite port** (ADR 0024).
 The kernel itself is a sixth port (`KernelBackend`) that the provisioner
 launches and the manager drives:
 
@@ -166,37 +169,37 @@ assert_eq!(model.path, "notes.txt");
 
 ## `src/domain/server/ports.rs`
 
-The five sync port roles (ADR 0019) — the seam every runtime module overrides — plus the per-request context/reply/channel shapes. Sync and std-only; a ZMQ/WS adapter wraps them later.
+The five async port roles (ADR 0019/0025) — the seam every runtime module overrides — plus the per-request context/reply/channel shapes. All work methods are `async` (`#[async_trait(?Send)]`; `?Send` because `Box<dyn Reflect>` is not `Send` yet — tightening to `Send` later unlocks workers/threads). A wire/remote adapter implements the same ports later.
 
 ### `KernelBackend` (port)
 
 - represents: a running kernel's execution engine (one impl per language strategy)
-- methods: `info()` (static `kernel_info_reply` data), `handle(request, ctx) -> KernelReply`, `interrupt()`, `shutdown(restart)`
+- methods: `info()` (static, sync), `async handle(request, ctx) -> KernelReply`, `async interrupt()`, `async shutdown(restart)`
 
 ### `KernelProvisioner` (port)
 
 - represents: kernel discovery + instantiation (backs `/api/kernelspecs` and `POST /api/kernels`)
-- methods: `list_specs()`, `launch(kernel_name, notebook_metadata) -> Box<dyn KernelBackend>`
+- methods: `list_specs()` (sync), `async launch(kernel_name, notebook_metadata) -> Box<dyn KernelBackend>`
 
 ### `KernelManager` (port)
 
 - represents: the registry of running kernels + their WS channels (`/api/kernels` + `/api/kernels/{id}/channels`)
-- methods: `start_kernel`, `get_kernel`, `list_kernels`, `interrupt_kernel`, `restart_kernel`, `shutdown_kernel`, `connect_channels -> KernelChannelBus`
+- methods (all async): `start_kernel`, `get_kernel`, `list_kernels`, `interrupt_kernel`, `restart_kernel`, `shutdown_kernel`, `connect_channels -> KernelChannelBus`; plus `provisioner()` (sync accessor), `send_request`, `poll_inbox`, and default `kernel_id_for_name` / `dispatch_by_name`
 
 ### `ContentsService` (port)
 
 - represents: the dumb store of notebook/file content (`/api/contents/*`)
-- methods: `get(path, content: bool)`, `save`, `create_untitled`, `rename`, `delete`, `create_checkpoint`, `restore_checkpoint`
+- methods (all async): `get(path, content: bool)`, `save`, `create_untitled`, `rename`, `delete`, `create_checkpoint`, `restore_checkpoint`
 
 ### `SessionManager` (port)
 
 - represents: `/api/sessions` — binds a notebook path to a running kernel
-- methods: `create_or_get`, `get`, `list`, `update`, `delete`
+- methods (all async): `create_or_get`, `get`, `list`, `update`, `delete`
 
 ### `Server` (composite port, ADR 0024)
 
 - represents: what it means to BE a jupyter server — `Server: KernelProvisioner + KernelManager + SessionManager + ContentsService`. The five role ports stay separate; this trait only bundles them, so any server (in-process today, ZMQ/WS later) is one `impl Server for X {}` away
-- default methods: `open_notebook_session(path, kernel_name)` (contents → session flow), `handle(kernel_id, msg, ctx)` (dispatch + busy/idle + broadcasts), `connect(kernel_id)`
+- default methods (async): `open_notebook_session(path, kernel_name)` (contents → session flow), `handle(kernel_id, msg, ctx)` (dispatch + busy/idle + broadcasts), `connect(kernel_id)`
 - `KernelManager::dispatch` is part of the role port (moved up from the default adapter)
 
 #### example(s)
@@ -213,6 +216,7 @@ use dyn_rt_reflect::{EntityMap, entity_map};
 
 // a minimal provisioner: one spec "echo", launching a kernel that replies ok
 struct EchoProvisioner;
+#[async_trait::async_trait(?Send)]
 impl KernelProvisioner for EchoProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(vec![KernelSpec {
@@ -222,13 +226,14 @@ impl KernelProvisioner for EchoProvisioner {
             metadata: EntityMap::new(),
         }])
     }
-    fn launch(
+    async fn launch(
         &self,
         kernel_name: &str,
         _nb: Option<EntityMap>,
     ) -> Result<Box<dyn KernelBackend>, ServerError> {
         struct Echo;
-        impl KernelBackend for Echo {
+        #[async_trait::async_trait(?Send)]
+impl KernelBackend for Echo {
             fn info(&self) -> KernelInfo {
                 KernelInfo {
                     protocol_version: "5.4".to_string(),
@@ -242,7 +247,7 @@ impl KernelProvisioner for EchoProvisioner {
                     banner: "echo".to_string(),
                 }
             }
-            fn handle(
+            async fn handle(
                 &mut self,
                 req: &dyn_rt_jupyter_protocol::domain::Message,
                 _ctx: &ExecutionContext,
@@ -262,10 +267,10 @@ impl KernelProvisioner for EchoProvisioner {
                     broadcasts: Vec::new(),
                 })
             }
-            fn interrupt(&mut self) -> Result<(), ServerError> {
+            async fn interrupt(&mut self) -> Result<(), ServerError> {
                 Ok(())
             }
-            fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
+            async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
                 Ok(())
             }
         }
@@ -280,7 +285,7 @@ impl KernelProvisioner for EchoProvisioner {
 }
 
 // any S: Server gets the composed flows — here the default in-process one
-fn drive<S: Server>(server: &S) -> String {
+async fn drive<S: Server>(server: &S) -> String {
     server
         .save(
             "demo.ipynb",
@@ -290,15 +295,15 @@ fn drive<S: Server>(server: &S) -> String {
                 created: String::new(),
                 last_modified: String::new(),
             },
-        )
+        ).await
         .unwrap();
-    let session = server.open_notebook_session("demo.ipynb", Some("echo".to_string())).unwrap();
+    let session = server.open_notebook_session("demo.ipynb", Some("echo".to_string())).await.unwrap();
     let reply = server
         .handle(
             &session.kernel.id,
             execute_request("# hi", "cell-1", "s1", "tester"),
             &ExecutionContext::default(),
-        )
+        ).await
         .unwrap();
     format!(
         "{}|{}",
@@ -308,7 +313,7 @@ fn drive<S: Server>(server: &S) -> String {
 }
 
 let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
-assert_eq!(drive(&server), "echo|execute_reply");
+assert_eq!(drive(&server).await, "echo|execute_reply");
 ```
 
 ### `ExecutionContext`, `KernelReply`, `KernelChannelBus`
@@ -335,13 +340,13 @@ assert!(reply.broadcasts.is_empty());
 
 ## `src/adapters/server/default_server.rs`
 
-The composed default server: contents store + kernel manager + session manager wired together. Single-threaded by design (`Box<dyn Reflect>` is not `Send`, so shared stores use `Arc<Mutex<..>>` within one thread).
+The composed default server: contents store + kernel manager + session manager wired together. The port impls are `#[async_trait(?Send)]` — `Box<dyn Reflect>` is not `Send`, so the shared stores stay `Arc<Mutex<..>>` within one thread for now (ADR 0025); the sync internals are simply wrapped in ready futures.
 
 ### `DefaultJupyterServer`
 
 - represents: the whole in-process server, created with a provisioner that knows the available kernels (e.g. one that launches the md-uri-router-kernel for `dynrt`)
 - fields: `contents: InMemoryContentsService`, `kernels: DefaultKernelManager`, `sessions: DefaultSessionManager<..>` (all `Clone`, sharing the same stores)
-- methods: `new(provisioner)`, `handle_message(kernel_id, msg, ctx) -> KernelReply`, `connect(kernel_id) -> KernelChannelBus`
+- methods: `new(provisioner)`, `async handle_message(kernel_id, msg, ctx) -> KernelReply`, `async connect(kernel_id) -> KernelChannelBus`
 
 #### usage
 
@@ -362,6 +367,7 @@ use dyn_rt_reflect::{EntityMap, entity_map};
 use dyn_rt_jupyter_protocol::domain::{Message, PROTOCOL_VERSION};
 
 struct EchoKernel;
+#[async_trait::async_trait(?Send)]
 impl KernelBackend for EchoKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -376,7 +382,7 @@ impl KernelBackend for EchoKernel {
             banner: "echo".to_string(),
         }
     }
-    fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
+    async fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
         Ok(KernelReply {
             reply: Some(shell_reply(
                 request,
@@ -386,11 +392,12 @@ impl KernelBackend for EchoKernel {
             broadcasts: Vec::new(),
         })
     }
-    fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
-    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
+    async fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
+    async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
 }
 
 struct EchoProvisioner;
+#[async_trait::async_trait(?Send)]
 impl KernelProvisioner for EchoProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(vec![KernelSpec {
@@ -400,7 +407,7 @@ impl KernelProvisioner for EchoProvisioner {
             metadata: EntityMap::new(),
         }])
     }
-    fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
+    async fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
         if name == "dynrt" {
             Ok(Box::new(EchoKernel))
         } else {
@@ -420,7 +427,7 @@ server
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
 let session = server
     .sessions
@@ -428,12 +435,12 @@ let session = server
         path: "demo.ipynb".to_string(),
         kernel_name: None,
         notebook_metadata: None,
-    })
+    }).await
     .unwrap();
 let kernel_id = session.kernel.id.clone();
 
 // connect a client channel, then execute through the server
-let bus = server.connect(&kernel_id).unwrap();
+let bus = server.connect(&kernel_id).await.unwrap();
 let reply = server
     .handle_message(
         &kernel_id,
@@ -442,7 +449,7 @@ let reply = server
             session_id: session.id.clone(),
             ..Default::default()
         },
-    )
+    ).await
     .unwrap();
 assert_eq!(reply.reply.unwrap().envelope.header.msg_type, msg::EXECUTE_REPLY);
 // the channel saw status:busy then status:idle (iopub)
@@ -451,7 +458,7 @@ let idle = bus.outgoing_rx.try_recv().unwrap();
 assert_eq!(busy.envelope.header.msg_type, msg::STATUS);
 assert_eq!(idle.envelope.header.msg_type, msg::STATUS);
 // the kernel manager tracks it as a running kernel
-assert_eq!(server.kernels.list_kernels().unwrap().len(), 1);
+assert_eq!(server.kernels.list_kernels().await.unwrap().len(), 1);
 ```
 
 ## `src/adapters/server/contents.rs`
@@ -485,33 +492,33 @@ fn text_model(body: &str) -> ContentModel {
 }
 
 let contents = InMemoryContentsService::new();
-contents.save("a.txt", text_model("v1")).unwrap();
+contents.save("a.txt", text_model("v1")).await.unwrap();
 
 // full get returns the content
-let got = contents.get("a.txt", true).unwrap();
+let got = contents.get("a.txt", true).await.unwrap();
 assert_eq!(got.path, "a.txt");
 match &got.content {
     Content::Text(t) => assert_eq!(t, "v1"),
     _ => panic!("expected text"),
 }
 // shallow get blanks the content but keeps the entry
-let shallow = contents.get("a.txt", false).unwrap();
+let shallow = contents.get("a.txt", false).await.unwrap();
 match &shallow.content {
     Content::Text(t) => assert!(t.is_empty()),
     _ => panic!("expected text"),
 }
 
 // checkpoints snapshot and restore
-let cp = contents.create_checkpoint("a.txt").unwrap();
-contents.save("a.txt", text_model("v2")).unwrap();
-contents.restore_checkpoint("a.txt", &cp.id).unwrap();
-match &contents.get("a.txt", true).unwrap().content {
+let cp = contents.create_checkpoint("a.txt").await.unwrap();
+contents.save("a.txt", text_model("v2")).await.unwrap();
+contents.restore_checkpoint("a.txt", &cp.id).await.unwrap();
+match &contents.get("a.txt", true).await.unwrap().content {
     Content::Text(t) => assert_eq!(t, "v1"),
     _ => panic!("expected text"),
 }
 
-contents.delete("a.txt").unwrap();
-assert!(contents.get("a.txt", true).is_err());
+contents.delete("a.txt").await.unwrap();
+assert!(contents.get("a.txt", true).await.is_err());
 
 // empty_notebook: a valid empty nbformat v4 document
 let nb = empty_notebook();
@@ -545,6 +552,7 @@ use dyn_rt_jupyter_server::{
 use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 
 struct EchoKernel;
+#[async_trait::async_trait(?Send)]
 impl KernelBackend for EchoKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -559,7 +567,7 @@ impl KernelBackend for EchoKernel {
             banner: "echo".to_string(),
         }
     }
-    fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
+    async fn handle(&mut self, request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
         Ok(KernelReply {
             reply: Some(shell_reply(
                 request,
@@ -569,11 +577,12 @@ impl KernelBackend for EchoKernel {
             broadcasts: Vec::new(),
         })
     }
-    fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
-    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
+    async fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
+    async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
 }
 
 struct EchoProvisioner;
+#[async_trait::async_trait(?Send)]
 impl KernelProvisioner for EchoProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(vec![KernelSpec {
@@ -583,7 +592,7 @@ impl KernelProvisioner for EchoProvisioner {
             metadata: EntityMap::new(),
         }])
     }
-    fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
+    async fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
         if name == "dynrt" {
             Ok(Box::new(EchoKernel))
         } else {
@@ -596,9 +605,9 @@ let manager = DefaultKernelManager::new(Box::new(EchoProvisioner));
 assert_eq!(manager.list_specs().unwrap()[0].name, "dynrt");
 
 // start-or-get: the same kernel id comes back on the second call
-let id = manager.kernel_id_for_name("dynrt").unwrap();
-assert_eq!(manager.kernel_id_for_name("dynrt").unwrap(), id);
-assert_eq!(manager.list_kernels().unwrap().len(), 1);
+let id = manager.kernel_id_for_name("dynrt").await.unwrap();
+assert_eq!(manager.kernel_id_for_name("dynrt").await.unwrap(), id);
+assert_eq!(manager.list_kernels().await.unwrap().len(), 1);
 
 // kernel_info_request is answered by the server from static info
 let info_req = Message {
@@ -612,30 +621,30 @@ let info_req = Message {
     channel: Channel::Shell,
 };
 let reply = manager
-    .dispatch(&id, info_req, &ExecutionContext::default())
+    .dispatch(&id, info_req, &ExecutionContext::default()).await
     .unwrap();
 assert_eq!(reply.reply.unwrap().envelope.header.msg_type, msg::KERNEL_INFO_REPLY);
 
 // execute_request reaches the backend and gets an execute_reply
 let reply = manager
-    .dispatch(&id, execute_request("1 + 1", "cell-1", "s1", "tester"), &ExecutionContext::default())
+    .dispatch(&id, execute_request("1 + 1", "cell-1", "s1", "tester"), &ExecutionContext::default()).await
     .unwrap();
 assert_eq!(reply.reply.unwrap().envelope.header.msg_type, msg::EXECUTE_REPLY);
 
 // dispatch_by_name starts the kernel if needed — the proxying entry point
 let reply = manager
-    .dispatch_by_name("dynrt", execute_request("x", "c2", "s1", "tester"), &ExecutionContext::default())
+    .dispatch_by_name("dynrt", execute_request("x", "c2", "s1", "tester"), &ExecutionContext::default()).await
     .unwrap();
 assert!(reply.reply.is_some());
 
 // send_request + poll_inbox: the client->kernel inbox channel
 manager
-    .send_request(&id, execute_request("y", "c3", "s1", "tester"))
+    .send_request(&id, execute_request("y", "c3", "s1", "tester")).await
     .unwrap();
-assert_eq!(manager.poll_inbox(&id).unwrap().len(), 1);
+assert_eq!(manager.poll_inbox(&id).await.unwrap().len(), 1);
 
 // unknown spec names are rejected at launch
-assert!(manager.kernel_id_for_name("nope").is_err());
+assert!(manager.kernel_id_for_name("nope").await.is_err());
 ```
 
 ## `src/adapters/server/sessions.rs`
@@ -664,6 +673,7 @@ use dyn_rt_jupyter_server::{
 use dyn_rt_reflect::EntityMap;
 
 struct NullKernel;
+#[async_trait::async_trait(?Send)]
 impl KernelBackend for NullKernel {
     fn info(&self) -> KernelInfo {
         KernelInfo {
@@ -678,14 +688,15 @@ impl KernelBackend for NullKernel {
             banner: "null".to_string(),
         }
     }
-    fn handle(&mut self, _request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
+    async fn handle(&mut self, _request: &Message, _ctx: &ExecutionContext) -> Result<KernelReply, ServerError> {
         Ok(KernelReply::default())
     }
-    fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
-    fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
+    async fn interrupt(&mut self) -> Result<(), ServerError> { Ok(()) }
+    async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> { Ok(()) }
 }
 
 struct NullProvisioner;
+#[async_trait::async_trait(?Send)]
 impl KernelProvisioner for NullProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(vec![KernelSpec {
@@ -695,7 +706,7 @@ impl KernelProvisioner for NullProvisioner {
             metadata: EntityMap::new(),
         }])
     }
-    fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
+    async fn launch(&self, name: &str, _md: Option<EntityMap>) -> Result<Box<dyn KernelBackend>, ServerError> {
         if name == "dynrt" {
             Ok(Box::new(NullKernel))
         } else {
@@ -714,7 +725,7 @@ contents
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
 let kernels = DefaultKernelManager::new(Box::new(NullProvisioner));
 let sessions = DefaultSessionManager::new(contents.clone(), kernels.clone());
@@ -725,15 +736,15 @@ let req = CreateSessionRequest {
     kernel_name: None,
     notebook_metadata: None,
 };
-let session = sessions.create_or_get(req.clone()).unwrap();
+let session = sessions.create_or_get(req.clone()).await.unwrap();
 assert_eq!(session.kernel.name, DEFAULT_KERNEL_NAME);
 assert_eq!(session.path, "demo.ipynb");
 
 // same path -> same session
-let again = sessions.create_or_get(req).unwrap();
+let again = sessions.create_or_get(req).await.unwrap();
 assert_eq!(again.id, session.id);
-assert_eq!(sessions.list().unwrap().len(), 1);
-assert_eq!(sessions.get(&session.id).unwrap().path, "demo.ipynb");
+assert_eq!(sessions.list().await.unwrap().len(), 1);
+assert_eq!(sessions.get(&session.id).await.unwrap().path, "demo.ipynb");
 
 // patch the path
 let patched = sessions
@@ -743,14 +754,14 @@ let patched = sessions
             path: Some("renamed.ipynb".to_string()),
             ..Default::default()
         },
-    )
+    ).await
     .unwrap();
 assert_eq!(patched.path, "renamed.ipynb");
 
 // delete removes the session AND shuts the kernel down
-sessions.delete(&session.id).unwrap();
-assert!(sessions.list().unwrap().is_empty());
-assert!(kernels.list_kernels().unwrap().is_empty());
+sessions.delete(&session.id).await.unwrap();
+assert!(sessions.list().await.unwrap().is_empty());
+assert!(kernels.list_kernels().await.unwrap().is_empty());
 ```
 
 ## `src/adapters/server/dispatch.rs`
@@ -824,7 +835,7 @@ One closed error enum for the module (ADR 0002).
 use dyn_rt_jupyter_server::{ContentsService, InMemoryContentsService, ServerError};
 
 let contents = InMemoryContentsService::new();
-let err = contents.get("missing.ipynb", true).unwrap_err();
+let err = contents.get("missing.ipynb", true).await.unwrap_err();
 assert!(matches!(
     err,
     ServerError::NotFound {
@@ -860,18 +871,22 @@ each step names the sub-system, what it does, and the call:
    Writing your own server instead? Implement the five role ports on your struct and
    add `impl Server for MyServer {}` — the composed flows come free.
 6. **Store a notebook**: `server.save("demo.ipynb", ContentModel { content:
-Content::Notebook(nb), .. })` (or `create_untitled(.., Some("ipynb"),
-Some("notebook"))` for `empty_notebook()`).
-7. **Open a session**: `server.open_notebook_session("demo.ipynb", None)` —
+Content::Notebook(nb), .. }).await` (or `create_untitled(.., Some("ipynb"),
+Some("notebook")).await` for `empty_notebook()`).
+7. **Open a session**: `server.open_notebook_session("demo.ipynb", None).await` —
    resolves the kernel from the notebook's kernelspec metadata (fallback
    `DEFAULT_KERNEL_NAME`), starts it, returns the `SessionModel`.
-8. **Run code**: `server.connect(&kernel_id)` for the channel, then
-   `server.handle(&kernel_id, execute_request(code, cell_id, session, user), &ctx)`
+8. **Run code**: `server.connect(&kernel_id).await` for the channel, then
+   `server.handle(&kernel_id, execute_request(code, cell_id, session, user), &ctx).await`
    — the flow is `status:busy` → kernel outputs → `status:idle` → `execute_reply`.
    From a client process, `DefaultJupyterClient::new(InProcessTransport::new(server),
 session, user)` drives steps 6–8 for you.
-9. **Shut down**: `server.shutdown_kernel(&kernel_id)` (or session delete, which also
+9. **Shut down**: `server.shutdown_kernel(&kernel_id).await` (or session delete, which also
    shuts the kernel down).
+
+All port calls are `.await`ed — the examples below run inside an async context
+(e.g. `#[tokio::main] async fn main()` in an app, `#[tokio::test] async fn …`
+in tests).
 
 Complete minimal example (executed):
 
@@ -888,6 +903,7 @@ use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 
 // step 1: a provisioner offering one kernel spec, "echo"
 struct EchoProvisioner;
+#[async_trait::async_trait(?Send)]
 impl KernelProvisioner for EchoProvisioner {
     fn list_specs(&self) -> Result<Vec<KernelSpec>, ServerError> {
         Ok(vec![KernelSpec {
@@ -897,13 +913,14 @@ impl KernelProvisioner for EchoProvisioner {
             metadata: EntityMap::new(),
         }])
     }
-    fn launch(
+    async fn launch(
         &self,
         name: &str,
         _nb: Option<EntityMap>,
     ) -> Result<Box<dyn KernelBackend>, ServerError> {
         struct Echo;
-        impl KernelBackend for Echo {
+        #[async_trait::async_trait(?Send)]
+impl KernelBackend for Echo {
             fn info(&self) -> KernelInfo {
                 KernelInfo {
                     protocol_version: PROTOCOL_VERSION.to_string(),
@@ -917,7 +934,7 @@ impl KernelProvisioner for EchoProvisioner {
                     banner: "echo".to_string(),
                 }
             }
-            fn handle(
+            async fn handle(
                 &mut self,
                 req: &Message,
                 _ctx: &ExecutionContext,
@@ -936,10 +953,10 @@ impl KernelProvisioner for EchoProvisioner {
                     broadcasts: Vec::new(),
                 })
             }
-            fn interrupt(&mut self) -> Result<(), ServerError> {
+            async fn interrupt(&mut self) -> Result<(), ServerError> {
                 Ok(())
             }
-            fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
+            async fn shutdown(&mut self, _restart: bool) -> Result<(), ServerError> {
                 Ok(())
             }
         }
@@ -967,17 +984,17 @@ server
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
 
 // step 7: open a session (kernel resolved from the request arg here)
 let session = server
-    .open_notebook_session("demo.ipynb", Some("echo".to_string()))
+    .open_notebook_session("demo.ipynb", Some("echo".to_string())).await
     .unwrap();
 assert_eq!(session.kernel.name, "echo");
 
 // step 8: connect a channel and execute a cell through the composite port
-let bus = server.connect(&session.kernel.id).unwrap();
+let bus = server.connect(&session.kernel.id).await.unwrap();
 let reply = server
     .handle(
         &session.kernel.id,
@@ -986,7 +1003,7 @@ let reply = server
             session_id: session.id.clone(),
             ..Default::default()
         },
-    )
+    ).await
     .unwrap();
 assert_eq!(
     reply.reply.unwrap().envelope.header.msg_type,
@@ -999,6 +1016,6 @@ assert_eq!(busy.envelope.header.msg_type, msg::STATUS);
 assert_eq!(idle.envelope.header.msg_type, msg::STATUS);
 
 // step 9: shut the kernel down
-server.shutdown_kernel(&session.kernel.id).unwrap();
-assert!(server.list_kernels().unwrap().is_empty());
+server.shutdown_kernel(&session.kernel.id).await.unwrap();
+assert!(server.list_kernels().await.unwrap().is_empty());
 ```
