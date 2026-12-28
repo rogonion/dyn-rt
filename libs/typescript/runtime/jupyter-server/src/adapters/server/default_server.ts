@@ -64,23 +64,23 @@ export class DefaultJupyterServer<C extends ContentsService = InMemoryContentsSe
    * busy/idle wrapping, broadcasts iopub messages to channel listeners, and
    * returns the shell/control reply.
    */
-  handleMessage(kernelId: string, msg: Message, ctx: ExecutionContext): KernelReply {
-    return this.handle(kernelId, msg, ctx);
+  async handleMessage(kernelId: string, msg: Message, ctx: ExecutionContext) {
+    return await this.handle(kernelId, msg, ctx);
   }
 
   /** Composed: connect a client channel to a kernel (WS /api/kernels/{id}/channels). */
-  connect(kernelId: string): KernelChannelBus {
-    return serverConnect(this, kernelId);
+  async connect(kernelId: string) {
+    return await serverConnect(this, kernelId);
   }
 
   /** Composed REST flow (`POST /api/sessions`) over this server. */
-  openNotebookSession(path: string, kernelName?: string): SessionModel {
-    return serverOpenNotebookSession(this, path, kernelName);
+  async openNotebookSession(path: string, kernelName?: string) {
+    return await serverOpenNotebookSession(this, path, kernelName);
   }
 
   /** Composed WS flow: handle one client message for a kernel. */
-  handle(kernelId: string, msg: Message, ctx: ExecutionContext): KernelReply {
-    return serverHandle(this, kernelId, msg, ctx);
+  async handle(kernelId: string, msg: Message, ctx: ExecutionContext) {
+    return await serverHandle(this, kernelId, msg, ctx);
   }
 
   // The five role ports, delegated to the composed parts — so
@@ -92,110 +92,110 @@ export class DefaultJupyterServer<C extends ContentsService = InMemoryContentsSe
     return this.kernels.provisioner().listSpecs();
   }
 
-  launch(kernelName: string, notebookMetadata?: EntityMap): KernelBackend {
+  async launch(kernelName: string, notebookMetadata?: EntityMap) {
     return this.kernels.provisioner().launch(kernelName, notebookMetadata);
   }
 
   // KernelManager
-  startKernel(name: string, notebookMetadata?: EntityMap): KernelModel {
-    return this.kernels.startKernel(name, notebookMetadata);
+  async startKernel(name: string, notebookMetadata?: EntityMap) {
+    return await this.kernels.startKernel(name, notebookMetadata);
   }
 
-  getKernel(id: string): KernelModel {
-    return this.kernels.getKernel(id);
+  async getKernel(id: string) {
+    return await this.kernels.getKernel(id);
   }
 
-  listKernels(): KernelModel[] {
-    return this.kernels.listKernels();
+  async listKernels() {
+    return await this.kernels.listKernels();
   }
 
-  interruptKernel(id: string): void {
-    this.kernels.interruptKernel(id);
+  async interruptKernel(id: string) {
+    await this.kernels.interruptKernel(id);
   }
 
-  restartKernel(id: string): void {
-    this.kernels.restartKernel(id);
+  async restartKernel(id: string) {
+    await this.kernels.restartKernel(id);
   }
 
-  shutdownKernel(id: string): void {
-    this.kernels.shutdownKernel(id);
+  async shutdownKernel(id: string) {
+    await this.kernels.shutdownKernel(id);
   }
 
-  connectChannels(id: string): KernelChannelBus {
-    return this.kernels.connectChannels(id);
+  async connectChannels(id: string) {
+    return await this.kernels.connectChannels(id);
   }
 
-  dispatch(kernelId: string, msg: Message, ctx: ExecutionContext): KernelReply {
-    return this.kernels.dispatch(kernelId, msg, ctx);
+  async dispatch(kernelId: string, msg: Message, ctx: ExecutionContext) {
+    return await this.kernels.dispatch(kernelId, msg, ctx);
   }
 
   provisioner(): KernelProvisioner {
     return this.kernels.provisioner();
   }
 
-  sendRequest(kernelId: string, msg: Message): void {
-    this.kernels.sendRequest(kernelId, msg);
+  async sendRequest(kernelId: string, msg: Message) {
+    await this.kernels.sendRequest(kernelId, msg);
   }
 
-  pollInbox(kernelId: string): Message[] {
-    return this.kernels.pollInbox(kernelId);
+  async pollInbox(kernelId: string) {
+    return await this.kernels.pollInbox(kernelId);
   }
 
-  kernelIdForName(name: string): string {
-    return this.kernels.kernelIdForName(name);
+  async kernelIdForName(name: string) {
+    return await this.kernels.kernelIdForName(name);
   }
 
-  dispatchByName(name: string, request: Message, ctx: ExecutionContext): KernelReply {
-    return this.kernels.dispatchByName(name, request, ctx);
+  async dispatchByName(name: string, request: Message, ctx: ExecutionContext) {
+    return await this.kernels.dispatchByName(name, request, ctx);
   }
 
   // SessionManager
-  createOrGet(req: CreateSessionRequest): SessionModel {
-    return this.sessions.createOrGet(req);
+  async createOrGet(req: CreateSessionRequest) {
+    return await this.sessions.createOrGet(req);
   }
 
-  getSession(id: string): SessionModel {
-    return this.sessions.getSession(id);
+  async getSession(id: string) {
+    return await this.sessions.getSession(id);
   }
 
-  list(): SessionModel[] {
+  async list() {
     return this.sessions.list();
   }
 
-  update(id: string, patch: PatchSessionRequest): SessionModel {
-    return this.sessions.update(id, patch);
+  async update(id: string, patch: PatchSessionRequest) {
+    return await this.sessions.update(id, patch);
   }
 
-  deleteSession(id: string): void {
-    this.sessions.deleteSession(id);
+  async deleteSession(id: string) {
+    await this.sessions.deleteSession(id);
   }
 
   // ContentsService
-  get(path: string, content: boolean): ContentModel {
+  async get(path: string, content: boolean) {
     return this.contents.get(path, content);
   }
 
-  save(path: string, model: ContentModel): ContentModel {
-    return this.contents.save(path, model);
+  async save(path: string, model: ContentModel) {
+    return await this.contents.save(path, model);
   }
 
-  createUntitled(path: string, ext?: string, fileType?: string): ContentModel {
-    return this.contents.createUntitled(path, ext, fileType);
+  async createUntitled(path: string, ext?: string, fileType?: string) {
+    return await this.contents.createUntitled(path, ext, fileType);
   }
 
-  rename(oldPath: string, newPath: string): ContentModel {
-    return this.contents.rename(oldPath, newPath);
+  async rename(oldPath: string, newPath: string) {
+    return await this.contents.rename(oldPath, newPath);
   }
 
-  delete(path: string): void {
-    this.contents.delete(path);
+  async delete(path: string) {
+    await this.contents.delete(path);
   }
 
-  createCheckpoint(path: string): Checkpoint {
-    return this.contents.createCheckpoint(path);
+  async createCheckpoint(path: string) {
+    return await this.contents.createCheckpoint(path);
   }
 
-  restoreCheckpoint(path: string, checkpointId: string): void {
-    this.contents.restoreCheckpoint(path, checkpointId);
+  async restoreCheckpoint(path: string, checkpointId: string) {
+    await this.contents.restoreCheckpoint(path, checkpointId);
   }
 }

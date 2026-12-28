@@ -43,7 +43,7 @@ export class StubKernel implements KernelBackend {
     };
   }
 
-  handle(request: Message, _ctx: ExecutionContext): KernelReply {
+  async handle(request: Message, _ctx: ExecutionContext) {
     this.handled.push(request.envelope.header.msgType);
     const reply: Message = {
       envelope: replyEnvelope(request.envelope, MSG.EXECUTE_REPLY, {
@@ -63,11 +63,11 @@ export class StubKernel implements KernelBackend {
     return { reply, broadcasts: [stream] };
   }
 
-  interrupt(): void {
+  async interrupt() {
     this.interrupted = true;
   }
 
-  shutdown(restart: boolean): void {
+  async shutdown(restart: boolean) {
     this.shutdowns.push(restart);
   }
 }
@@ -95,7 +95,7 @@ export class StubProvisioner implements KernelProvisioner {
     return this.specs.map((spec) => ({ ...spec, metadata: { ...spec.metadata } }));
   }
 
-  launch(kernelName: string, _notebookMetadata?: EntityMap): KernelBackend {
+  async launch(kernelName: string, _notebookMetadata?: EntityMap) {
     if (this.specs.some((spec) => spec.name === kernelName)) {
       return new StubKernel();
     }
@@ -119,9 +119,9 @@ export function testCtx(sessionId: string): ExecutionContext {
 }
 
 /** Runs `run`, returning the thrown error's message (`"no error"` when none) — Rust `.err().map(|e| e.to_string())`. */
-export function errorMessageOf(run: () => unknown): string {
+export async function errorMessageOf(run: () => Promise<unknown> | unknown): Promise<string> {
   try {
-    run();
+    await run();
     return "no error";
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
@@ -129,9 +129,9 @@ export function errorMessageOf(run: () => unknown): string {
 }
 
 /** Runs `run`, returning whether it did NOT throw — Rust `result.is_ok()` / `is_err()`. */
-export function okOf(run: () => unknown): boolean {
+export async function okOf(run: () => Promise<unknown> | unknown): Promise<boolean> {
   try {
-    run();
+    await run();
     return true;
   } catch {
     return false;

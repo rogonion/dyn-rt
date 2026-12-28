@@ -12,11 +12,11 @@ import { StubProvisioner, okOf, testdata } from "../common.ts";
 
 interface SessionCase {
   testTitle?: string;
-  run: () => string;
+  run: () => Promise<string>;
   expected: string;
 }
 
-function serverWithNotebook(path: string): DefaultSessionManager<InMemoryContentsService, DefaultKernelManager> {
+async function serverWithNotebook(path: string): Promise<DefaultSessionManager<InMemoryContentsService, DefaultKernelManager>> {
   const contents = new InMemoryContentsService();
   const codec = new JsonNotebookCodec();
   const notebook = codec.fromJson(testdata("kitchen-sink.ipynb"));
@@ -26,17 +26,17 @@ function serverWithNotebook(path: string): DefaultSessionManager<InMemoryContent
     created: "",
     lastModified: "",
   };
-  contents.save(path, model);
+  await contents.save(path, model);
   const kernels = new DefaultKernelManager(StubProvisioner.new(["dynrt"]));
   return new DefaultSessionManager(contents, kernels);
 }
 
-test("session_cases", () => {
+test("session_cases", async () => {
   const testData: SessionCase[] = [
     {
-      run: () => {
-        const sm = serverWithNotebook("nb.ipynb");
-        const session = sm.createOrGet({
+      run: async () => {
+        const sm = await serverWithNotebook("nb.ipynb");
+        const session = await sm.createOrGet({
           path: "nb.ipynb",
           kernelName: undefined,
           notebookMetadata: undefined,
@@ -48,24 +48,24 @@ test("session_cases", () => {
       testTitle: "create_or_get starts the kernelspec-named kernel",
     },
     {
-      run: () => {
-        const sm = serverWithNotebook("nb.ipynb");
+      run: async () => {
+        const sm = await serverWithNotebook("nb.ipynb");
         const req: CreateSessionRequest = {
           path: "nb.ipynb",
           kernelName: undefined,
           notebookMetadata: undefined,
         };
-        const a = sm.createOrGet(req);
-        const b = sm.createOrGet({ ...req });
-        return `${a.id === b.id}|${sm.list().length}`;
+        const a = await sm.createOrGet(req);
+        const b = await sm.createOrGet({ ...req });
+        return `${a.id === b.id}|${(await sm.list()).length}`;
       },
       expected: "true|1",
       testTitle: "create_or_get is idempotent per path",
     },
     {
-      run: () => {
-        const sm = serverWithNotebook("nb.ipynb");
-        const session = sm.createOrGet({
+      run: async () => {
+        const sm = await serverWithNotebook("nb.ipynb");
+        const session = await sm.createOrGet({
           path: "nb.ipynb",
           kernelName: "dynrt",
           notebookMetadata: undefined,
@@ -75,32 +75,32 @@ test("session_cases", () => {
           name: "renamed.ipynb",
           kernelName: undefined,
         };
-        const updated = sm.update(session.id, patch);
+        const updated = await sm.update(session.id, patch);
         return updated.name;
       },
       expected: "renamed.ipynb",
       testTitle: "update patches the session name",
     },
     {
-      run: () => {
-        const sm = serverWithNotebook("nb.ipynb");
-        const session = sm.createOrGet({
+      run: async () => {
+        const sm = await serverWithNotebook("nb.ipynb");
+        const session = await sm.createOrGet({
           path: "nb.ipynb",
           kernelName: undefined,
           notebookMetadata: undefined,
         });
         const kernelId = session.kernel.id;
-        sm.deleteSession(session.id);
-        return `${!okOf(() => sm.getSession(session.id))}|${kernelId.startsWith("msg-")}`;
+        await sm.deleteSession(session.id);
+        return `${!(await await okOf(async () => sm.getSession(session.id)))}|${kernelId.startsWith("msg-")}`;
       },
       expected: "true|true",
       testTitle: "delete removes the session (and shuts the kernel down)",
     },
     {
-      run: () => {
+      run: async () => {
         // no kernelspec metadata -> default kernel name
         const contents = new InMemoryContentsService();
-        contents.save("plain.ipynb", {
+        await contents.save("plain.ipynb", {
           path: "plain.ipynb",
           content: { Notebook: emptyNotebook() },
           created: "",
@@ -108,7 +108,7 @@ test("session_cases", () => {
         });
         const kernels = new DefaultKernelManager(StubProvisioner.new(["dynrt"]));
         const sm = new DefaultSessionManager(contents, kernels);
-        const s = sm.createOrGet({
+        const s = await sm.createOrGet({
           path: "plain.ipynb",
           kernelName: undefined,
           notebookMetadata: undefined,
@@ -122,7 +122,7 @@ test("session_cases", () => {
   const report = new TestReport("session_cases", "jupyter-server adapters sessions: DefaultSessionManager (src/adapters/server/sessions.ts)");
   for (const testCase of testData) {
     report.beginCase(newTestTitle(testCase.testTitle));
-    const got = testCase.run();
+    const got = await testCase.run();
     if (got !== testCase.expected) {
       report.failCase(`expected ${JSON.stringify(testCase.expected)}, got ${JSON.stringify(got)}`);
     }

@@ -12,7 +12,7 @@ import { errorMessageOf, okOf, testdata } from "../common.ts";
 
 interface ContentsCase {
   testTitle?: string;
-  run: () => string;
+  run: () => Promise<string>;
   expected: string;
 }
 
@@ -23,10 +23,10 @@ function contentDebugLen(model: ContentModel): number {
   return model.content.Directory.length;
 }
 
-test("contents_cases", () => {
+test("contents_cases", async () => {
   const testData: ContentsCase[] = [
     {
-      run: () => {
+      run: async () => {
         const svc = new InMemoryContentsService();
         const nbk = emptyNotebook();
         const model: ContentModel = {
@@ -35,46 +35,46 @@ test("contents_cases", () => {
           created: "",
           lastModified: "",
         };
-        svc.save("a.ipynb", model);
-        const got = svc.get("a.ipynb", true);
+        await svc.save("a.ipynb", model);
+        const got = await svc.get("a.ipynb", true);
         return `${got.path}|${contentDebugLen(got)}`;
       },
       expected: "a.ipynb|0",
       testTitle: "save then get round-trips the notebook",
     },
     {
-      run: () => {
+      run: async () => {
         const svc = new InMemoryContentsService();
-        return errorMessageOf(() => svc.get("missing.ipynb", true));
+        return await await errorMessageOf(async () => await svc.get("missing.ipynb", true));
       },
       expected: "contents path not found: missing.ipynb",
       testTitle: "get on a missing path is NotFound",
     },
     {
-      run: () => {
+      run: async () => {
         const svc = new InMemoryContentsService();
-        const model = svc.createUntitled("", "ipynb", "notebook");
+        const model = await svc.createUntitled("", "ipynb", "notebook");
         const content = model.content;
-        const ok = "Notebook" in content ? okOf(() => validateNotebook(content.Notebook)) : false;
+        const ok = "Notebook" in content ? await okOf(async () => validateNotebook(content.Notebook)) : false;
         return `${model.path}|${ok}`;
       },
       expected: "untitled.ipynb|true",
       testTitle: "create_untitled ipynb yields a valid empty notebook",
     },
     {
-      run: () => {
+      run: async () => {
         const svc = new InMemoryContentsService();
         const codec = new JsonNotebookCodec();
         const notebook = codec.fromJson(testdata("minimal.ipynb"));
-        svc.save("n.ipynb", {
+        await svc.save("n.ipynb", {
           path: "n.ipynb",
           content: { Notebook: notebook },
           created: "",
           lastModified: "",
         });
-        const renamed = svc.rename("n.ipynb", "m.ipynb");
-        const oldGone = !okOf(() => svc.get("n.ipynb", true));
-        const got = svc.get("m.ipynb", true);
+        const renamed = await svc.rename("n.ipynb", "m.ipynb");
+        const oldGone = !(await await okOf(async () => svc.get("n.ipynb", true)));
+        const got = await svc.get("m.ipynb", true);
         const cells = "Notebook" in got.content ? got.content.Notebook.cellCount() : 0;
         return `${renamed.path}|${oldGone}|${cells}`;
       },
@@ -82,24 +82,24 @@ test("contents_cases", () => {
       testTitle: "rename moves the entry; fixture loads with 1 cell",
     },
     {
-      run: () => {
+      run: async () => {
         const svc = new InMemoryContentsService();
-        svc.save("x.txt", {
+        await svc.save("x.txt", {
           path: "x.txt",
           content: { Text: "hello" },
           created: "",
           lastModified: "",
         });
-        const cp = svc.createCheckpoint("x.txt");
+        const cp = await svc.createCheckpoint("x.txt");
         // mutate, then restore
-        svc.save("x.txt", {
+        await svc.save("x.txt", {
           path: "x.txt",
           content: { Text: "changed" },
           created: "",
           lastModified: "",
         });
-        svc.restoreCheckpoint("x.txt", cp.id);
-        const got = svc.get("x.txt", true);
+        await svc.restoreCheckpoint("x.txt", cp.id);
+        const got = await svc.get("x.txt", true);
         if ("Text" in got.content) return got.content.Text;
         return "not text";
       },
@@ -107,22 +107,22 @@ test("contents_cases", () => {
       testTitle: "checkpoint/restore returns the snapshot",
     },
     {
-      run: () => {
+      run: async () => {
         const svc = new InMemoryContentsService();
-        svc.save("d.txt", {
+        await svc.save("d.txt", {
           path: "d.txt",
           content: { Text: "x" },
           created: "",
           lastModified: "",
         });
-        svc.delete("d.txt");
-        return `${!okOf(() => svc.get("d.txt", true))}`;
+        await svc.delete("d.txt");
+        return `${!(await await okOf(async () => svc.get("d.txt", true)))}`;
       },
       expected: "true",
       testTitle: "delete removes the path",
     },
     {
-      run: () => {
+      run: async () => {
         const notebook = emptyNotebook();
         return `${mapContainsKey(notebook.map(), nb.CELLS)}`;
       },
@@ -133,7 +133,7 @@ test("contents_cases", () => {
   const report = new TestReport("contents_cases", "jupyter-server adapters contents: InMemoryContentsService (src/adapters/server/contents.ts)");
   for (const testCase of testData) {
     report.beginCase(newTestTitle(testCase.testTitle));
-    const got = testCase.run();
+    const got = await testCase.run();
     if (got !== testCase.expected) {
       report.failCase(`expected ${JSON.stringify(testCase.expected)}, got ${JSON.stringify(got)}`);
     }

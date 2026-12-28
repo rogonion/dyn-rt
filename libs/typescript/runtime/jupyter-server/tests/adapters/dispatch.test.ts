@@ -12,7 +12,7 @@ import { errorMessageOf, executeRequestMsg, kernelInfoRequestMsg } from "../comm
 
 interface DispatchCase {
   testTitle?: string;
-  run: () => string;
+  run: () => Promise<string>;
   expected: string;
 }
 
@@ -31,10 +31,10 @@ function stubInfo(): KernelInfo {
   };
 }
 
-test("dispatch_cases", () => {
+test("dispatch_cases", async () => {
   const testData: DispatchCase[] = [
     {
-      run: () => {
+      run: async () => {
         const req = executeRequestMsg("# code", "cell-1");
         const status = statusMessage(req, "busy");
         return `${channelAsStr(status.channel)}|${status.envelope.header.msgType}|${status.envelope.parentHeader?.msgId === req.envelope.header.msgId}`;
@@ -43,7 +43,7 @@ test("dispatch_cases", () => {
       testTitle: "status_message: iopub status parented to the request",
     },
     {
-      run: () => {
+      run: async () => {
         const req = kernelInfoRequestMsg();
         const reply = kernelInfoReply(req, stubInfo());
         const content = stableString(reply.envelope.content);
@@ -53,7 +53,7 @@ test("dispatch_cases", () => {
       testTitle: "kernel_info_reply: shell reply with kernel info content",
     },
     {
-      run: () => {
+      run: async () => {
         const req = executeRequestMsg("# run\n", "code-0002");
         const parsed = executeRequestOf(req);
         return `${parsed.code.trim()}|${parsed.cellId}|${parsed.storeHistory}`;
@@ -62,16 +62,16 @@ test("dispatch_cases", () => {
       testTitle: "execute_request_of parses code + cell_id + flags",
     },
     {
-      run: () => {
+      run: async () => {
         const req = executeRequestMsg("# run", "c1");
         req.envelope.content = 42; // Rust: box_reflect(42i64)
-        return errorMessageOf(() => executeRequestOf(req));
+        return await await errorMessageOf(async () => executeRequestOf(req));
       },
       expected: "invalid request: execute_request content is not a map",
       testTitle: "execute_request_of rejects non-map content",
     },
     {
-      run: () => MSG.EXECUTE_REQUEST,
+      run: async () => MSG.EXECUTE_REQUEST,
       expected: "execute_request",
       testTitle: "msg type constant sanity",
     },
@@ -79,7 +79,7 @@ test("dispatch_cases", () => {
   const report = new TestReport("dispatch_cases", "jupyter-server adapters dispatch: envelopes + execute_request parsing (src/adapters/server/dispatch.ts)");
   for (const testCase of testData) {
     report.beginCase(newTestTitle(testCase.testTitle));
-    const got = testCase.run();
+    const got = await testCase.run();
     if (got !== testCase.expected) {
       report.failCase(`expected ${JSON.stringify(testCase.expected)}, got ${JSON.stringify(got)}`);
     }

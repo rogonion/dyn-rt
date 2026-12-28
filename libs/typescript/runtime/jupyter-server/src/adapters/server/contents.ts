@@ -35,7 +35,7 @@ export class InMemoryContentsService implements ContentsService {
     return ServerError.notFound("contents path", path);
   }
 
-  get(path: string, content: boolean): ContentModel {
+  async get(path: string, content: boolean) {
     const model = this.files.get(path);
     if (model === undefined) throw InMemoryContentsService.notFound(path);
     if (content) {
@@ -46,7 +46,7 @@ export class InMemoryContentsService implements ContentsService {
     return shallow;
   }
 
-  save(path: string, model: ContentModel): ContentModel {
+  async save(path: string, model: ContentModel) {
     const stored = cloneContentModel(model);
     stored.path = path;
     stored.lastModified = systemDateIso8601();
@@ -57,18 +57,18 @@ export class InMemoryContentsService implements ContentsService {
     return stored;
   }
 
-  createUntitled(path: string, ext?: string, fileType?: string): ContentModel {
+  async createUntitled(path: string, ext?: string, fileType?: string) {
     const name = ext === "ipynb" ? "untitled.ipynb" : ext !== undefined ? `untitled.${ext}` : "untitled";
     const fullPath = path === "" || path.endsWith("/") ? `${path}${name}` : `${path}/${name}`;
     const content: Content = fileType === "notebook" || fileType === "ipynb" ? { Notebook: emptyNotebook() } : fileType === "directory" ? { Directory: [] } : { Text: "" };
     const now = systemDateIso8601();
-    return this.save(fullPath, { path: fullPath, content, created: now, lastModified: now });
+    return await this.save(fullPath, { path: fullPath, content, created: now, lastModified: now });
   }
 
-  rename(oldPath: string, newPath: string): ContentModel {
+  async rename(oldPath: string, newPath: string) {
     const model = this.files.get(oldPath);
     if (model === undefined) throw InMemoryContentsService.notFound(oldPath);
-    this.files.delete(oldPath);
+    await this.files.delete(oldPath);
     const moved = cloneContentModel(model);
     moved.path = newPath;
     moved.lastModified = systemDateIso8601();
@@ -76,11 +76,11 @@ export class InMemoryContentsService implements ContentsService {
     return moved;
   }
 
-  delete(path: string): void {
-    if (!this.files.delete(path)) throw InMemoryContentsService.notFound(path);
+  async delete(path: string) {
+    if (!await this.files.delete(path)) throw InMemoryContentsService.notFound(path);
   }
 
-  createCheckpoint(path: string): Checkpoint {
+  async createCheckpoint(path: string) {
     const model = this.files.get(path);
     if (model === undefined) throw InMemoryContentsService.notFound(path);
     const checkpoint: Checkpoint = { id: newMsgId(), lastModified: systemDateIso8601() };
@@ -90,7 +90,7 @@ export class InMemoryContentsService implements ContentsService {
     return checkpoint;
   }
 
-  restoreCheckpoint(path: string, checkpointId: string): void {
+  async restoreCheckpoint(path: string, checkpointId: string) {
     const list = this.checkpoints.get(path);
     if (list === undefined) throw InMemoryContentsService.notFound(path);
     const entry = list.find((e) => e.checkpoint.id === checkpointId);

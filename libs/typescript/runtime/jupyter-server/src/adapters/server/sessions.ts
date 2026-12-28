@@ -49,7 +49,7 @@ export class DefaultSessionManager<C extends ContentsService = ContentsService, 
     return DEFAULT_KERNEL_NAME;
   }
 
-  createOrGet(req: CreateSessionRequest): SessionModel {
+  async createOrGet(req: CreateSessionRequest) {
     const existingId = this.byPath.get(req.path);
     if (existingId !== undefined) {
       const existing = this.sessions.get(existingId);
@@ -59,11 +59,11 @@ export class DefaultSessionManager<C extends ContentsService = ContentsService, 
     }
     // fetch the notebook and extract its metadata (protocol fidelity only;
     // the dyn-rt core never requires it — ADR 0018)
-    const model = this.contents.get(req.path, true);
+    const model = await this.contents.get(req.path, true);
     const notebookMetadata = "Notebook" in model.content ? model.content.Notebook.metadata() : undefined;
     const metadata = req.notebookMetadata ?? notebookMetadata;
     const kernelName = DefaultSessionManager.resolveKernelName(req, metadata);
-    const kernel = this.kernels.startKernel(kernelName, metadata);
+    const kernel = await this.kernels.startKernel(kernelName, metadata);
     const segments = req.path.split("/");
     const name = segments[segments.length - 1] ?? req.path;
     const session: SessionModel = {
@@ -77,21 +77,21 @@ export class DefaultSessionManager<C extends ContentsService = ContentsService, 
     return cloneSession(session);
   }
 
-  getSession(id: string): SessionModel {
+  async getSession(id: string) {
     const session = this.sessions.get(id);
     if (session === undefined) throw ServerError.notFound("session", id);
     return cloneSession(session);
   }
 
-  list(): SessionModel[] {
+  async list() {
     return [...this.sessions.values()].map(cloneSession);
   }
 
-  update(id: string, patch: PatchSessionRequest): SessionModel {
+  async update(id: string, patch: PatchSessionRequest) {
     const session = this.sessions.get(id);
     if (session === undefined) throw ServerError.notFound("session", id);
     if (patch.path !== undefined) {
-      this.byPath.delete(session.path);
+      await this.byPath.delete(session.path);
       this.byPath.set(patch.path, id);
       session.path = patch.path;
     }
@@ -99,18 +99,18 @@ export class DefaultSessionManager<C extends ContentsService = ContentsService, 
       session.name = patch.name;
     }
     if (patch.kernelName !== undefined) {
-      this.kernels.shutdownKernel(session.kernel.id);
-      session.kernel = this.kernels.startKernel(patch.kernelName, undefined);
+      await this.kernels.shutdownKernel(session.kernel.id);
+      session.kernel = await this.kernels.startKernel(patch.kernelName, undefined);
     }
     return cloneSession(session);
   }
 
-  deleteSession(id: string): void {
+  async deleteSession(id: string) {
     const session = this.sessions.get(id);
     if (session === undefined) throw ServerError.notFound("session", id);
-    this.sessions.delete(id);
-    this.byPath.delete(session.path);
-    this.kernels.shutdownKernel(session.kernel.id);
+    await this.sessions.delete(id);
+    await this.byPath.delete(session.path);
+    await this.kernels.shutdownKernel(session.kernel.id);
   }
 }
 

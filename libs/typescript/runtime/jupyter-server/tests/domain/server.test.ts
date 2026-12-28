@@ -24,7 +24,7 @@ import { StubProvisioner, kernelInfoRequestMsg } from "../common.ts";
 
 interface DomainCase {
   testTitle?: string;
-  run: () => string;
+  run: () => Promise<string>;
   expected: string;
 }
 
@@ -32,22 +32,22 @@ interface DomainCase {
  * Drives a server through the COMPOSITE `Server` port only — proving any
  * `Server` gets the composed flows (openNotebookSession + handle).
  */
-function driveViaServerPort(server: Server): string {
-  server.save("demo.ipynb", {
+async function driveViaServerPort(server: Server): Promise<string> {
+  await server.save("demo.ipynb", {
     path: "",
     content: { Notebook: emptyNotebook() },
     created: "",
     lastModified: "",
   });
-  const session = server.openNotebookSession("demo.ipynb", undefined);
-  const reply = server.handle(session.kernel.id, executeRequest("# hi", "cell-1", "s1", "tester"), defaultExecutionContext());
+  const session = await server.openNotebookSession("demo.ipynb", undefined);
+  const reply = await server.handle(session.kernel.id, executeRequest("# hi", "cell-1", "s1", "tester"), defaultExecutionContext());
   return `${session.kernel.name}|${reply.reply!.envelope.header.msgType}|${reply.broadcasts.filter((m) => m.envelope.header.msgType === MSG.STREAM).length}`;
 }
 
-test("domain_server_cases", () => {
+test("domain_server_cases", async () => {
   const testData: DomainCase[] = [
     {
-      run: () => {
+      run: async () => {
         const info: KernelInfo = {
           protocolVersion: "5.4",
           implementation: "k",
@@ -65,7 +65,7 @@ test("domain_server_cases", () => {
       testTitle: "KernelInfo/LanguageInfo shapes",
     },
     {
-      run: () => {
+      run: async () => {
         const spec: KernelSpec = {
           name: "dynrt",
           displayName: "dyn-rt",
@@ -91,7 +91,7 @@ test("domain_server_cases", () => {
       testTitle: "SessionModel embeds the KernelModel",
     },
     {
-      run: () => {
+      run: async () => {
         const req: CreateSessionRequest = {
           path: "n.ipynb",
           kernelName: "dynrt",
@@ -108,7 +108,7 @@ test("domain_server_cases", () => {
       testTitle: "CreateSessionRequest / PatchSessionRequest shapes",
     },
     {
-      run: () => {
+      run: async () => {
         const model: ContentModel = {
           path: "n.ipynb",
           content: { Directory: ["a.ipynb"] },
@@ -128,7 +128,7 @@ test("domain_server_cases", () => {
       testTitle: "ContentModel directory + Checkpoint shapes",
     },
     {
-      run: () => {
+      run: async () => {
         const ctx: ExecutionContext = {
           sessionId: "s1",
           notebookMetadata: undefined,
@@ -141,7 +141,7 @@ test("domain_server_cases", () => {
       testTitle: "ExecutionContext + default KernelReply",
     },
     {
-      run: () => {
+      run: async () => {
         // ports are plain interface values: usable behind one handle (Rust: object-safe trait objects, `Box<dyn ...>`)
         const assertPort = (_p: KernelProvisioner): void => {};
         const p: KernelProvisioner = StubProvisioner.new(["dynrt"]);
@@ -152,7 +152,7 @@ test("domain_server_cases", () => {
       testTitle: "ports are usable as interface values (Rust: object-safe Box<dyn ...>)",
     },
     {
-      run: () => {
+      run: async () => {
         // KernelChannelBus holds the client->kernel inbox and the kernel->client
         // outgoing queue (Rust: the two mpsc ends)
         const inbox: Message[] = [];
@@ -168,9 +168,9 @@ test("domain_server_cases", () => {
       testTitle: "KernelChannelBus holds the two queue ends (Rust: the two mpsc ends)",
     },
     {
-      run: () => {
+      run: async () => {
         const server = DefaultJupyterServer.new(StubProvisioner.new(["dynrt"]));
-        return driveViaServerPort(server);
+        return await driveViaServerPort(server);
       },
       expected: "dynrt|execute_reply|1",
       testTitle: "composite Server port: openNotebookSession + handle drive any Server (stub streamed once)",
@@ -179,7 +179,7 @@ test("domain_server_cases", () => {
   const report = new TestReport("domain_server_cases", "jupyter-server domain server: models + composite Server port (src/domain/server/)");
   for (const testCase of testData) {
     report.beginCase(newTestTitle(testCase.testTitle));
-    const got = testCase.run();
+    const got = await testCase.run();
     if (got !== testCase.expected) {
       report.failCase(`expected ${JSON.stringify(testCase.expected)}, got ${JSON.stringify(got)}`);
     }

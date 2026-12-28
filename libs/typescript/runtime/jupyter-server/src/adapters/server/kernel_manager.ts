@@ -59,7 +59,7 @@ export class DefaultKernelManager implements KernelManager {
   }
 
   /** The dispatch body over a checked-out kernel (registry NOT holding it). */
-  private dispatchActive(active: ActiveKernel, request: Message, ctx: ExecutionContext): KernelReply {
+  private async dispatchActive(active: ActiveKernel, request: Message, ctx: ExecutionContext) {
     active.model.lastActivity = systemDateIso8601();
     // kernel_info_request is answered by the server from the backend's
     // static info, without invoking the backend (protocol convention)
@@ -72,7 +72,7 @@ export class DefaultKernelManager implements KernelManager {
       active.model.executionState = "busy";
       DefaultKernelManager.fanOut(active, statusMessage(request, "busy"));
     }
-    const reply = active.backend.handle(request, ctx);
+    const reply = await active.backend.handle(request, ctx);
     // deliver the backend's broadcasts to listeners, in order
     for (const msg of reply.broadcasts) {
       DefaultKernelManager.fanOut(active, msg);
@@ -84,8 +84,8 @@ export class DefaultKernelManager implements KernelManager {
     return reply;
   }
 
-  startKernel(name: string, notebookMetadata?: EntityMap): KernelModel {
-    const backend = this.provisionerHandle.launch(name, notebookMetadata);
+  async startKernel(name: string, notebookMetadata?: EntityMap) {
+    const backend = await this.provisionerHandle.launch(name, notebookMetadata);
     const model: KernelModel = {
       id: newMsgId(),
       name,
@@ -98,11 +98,11 @@ export class DefaultKernelManager implements KernelManager {
     return model;
   }
 
-  getKernel(id: string): KernelModel {
+  async getKernel(id: string) {
     return { ...this.activeOrThrow(id).model };
   }
 
-  listKernels(): KernelModel[] {
+  async listKernels() {
     return [...this.kernels.values()].map((active) => ({ ...active.model }));
   }
 
@@ -111,29 +111,29 @@ export class DefaultKernelManager implements KernelManager {
     return this.provisionerHandle.listSpecs();
   }
 
-  interruptKernel(id: string): void {
-    this.activeOrThrow(id).backend.interrupt();
+  async interruptKernel(id: string) {
+    await this.activeOrThrow(id).backend.interrupt();
   }
 
-  restartKernel(id: string): void {
+  async restartKernel(id: string) {
     const active = this.activeOrThrow(id);
     const name = active.model.name;
-    active.backend.shutdown(true);
+    await active.backend.shutdown(true);
     // re-launch a fresh backend under the same id
-    active.backend = this.provisionerHandle.launch(name, undefined);
+    active.backend = await this.provisionerHandle.launch(name, undefined);
     active.model.executionState = "idle";
     active.model.lastActivity = systemDateIso8601();
   }
 
-  shutdownKernel(id: string): void {
+  async shutdownKernel(id: string) {
     const active = this.kernels.get(id);
     if (active === undefined) throw ServerError.notFound("kernel", id);
-    this.kernels.delete(id);
-    this.byName.delete(active.model.name);
-    active.backend.shutdown(false);
+    await this.kernels.delete(id);
+    await this.byName.delete(active.model.name);
+    await active.backend.shutdown(false);
   }
 
-  connectChannels(id: string): KernelChannelBus {
+  async connectChannels(id: string) {
     const active = this.activeOrThrow(id);
     const bus = new KernelChannelBus(active.inbox);
     active.buses.push(bus);
@@ -149,12 +149,12 @@ export class DefaultKernelManager implements KernelManager {
    * another kernel) sees it unlisted instead of deadlocking on the registry
    * lock.
    */
-  dispatch(kernelId: string, request: Message, ctx: ExecutionContext): KernelReply {
+  async dispatch(kernelId: string, request: Message, ctx: ExecutionContext) {
     const active = this.kernels.get(kernelId);
     if (active === undefined) throw ServerError.notFound("kernel", kernelId);
-    this.kernels.delete(kernelId);
+    await this.kernels.delete(kernelId);
     try {
-      return this.dispatchActive(active, request, ctx);
+      return await this.dispatchActive(active, request, ctx);
     } finally {
       this.kernels.set(kernelId, active);
     }
@@ -164,19 +164,19 @@ export class DefaultKernelManager implements KernelManager {
     return this.provisionerHandle;
   }
 
-  sendRequest(kernelId: string, msg: Message): void {
+  async sendRequest(kernelId: string, msg: Message) {
     this.activeOrThrow(kernelId).inbox.push(msg);
   }
 
-  pollInbox(kernelId: string): Message[] {
+  async pollInbox(kernelId: string) {
     return this.activeOrThrow(kernelId).inbox.splice(0);
   }
 
-  kernelIdForName(name: string): string {
+  async kernelIdForName(name: string) {
     return kernelIdForNameDefault(this, name);
   }
 
-  dispatchByName(name: string, request: Message, ctx: ExecutionContext): KernelReply {
+  async dispatchByName(name: string, request: Message, ctx: ExecutionContext) {
     return dispatchByNameDefault(this, name, request, ctx);
   }
 
