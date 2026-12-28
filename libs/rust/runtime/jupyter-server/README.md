@@ -879,7 +879,7 @@ Some("notebook")).await` for `empty_notebook()`).
 8. **Run code**: `server.connect(&kernel_id).await` for the channel, then
    `server.handle(&kernel_id, execute_request(code, cell_id, session, user), &ctx).await`
    — the flow is `status:busy` → kernel outputs → `status:idle` → `execute_reply`.
-   From a client process, `DefaultJupyterClient::new(InProcessTransport::new(server),
+   From a client process, `DefaultJupyterClient::new(LocalTransport::new(server),
 session, user)` drives steps 6–8 for you.
 9. **Shut down**: `server.shutdown_kernel(&kernel_id).await` (or session delete, which also
    shuts the kernel down).

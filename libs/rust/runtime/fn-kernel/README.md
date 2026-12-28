@@ -360,7 +360,7 @@ let code = format!(
     "{F}toml dynrt://fn-kernel/ctx/set\nkey = \"answer\"\nvalue = 40\n{F}\n\n{F}toml dynrt://fn-kernel/invoke\nfn_name = \"add\"\n\n[arguments.a]\ntype = \"invocation\"\nfn_name = \"double\"\n\n[arguments.a.arguments.x]\ntype = \"value\"\nvalue = 1\n\n[arguments.b]\ntype = \"value\"\nvalue = 2\n{F}\n\n{F}toml dynrt://fn-kernel/ctx/keys\n{F}\n"
 );
 let req = execute_request(&code, "cell-1", "s1", "tester");
-let reply = kernel.handle(&req, &ExecutionContext::default()).unwrap();
+let reply = kernel.handle(&req, &ExecutionContext::default()).await.unwrap();
 assert_eq!(reply.reply.as_ref().unwrap().envelope.header.msg_type, msg::EXECUTE_REPLY);
 // three ops -> three execute_result broadcasts, in order
 let results = reply
@@ -446,7 +446,7 @@ assert_eq!(ctx.get("answer").and_then(|v| v.reflect_scalar_i64()), Some(42));
 let shared = ctx.clone();
 shared.set("extra", box_reflect(true));
 assert_eq!(ctx.keys(), vec!["answer".to_string(), "extra".to_string(), "name".to_string()]);
-assert!(ctx.delete("name"));
+assert!(ctx.delete("name").await);
 ctx.reset();
 assert!(ctx.is_empty());
 ```
@@ -549,7 +549,7 @@ use dyn_rt_fn_kernel::domain::kernel::{FnRegistry, register_fn};
 use dyn_rt_fn_kernel::error::FnKernelError;
 
 fn get_i64(args: &EntityMap, key: &str) -> i64 {
-    args.get(key).and_then(|v| v.reflect_scalar_i64()).unwrap_or(0)
+    args.get(key).await.and_then(|v| v.reflect_scalar_i64()).unwrap_or(0)
 }
 
 let registry = DefaultFnRegistry::new();
@@ -666,12 +666,12 @@ md-uri-router-kernel provisioner (`default.rs` holds the kernel itself).
 ```rust
 use std::sync::Arc;
 
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel, KernelProvisioner};
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
-    MdUriRouterKernelProvisioner, compose_in_process_server,
+    MdUriRouterKernelProvisioner, compose_local_server,
 };
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_fn_kernel::adapters::kernel::{FnKernelProvisioner, register_on};
@@ -691,8 +691,8 @@ let ctx = FnContext::new();
 // plug the fn spec into the router provisioner (seeds its pattern registry)
 let router_provisioner = MdUriRouterKernelProvisioner::new();
 register_on(&router_provisioner, registry.clone(), ctx.clone());
-let server = compose_in_process_server(router_provisioner);
-let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let server = compose_local_server(router_provisioner);
+let client = DefaultJupyterClient::new(LocalTransport::new(server), "client-session", "tester");
 
 // a notebook with no kernelspec boots the "dynrt" router kernel by default
 client
@@ -704,9 +704,9 @@ client
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
-let session = client.open_session("demo.ipynb", None).unwrap();
+let session = client.open_session("demo.ipynb", None).await.unwrap();
 assert_eq!(session.kernel.name, "dynrt");
 
 // a cell carrying the invoke directive is routed by the md-uri-router-kernel
@@ -716,7 +716,7 @@ let code = format!(
     "{F}toml dynrt://fn-kernel/invoke\nfn_name = \"add\"\n\n[arguments.a]\ntype = \"value\"\nvalue = 20\n\n[arguments.b]\ntype = \"value\"\nvalue = 22\n{F}\n"
 );
 let outcome = client
-    .execute(&session.kernel.id, &code, "cell-1", &session.id)
+    .execute(&session.kernel.id, &code, "cell-1", &session.id).await
     .unwrap();
 assert_eq!(outcome.reply.envelope.header.msg_type, msg::EXECUTE_REPLY);
 let results: Vec<String> = outcome
@@ -787,7 +787,7 @@ let code = format!(
     "{F}toml dynrt://fn-kernel/ctx/set\nkey = \"answer\"\nvalue = 42\n{F}\n\n{F}toml dynrt://fn-kernel/invoke\nfn_name = \"read_ctx\"\n{F}\n"
 );
 let req = execute_request(&code, "cell-1", "s1", "tester");
-let reply = kernel.handle(&req, &ExecutionContext::default()).unwrap();
+let reply = kernel.handle(&req, &ExecutionContext::default()).await.unwrap();
 assert_eq!(reply.reply.unwrap().envelope.header.msg_type, msg::EXECUTE_REPLY);
 assert_eq!(reply.broadcasts.len(), 2); // execute_result for set + for invoke
 assert_eq!(kernel.execution_count(), 1);
@@ -801,7 +801,7 @@ assert_eq!(v.reflect_scalar_i64(), Some(3));
 // unknown fn -> in-band error broadcast + error status
 let bad = format!("{F}toml dynrt://fn-kernel/invoke\nfn_name = \"nope\"\n{F}\n");
 let reply = kernel
-    .handle(&execute_request(&bad, "c2", "s1", "tester"), &ExecutionContext::default())
+    .handle(&execute_request(&bad, "c2", "s1", "tester"), &ExecutionContext::default()).await
     .unwrap();
 assert!(reply
     .broadcasts
@@ -866,10 +866,10 @@ names the part, what it does, and the call:
    the spec into a `MdUriRouterKernelProvisioner` so the `dynrt` router routes
    `dynrt://fn-kernel/**` cells here (the spec's `uri_patterns` metadata seeds
    the router registry). Or compose everything with
-   `compose_in_process_server(router_provisioner)`.
-5. **Drive it** — from a client: `DefaultJupyterClient::new(InProcessTransport::new(server), session, user)`,
-   `client.open_session("demo.ipynb", None)` boots the `dynrt` router (or bind
-   `fn` directly), and `client.execute(kernel_id, code, cell_id, session_id)`
+   `compose_local_server(router_provisioner)`.
+5. **Drive it** — from a client: `DefaultJupyterClient::new(LocalTransport::new(server), session, user)`,
+   `client.open_session("demo.ipynb", None).await` boots the `dynrt` router (or bind
+   `fn` directly), and `client.execute(kernel_id, code, cell_id, session_id).await`
    runs the cell's `dynrt://fn-kernel/*` directives. The full executed flow is
    the example in [`src/adapters/kernel/mod.rs`](#srcadapterskernelmodrs).
 

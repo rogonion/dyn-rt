@@ -15,9 +15,7 @@ members = [
     "libs/rust/uri",
     "libs/rust/uri-matcher",
     "libs/rust/runtime/*",
-    # packages/rust/* (the dyn-rt facade) is excluded on the async-ports
-    # branch until the runtime crates are rewritten under libs/rust/runtime/
-    # (the pre-refactor tree lives at libs/rust/runtime-old/, not a member).
+    "packages/rust/*",
 ]
 resolver = "3"
 

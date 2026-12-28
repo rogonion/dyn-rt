@@ -140,9 +140,9 @@ client
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
-let session = client.open_session("demo.ipynb", None).unwrap();
+let session = client.open_session("demo.ipynb", None).await.unwrap();
 
 let cell = ManipCell::new()
     .doc_set(&serde_json::json!({"a": 1, "b": {"c": 2}}), "toml")
@@ -150,7 +150,7 @@ let cell = ManipCell::new()
     .doc_get("toml")
     .unwrap();
 let outcome = client
-    .execute(&session.kernel.id, &cell.to_markdown(), "cell-1", &session.id)
+    .execute(&session.kernel.id, &cell.to_markdown(), "cell-1", &session.id).await
     .unwrap();
 assert_eq!(
     outcome
@@ -198,5 +198,5 @@ fn_name = "answer"
    does this for you).
 3. **Build cells** — `ManipCell` typed builders, or write the invoke directives
    directly (see the reference above); fixtures in `libs/testdata/manipulation-kernel/`.
-4. **Execute** — through the jupyter client (`client.execute(...)` on a session
+4. **Execute** — through the jupyter client (`client.execute(...).await` on a session
    bound to `dynrt` or `fn`), or in-process via `registry.call("manipulation.get", &args, &ctx)`.

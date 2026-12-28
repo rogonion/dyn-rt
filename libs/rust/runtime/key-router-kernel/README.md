@@ -214,7 +214,7 @@ key = 42
 ```rust
 use std::sync::Arc;
 
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::domain::msg;
 use dyn_rt_jupyter_server::domain::server::{Content, ContentModel};
@@ -227,7 +227,7 @@ use dyn_rt_key_router_kernel::domain::kernel::{
 };
 use dyn_rt_key_router_kernel::domain::processor::LookupRegistry;
 use dyn_rt_md_uri_router_kernel::adapters::kernel::{
-    MdUriRouterKernelProvisioner, compose_in_process_server,
+    MdUriRouterKernelProvisioner, compose_local_server,
 };
 use dyn_rt_reflect::{EntityMap, Reflect, box_reflect};
 use dyn_rt_fn_kernel::adapters::kernel::register_on as register_fn_on;
@@ -262,10 +262,10 @@ let router_provisioner = MdUriRouterKernelProvisioner::new();
 let kr_provisioner = KeyRouterProvisioner::new(lookups);
 register_on(&router_provisioner, &kr_provisioner);
 register_fn_on(&router_provisioner, Arc::new(fn_registry), FnContext::new());
-let server = compose_in_process_server(router_provisioner);
+let server = compose_local_server(router_provisioner);
 wire_router(&server.kernels, &kr_provisioner);
 
-let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let client = DefaultJupyterClient::new(LocalTransport::new(server), "client-session", "tester");
 client
     .save_contents(
         "demo.ipynb",
@@ -275,9 +275,9 @@ client
             created: String::new(),
             last_modified: String::new(),
         },
-    )
+    ).await
     .unwrap();
-let session = client.open_session("demo.ipynb", None).unwrap();
+let session = client.open_session("demo.ipynb", None).await.unwrap();
 assert_eq!(session.kernel.name, "dynrt");
 
 // the lookup cell: dynrt router -> key-router (injects the resolved invoke)
@@ -285,7 +285,7 @@ assert_eq!(session.kernel.name, "dynrt");
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let code = format!("{F}toml dynrt://key-router-kernel/lookup\ntype = \"jsonpath\"\nkey = \"$.refs.add\"\n{F}\n");
 let outcome = client
-    .execute(&session.kernel.id, &code, "cell-1", &session.id)
+    .execute(&session.kernel.id, &code, "cell-1", &session.id).await
     .unwrap();
 assert_eq!(outcome.reply.envelope.header.msg_type, msg::EXECUTE_REPLY);
 let results: Vec<String> = outcome
@@ -449,7 +449,7 @@ The DEFAULT built-in lookup processors (registered by `DefaultLookupRegistry::ne
 
 ### `HashmapLookupProcessor`, `JsonpathLookupProcessor`
 
-- `HashmapLookupProcessor` (`"hashmap"`, default): identity canonicalize; `lookup` = exact `entries.get(query)` full-comparison hit
+- `HashmapLookupProcessor` (`"hashmap"`, default): identity canonicalize; `lookup` = exact `entries.get(query).await` full-comparison hit
 - `JsonpathLookupProcessor` (`"jsonpath"`): `canonicalize` parses the string key and returns the `PathPattern` canonical form (rejects non-strings and invalid paths); hooks feed/remove a `JsonPathRegistry<LookupKey>` index (skipping foreign keys); `lookup` parses the query and returns matches in lineage/score order (exact < wildcard < descent < root-level)
 
 ## `src/domain/lookup.rs`
@@ -597,8 +597,9 @@ use dyn_rt_reflect::{EntityMap, box_reflect, entity_map};
 
 // a stub router that asserts what it was asked to route, then answers ok
 struct StubRouter;
+#[async_trait::async_trait(?Send)]
 impl KernelRouter for StubRouter {
-    fn route(
+    async fn route(
         &self,
         kernel_name: &str,
         message: Message,
@@ -646,7 +647,7 @@ let mut kernel = DefaultKeyRouterKernel::new(registry, Some(Arc::new(StubRouter)
 const F: &str = "\u{60}\u{60}\u{60}"; // three backticks, escaped so this doc's fences stay intact
 let code = format!("{F}toml dynrt://key-router-kernel/lookup\nkey = 42\n{F}\n");
 let reply = kernel
-    .handle(&execute_request(&code, "c1", "s1", "tester"), &ExecutionContext::default())
+    .handle(&execute_request(&code, "c1", "s1", "tester"), &ExecutionContext::default()).await
     .unwrap();
 assert_eq!(
     reply.reply.unwrap().envelope.header.msg_type,
@@ -671,13 +672,13 @@ router slot (`default.rs` holds the kernel itself).
 
 ### `register_on`, `wire_router`
 
-- represent: `register_on(&MdUriRouterKernelProvisioner, &KeyRouterProvisioner)` registers the spec so the `dynrt` router routes lookup directives here (and sessions can bind `key-router` directly); `wire_router(&server.kernels, &KeyRouterProvisioner)` wires the server-side router (over any `KernelManager`) into the shared slot after `compose_in_process_server`
+- represent: `register_on(&MdUriRouterKernelProvisioner, &KeyRouterProvisioner)` registers the spec so the `dynrt` router routes lookup directives here (and sessions can bind `key-router` directly); `wire_router(&server.kernels, &KeyRouterProvisioner)` wires the server-side router (over any `KernelManager`) into the shared slot after `compose_local_server`
 
 #### example(s)
 
 See the end-to-end example in [All directives this kernel understands (full
 reference)](#all-directives-this-kernel-understands-full-reference) — it wires
-`register_on` + `wire_router` + `compose_in_process_server` and executes a
+`register_on` + `wire_router` + `compose_local_server` and executes a
 jsonpath lookup cell through the full chain (`dynrt` -> `key-router` -> `dynrt`
 -> `fn`) expecting `42`.
 
@@ -740,11 +741,11 @@ step names the part, what it does, and the call:
    `register_on(&router_provisioner, &kr_provisioner)` on a
    `MdUriRouterKernelProvisioner` (the spec's `uri_patterns` metadata seeds the
    router registry, so `dynrt://key-router-kernel/**` cells route here), then
-   `let server = compose_in_process_server(router_provisioner);` and
+   `let server = compose_local_server(router_provisioner);` and
    `wire_router(&server.kernels, &kr_provisioner);`.
-5. **Drive it** — `DefaultJupyterClient::new(InProcessTransport::new(server), session, user)`,
-   `client.open_session("demo.ipynb", None)` boots `dynrt`, and
-   `client.execute(kernel_id, code, cell_id, session_id)` runs a lookup cell:
+5. **Drive it** — `DefaultJupyterClient::new(LocalTransport::new(server), session, user)`,
+   `client.open_session("demo.ipynb", None).await` boots `dynrt`, and
+   `client.execute(kernel_id, code, cell_id, session_id).await` runs a lookup cell:
    `dynrt` routes it to `key-router`, which injects the resolved directive and
    sends the cell back to `dynrt` for the next hop. The full executed chain
    (lookup → inject → fn leaf → `42`) is the example in

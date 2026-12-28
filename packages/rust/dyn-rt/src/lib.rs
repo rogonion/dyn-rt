@@ -28,7 +28,11 @@
 //! - `uri-matcher` — URI pattern matching (wildcards) over parsed URIs.
 //! - `markdown` — markdown (micromark + GFM via comrak) parse/render AST.
 //!
-//! Jupyter runtime modules (opt-in features, `libs/rust/runtime/`, ADR 0018):
+//! Jupyter runtime modules (opt-in features, `libs/rust/runtime/`, ADR 0018).
+//! ASYNC-FIRST (ADR 0025): every port method that does work returns a future
+//! (`#[async_trait(?Send)]`), so local and remote implementations share one
+//! contract; the crate never depends on an executor — drive the futures with
+//! your own runtime (tokio in tests/examples only).
 //!
 //! - `jupyter-protocol` — nbformat + wire-message domain/application.
 //! - `jupyter-server` — `Server` port + `DefaultJupyterServer` adapter.
