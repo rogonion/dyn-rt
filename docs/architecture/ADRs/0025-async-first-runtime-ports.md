@@ -2,9 +2,12 @@
 
 ## Status
 
-Accepted and implemented on branch `async-ports` (Rust side complete; version
-bumped to 3.0.0). Pre-refactor tree preserved at `libs/rust/runtime-old/`.
-TS mirror pending.
+Accepted and implemented on branch `async-ports` (Rust and TypeScript sides
+complete; both version-bumped to 3.0.0). Pre-refactor trees preserved at
+`libs/rust/runtime-old/` and `libs/typescript/runtime-old/`. In TS the ports
+declare `Promise<T>` return types (the interface-level spelling of `async` —
+`async` is implementation-only in TypeScript) and call sites use prefix
+`await`; pure accessors stay sync, matching the Rust policy.
 
 ## Context
 

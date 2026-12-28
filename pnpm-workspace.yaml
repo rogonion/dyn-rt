@@ -1,9 +1,7 @@
 packages:
-  # packages/typescript/* (the dyn-rt facade) is excluded on the async-ports
-  # branch until libs/typescript/runtime/ is rewritten (old tree at
-  # libs/typescript/runtime-old/, not a workspace package).
   - "libs/typescript/*"
   - "libs/typescript/runtime/*"
+  - "packages/typescript/*"
 
 engineStrict: true
 allowBuilds:
