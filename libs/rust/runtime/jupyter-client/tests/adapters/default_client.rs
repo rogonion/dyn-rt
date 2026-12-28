@@ -3,7 +3,7 @@
 
 use crate::common::{StubProvisioner, testdata};
 use dyn_rt_jupyter_client::DefaultJupyterClient;
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::domain::client::Client;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::{NotebookCodec, msg};
@@ -50,9 +50,9 @@ macro_rules! case {
     };
 }
 
-async fn client_with_notebook() -> DefaultJupyterClient<InProcessTransport> {
+async fn client_with_notebook() -> DefaultJupyterClient<LocalTransport> {
     let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
-    let transport = InProcessTransport::new(server);
+    let transport = LocalTransport::new(server);
     let client = DefaultJupyterClient::new(transport, "client-session", "tester");
     let codec = SerdeJsonNotebookCodec;
     let nb = codec.from_json(&testdata("kitchen-sink.ipynb")).unwrap();
@@ -187,7 +187,7 @@ async fn client_cases() {
     ];
     let mut report = TestReport::new(
         "client_cases",
-        "jupyter-client application client: DefaultJupyterClient over InProcessTransport (src/adapters/client/default_client.rs)",
+        "jupyter-client application client: DefaultJupyterClient over LocalTransport (src/adapters/client/default_client.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

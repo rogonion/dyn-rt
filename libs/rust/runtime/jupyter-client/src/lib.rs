@@ -4,7 +4,7 @@
 //! high-level session / contents / kernel calls and `execute` over a channel,
 //! with all wire messages built from `dyn-rt-jupyter-protocol` and all server
 //! access behind the [`ClientTransport`] port —
-//! `adapters/client/inprocess.rs` drives `dyn-rt-jupyter-server` in-process
+//! `adapters/client/local.rs` drives `dyn-rt-jupyter-server` in-process
 //! today, a wire adapter later. The use cases are the composite `Client`
 //! port's default methods (see `domain/client/ports.rs`).
 

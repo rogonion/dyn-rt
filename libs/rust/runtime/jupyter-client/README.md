@@ -4,14 +4,14 @@ The general-purpose client face of the jupyter protocol (ADR 0019): a
 high-level `DefaultJupyterClient` offering session / contents / kernel calls plus
 `execute` over a channel. All wire messages are built from
 `dyn-rt-jupyter-protocol`; all server access sits behind the `ClientTransport`
-port — the in-process adapter drives `dyn-rt-jupyter-server` directly today, a
+port — the local (in-process) adapter drives `dyn-rt-jupyter-server` directly today, a
 wire (WS/REST/ZMQ) adapter implements the same port later.
 
 Features:
 
 - one **transport port** (`ClientTransport`) mirroring the whole server surface: sessions, contents, kernelspecs/kernels, and the channel ops (`connect` / `send` / `dispatch` / `dispatch_pending`) — plus the composite **`Client` port** (ADR 0024) that bundles a transport with the client identity and adds the high-level ops as default methods
 - the high-level **`DefaultJupyterClient<T: ClientTransport>`**: `open_session`, `get_contents` / `save_contents`, `kernel_specs`, `list_kernels`, `kernel_info`, and `execute(code) -> ExecuteOutcome { reply, outputs }`
-- **`InProcessTransport<S: Server = DefaultJupyterServer>`** adapter over any jupyter-server `Server` port (the `DefaultJupyterServer` by default)
+- **`LocalTransport<S: Server = DefaultJupyterServer>`** adapter over any jupyter-server `Server` port (the `DefaultJupyterServer` by default)
 - one closed `ClientError` enum (`#[non_exhaustive]`)
 
 Use cases:
@@ -28,7 +28,7 @@ else is the default implementation on top:
 ```
 Client  (composite port, ADR 0024: what it means to BE a client)
 └── ClientTransport   the only inner seam — how the client reaches a server
-    ├── InProcessTransport   default adapter: drives any Server port in-process (DefaultJupyterServer by default)
+    ├── LocalTransport   default adapter: drives any Server port in-process (DefaultJupyterServer by default)
     └── (wire adapter later: WS/REST/ZMQ implementing the same port)
 DefaultJupyterClient<T: ClientTransport>   the default Client impl (default adapter, ADR 0024)
 ExecuteOutcome                              one execute_request's reply + iopub outputs
@@ -47,10 +47,10 @@ The sub-systems, what they do, and where the full example lives:
    `execute(...) -> ExecuteOutcome`. Any transport becomes a full client via
    `impl Client for MyTransport { … }`. Full example:
    [`src/domain/client/ports.rs`](#srcdomainclientportsrs).
-3. **`InProcessTransport<S: Server>`** (default adapter) — a `ClientTransport` over any
+3. **`LocalTransport<S: Server>`** (default adapter) — a `ClientTransport` over any
    `Server` port (`DefaultJupyterServer` by default, or a shared `Arc<dyn Server>`);
    every port method is a thin forward to the server's role ports. Full example:
-   [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs).
+   [`src/adapters/client/local.rs`](#srcadaptersclientlocalrs).
 4. **`DefaultJupyterClient<T>`** (default `Client` impl, application layer) —
    implements `ClientTransport` by delegating to its inner transport plus `Client`;
    adds the ergonomic pass-throughs (`save_contents`, `list_kernels`, …). Full
@@ -63,7 +63,7 @@ The sub-systems, what they do, and where the full example lives:
 - **domain**
   - [`src/domain/client/ports.rs`](#srcdomainclientportsrs) — the `ClientTransport` port + the composite `Client` port + `ExecuteOutcome`
 - **adapters** (the DEFAULT adapters, ADR 0024 — no application layer remains; the use cases are the composite `Client` port's default methods in `src/domain/client/ports.rs`)
-  - [`src/adapters/client/inprocess.rs`](#srcadaptersclientinprocessrs) — `InProcessTransport`
+  - [`src/adapters/client/local.rs`](#srcadaptersclientlocalrs) — `LocalTransport`
   - [`src/adapters/client/default_client.rs`](#srcadaptersclientdefault_clientrs) — `DefaultJupyterClient` (the default `Client` impl)
 - [`src/error.rs`](#srcerrorrs) — `ClientError` (variant brief + example)
 
@@ -108,7 +108,7 @@ fn session_paths<T: ClientTransport>(t: &T) -> Result<Vec<String>, ClientError> 
 #### example(s)
 
 ```rust
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::domain::client::Client;
 use dyn_rt_jupyter_client::{DefaultJupyterClient, ExecuteOutcome};
 use dyn_rt_jupyter_protocol::domain::msg;
@@ -128,7 +128,7 @@ fn run<C: Client>(client: &C) -> String {
 // the default client over the default in-process server (needs a notebook saved first)
 fn demo() -> String {
     let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
-    let client = DefaultJupyterClient::new(InProcessTransport::new(server), "s", "tester");
+    let client = DefaultJupyterClient::new(LocalTransport::new(server), "s", "tester");
     client
         .save_contents(
             "demo.ipynb",
@@ -221,13 +221,13 @@ impl dyn_rt_jupyter_server::domain::server::KernelProvisioner for EchoProvisione
 assert_eq!(demo(), "echo|execute_reply");
 ```
 
-## `src/adapters/client/inprocess.rs`
+## `src/adapters/client/local.rs`
 
 The in-process client transport: drives a `dyn-rt-jupyter-server`
 `DefaultJupyterServer` directly. Every port method is a thin forward to the
 server's contents / session / kernel managers.
 
-### `InProcessTransport`
+### `LocalTransport`
 
 - represents: a `ClientTransport` over an owned `DefaultJupyterServer`
 - methods: `new(server)`, `server() -> &DefaultJupyterServer`, plus the full `ClientTransport` impl
@@ -235,7 +235,7 @@ server's contents / session / kernel managers.
 #### example(s)
 
 ```rust
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::domain::client::ClientTransport;
 use dyn_rt_jupyter_protocol::domain::{Message, PROTOCOL_VERSION};
 use dyn_rt_jupyter_server::adapters::server::default_server::DefaultJupyterServer;
@@ -288,7 +288,7 @@ impl KernelProvisioner for NullProvisioner {
 }
 
 let server = DefaultJupyterServer::new(Box::new(NullProvisioner));
-let t = InProcessTransport::new(server);
+let t = LocalTransport::new(server);
 
 // contents through the port
 let untitled = t.create_untitled("", Some("ipynb"), Some("notebook")).unwrap();
@@ -330,7 +330,7 @@ for dyn-rt that code is markdown carrying URI-tagged directives.
 #### example(s)
 
 ```rust
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::application::reply_envelope;
 use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
@@ -402,7 +402,7 @@ impl KernelProvisioner for EchoProvisioner {
 }
 
 let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
-let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let client = DefaultJupyterClient::new(LocalTransport::new(server), "client-session", "tester");
 
 // contents
 let saved = client
@@ -486,7 +486,7 @@ the sub-system, what it does, and the call:
 
 1. **Have a server** — anything implementing the server ports; the default is
    `DefaultJupyterServer` (see the jupyter-server README's step-by-step).
-2. **Create a transport** — `InProcessTransport::new(server)` for in-process;
+2. **Create a transport** — `LocalTransport::new(server)` for in-process;
    later a wire adapter implementing `ClientTransport` (same port, remote server).
 3. **Wrap it in a client** — `DefaultJupyterClient::new(transport, "my-session",
 "tester")`; the session id + username go into every wire message header.
@@ -511,7 +511,7 @@ ExecuteOutcome { reply, outputs }` — connects a fresh channel, sends the
 Complete minimal example (executed):
 
 ```rust
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::DefaultJupyterClient;
 use dyn_rt_jupyter_protocol::application::reply_envelope;
 use dyn_rt_jupyter_protocol::domain::{Channel, Message, PROTOCOL_VERSION, msg};
@@ -602,7 +602,7 @@ impl KernelProvisioner for EchoProvisioner {
 let server = DefaultJupyterServer::new(Box::new(EchoProvisioner));
 
 // steps 2-3: transport + client
-let client = DefaultJupyterClient::new(InProcessTransport::new(server), "client-session", "tester");
+let client = DefaultJupyterClient::new(LocalTransport::new(server), "client-session", "tester");
 
 // step 4: store a notebook
 client

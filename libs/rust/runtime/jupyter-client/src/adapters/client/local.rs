@@ -19,13 +19,13 @@ use crate::error::ClientError;
 /// (`S: Server`, defaulting to `DefaultJupyterServer`): every operation is a
 /// role-port call on the server, so a custom server implementation is driven
 /// exactly like the default one.
-pub struct InProcessTransport<S: Server = DefaultJupyterServer> {
+pub struct LocalTransport<S: Server = DefaultJupyterServer> {
     server: S,
 }
 
-impl<S: Server> InProcessTransport<S> {
+impl<S: Server> LocalTransport<S> {
     pub fn new(server: S) -> Self {
-        InProcessTransport { server }
+        LocalTransport { server }
     }
 
     pub fn server(&self) -> &S {
@@ -34,7 +34,7 @@ impl<S: Server> InProcessTransport<S> {
 }
 
 #[async_trait(?Send)]
-impl<S: Server> ClientTransport for InProcessTransport<S> {
+impl<S: Server> ClientTransport for LocalTransport<S> {
     async fn create_session(&self, req: CreateSessionRequest) -> Result<SessionModel, ClientError> {
         Ok(SessionManager::create_or_get(&self.server, req).await?)
     }

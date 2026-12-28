@@ -1,8 +1,8 @@
-//! Data-driven suite for src/adapters/client/inprocess.rs (ADR 0004/0009):
-//! the InProcessTransport — port-method coverage against the composed server.
+//! Data-driven suite for src/adapters/client/local.rs (ADR 0004/0009):
+//! the LocalTransport — port-method coverage against the composed server.
 
 use crate::common::{StubProvisioner, testdata};
-use dyn_rt_jupyter_client::adapters::client::inprocess::InProcessTransport;
+use dyn_rt_jupyter_client::adapters::client::local::LocalTransport;
 use dyn_rt_jupyter_client::domain::client::ClientTransport;
 use dyn_rt_jupyter_protocol::adapters::nbformat::serde_json::SerdeJsonNotebookCodec;
 use dyn_rt_jupyter_protocol::domain::NotebookCodec;
@@ -30,12 +30,12 @@ macro_rules! case {
 }
 
 #[tokio::test]
-async fn inprocess_transport_cases() {
+async fn local_transport_cases() {
     let test_data: Vec<Case> = vec![
         case!(
             async {
                 let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
-                let t = InProcessTransport::new(server);
+                let t = LocalTransport::new(server);
                 let untitled = t
                     .create_untitled("", Some("ipynb"), Some("notebook"))
                     .await
@@ -52,7 +52,7 @@ async fn inprocess_transport_cases() {
         case!(
             async {
                 let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
-                let t = InProcessTransport::new(server);
+                let t = LocalTransport::new(server);
                 let codec = SerdeJsonNotebookCodec;
                 let nb = codec.from_json(&testdata("minimal.ipynb")).unwrap();
                 t.save_contents(
@@ -79,7 +79,7 @@ async fn inprocess_transport_cases() {
         case!(
             async {
                 let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
-                let t = InProcessTransport::new(server);
+                let t = LocalTransport::new(server);
                 let s = t
                     .create_session(CreateSessionRequest {
                         path: "x.ipynb".to_string(),
@@ -97,7 +97,7 @@ async fn inprocess_transport_cases() {
         case!(
             async {
                 let server = DefaultJupyterServer::new(Box::new(StubProvisioner::new(&["dynrt"])));
-                let t = InProcessTransport::new(server);
+                let t = LocalTransport::new(server);
                 let k = t.start_kernel("dynrt").await.unwrap();
                 let _bus = t.connect(&k.id).await.unwrap();
                 let kernels = t.list_kernels().await.unwrap();
@@ -108,8 +108,8 @@ async fn inprocess_transport_cases() {
         ),
     ];
     let mut report = TestReport::new(
-        "inprocess_transport_cases",
-        "jupyter-client adapter inprocess: ClientTransport over DefaultJupyterServer (src/adapters/client/inprocess.rs)",
+        "local_transport_cases",
+        "jupyter-client adapter local: ClientTransport over DefaultJupyterServer (src/adapters/client/local.rs)",
     );
     for case in &test_data {
         report.begin_case(new_test_title!(case.test_title));

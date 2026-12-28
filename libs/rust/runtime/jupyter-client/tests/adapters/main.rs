@@ -5,4 +5,4 @@
 mod common;
 
 mod default_client;
-mod inprocess;
+mod local;
